@@ -1,42 +1,56 @@
-# Panduan Kontribusi SIRIS
+# Panduan Kontribusi — SIRIS-CAPSTONE-42
 
-## Sebelum mulai
+Repositori `SIRIS-CAPSTONE-42` adalah repositori resmi untuk seluruh pengembangan lanjutan SIRIS (Capstone Project Kelompok 42).
 
-Baca AGENTS.md, design.md, 19 development documents dan readiness. Keputusan yang berstatus PROPOSED, OPEN DECISION atau SOURCE REQUIRED tidak berubah menjadi approved karena tercantum di repository. Struktur planning/ dan docs/implementation/ dibuat atas instruksi MASTER PROMPT 02; aturan lokasi ini melengkapi panduan lama tanpa memindahkan dokumen asal.
+## Tata Kelola Branch
 
-## Branch dan pull request
+### Branch Permanen
+Repositori ini menggunakan **tepat tiga branch permanen**:
 
-Gunakan branch tugas pada [registry](scripts/branches.json). Feature/chore/fix menargetkan `develop`; PR integrasi yang sudah ditinjau menargetkan `main`. Jangan commit fitur rutin langsung ke main. Branch pre-created belum berisi implementasi dan harus diperiksa ulang terhadap develop sebelum tugas dimulai. Jangan rebase atau force-push branch bersama.
+| Branch | Fungsi |
+| --- | --- |
+| `development` | Branch default, pengembangan utama, dan integrasi |
+| `staging` | Lingkungan pengujian dan UAT |
+| `production` | Rilis stabil yang telah disetujui |
 
-Periksa working tree bersih, fetch remote, lalu sinkronkan secara fast-forward jika memungkinkan. Jika divergen, koordinasikan merge develop melalui review; jangan reset, hapus branch atau memaksa merge histori tak berhubungan. Detail pemulihan setup ada pada [workflow](docs/implementation/GIT_WORKFLOW.md).
+**Dilarang** membuat branch permanen tambahan.
 
-## Commit
+### Branch Sementara (`feature/*`)
+- Hanya namespace `feature/*` yang diizinkan untuk pekerjaan fitur/perbaikan.
+- **Maksimal satu (1) branch `feature/*` aktif** pada satu waktu.
+- Setiap branch `feature/*` wajib dibuat dari `development` terbaru.
+- Kategori branch berikut **tidak diizinkan**: `main`, `master`, `develop`, `release/*`, `hotfix/*`, `fix/*`, `bugfix/*`, `prototype/*`, `test/*`, `docs/*`, `backup/*`.
 
-Gunakan `type(scope): description` dengan type `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `build`, atau `ci`. Tulis deskripsi singkat yang menjelaskan tindakan.
+## Alur Pull Request & Promosi
+
+```text
+feature/* ──▶ development ──▶ staging ──▶ production
+```
+
+1. **Dilarang push langsung** ke `development`, `staging`, maupun `production`. Seluruh perubahan wajib melalui Pull Request.
+2. **Squash Merge**: Seluruh PR menggunakan metode *squash merge* (merge commit dan rebase merge dinonaktifkan).
+3. **Penghapusan Branch Otomatis**: Head branch (`feature/*`) dihapus otomatis setelah PR di-merge.
+4. **Syarat PR**:
+   - Gunakan `.github/PULL_REQUEST_TEMPLATE.md` dan isi setiap bagian berdasarkan bukti aktual.
+   - Seluruh percakapan/komentar review harus diselesaikan (*conversation resolution*).
+   - Riwayat commit harus linear (*linear history*).
+   - PR ke `staging` dan `production` memerlukan persetujuan reviewer yang berwenang apabila tersedia.
+
+## Konvensi Commit
+
+Gunakan format `type(scope): description` dengan `type`: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `build`, atau `ci`.
 
 ```text
 feat(inbound): implement receiving import
 fix(auth): correct warehouse permission check
 test(import): cover duplicate submission
-docs(api): update import contract
 ```
 
-Jira key belum tersedia. Cantumkan UC dan key asli ketika sudah diketahui di commit/PR; jangan memakai key contoh sebagai tiket nyata atau membuat branch duplikat hanya karena tiket telah tersedia.
+Cantumkan key Jira aktual apabila tersedia; jangan mengarang nomor atau URL tiket.
 
-## Review dan Definition of Done
+## Keamanan & Kualitas Kode
 
-- PR kecil dan terfokus; jelaskan masalah, perubahan, UC/BR/sumber, dependency, serta risiko.
-- Minimal satu rekan di luar penulis meninjau; semua percakapan penting diselesaikan.
-- Setiap developer menulis tes untuk perubahan sendiri. Laporkan command, versi dan hasil aktual; tes belum tersedia tetap NOT RUN.
-- Periksa kontrak data, role/gudang, ACTUAL/UJI, error/empty/loading, lineage, atomicity dan idempotency sesuai perubahan.
-- Perubahan schema/kontrak membutuhkan review owner database/shared contracts dan analisis dampak. Jangan mengarang endpoint atau field baru.
-- Screenshot hanya dari UJI dan diperlukan bila tampilan berubah; tidak menyertakan data mitra.
-- Merge feature menggunakan squash untuk unit perubahan terfokus; PR develop → main dapat memakai merge commit agar ancestry integrasi tetap jelas. Kebijakan ini usulan sampai permission repo diperiksa.
-
-## Gaya kode dan keamanan
-
-Gunakan UTF-8/LF dan spasi sesuai .editorconfig. Penamaan Vue component PascalCase, fungsi/variabel JavaScript camelCase, modul berdasarkan feature; formatter/linter dipilih pada scaffold setelah dependency disepakati. Business logic berada di domain/service, bukan controller atau komponen UI.
-
-Jangan commit credential, .env, file raw mitra, dump, staging atau storage privat. `.gitignore` tidak menghapus berkas yang sudah tracked. Tinjau `git diff --cached --stat`, daftar file dan konten secara lokal sebelum commit. Jika secret sudah masuk histori, hentikan push dan koordinasikan rotasi serta penanganan histori; jangan force-push sendiri.
-
-Pemeriksaan tersedia: `python3 scripts/check_repository.py --workspace`. Setelah Git tersedia, gunakan `--tracked` untuk menilai kandidat commit. Pemeriksa pola bukan bukti tidak adanya semua jenis informasi rahasia.
+- Jangan pernah melakukan commit `.env`, kredensial, token API, kunci privat, atau data operasional mitra.
+- Data simulasi diberi label **UJI** dan dipisahkan dari data **ACTUAL**.
+- Jalankan `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test`, dan `npm run check:repo` sebelum mengajukan PR.
+- Jangan mengarang hasil pengujian; laporkan hasil aktual atau status belum dijalankan beserta alasannya.

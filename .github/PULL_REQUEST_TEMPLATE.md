@@ -1,29 +1,44 @@
-## Masalah dan perubahan
+## Related Jira Issue
 
-Jelaskan perilaku sebelum/sesudah dan alasan perubahan.
+- Jira Issue: <!-- Cantumkan ID/key Jira aktual jika ada; jangan mengarang proyek atau URL -->
 
-## Ketertelusuran
+## Objective
 
-- UC / BR / dokumen sumber:
-- Jira key aktual (jika sudah ada; jangan isi key contoh):
-- Branch tujuan: develop untuk tugas; main untuk integrasi yang telah disetujui.
-- Dependency / keputusan yang masih terbuka:
+<!-- Jelaskan tujuan perubahan secara ringkas -->
 
-## Validasi aktual
+## Requirements
 
-| Command / pemeriksaan | Hasil aktual | Bukti atau alasan NOT RUN |
+<!-- Cantumkan UC / FR / NFR atau kriteria penerimaan terkait -->
+
+## Implementation Summary
+
+<!-- Ringkas perubahan teknis yang dilakukan -->
+
+## Modules Affected
+
+<!-- Sebutkan package/modul/file yang terdampak (mis. apps/api, apps/web, packages/contracts, database) -->
+
+## Testing Evidence
+
+| Check / Command | Actual Result | Notes / Environment |
 | --- | --- | --- |
-| Isi sesuai pemeriksaan yang benar-benar dilakukan | NOT RUN sampai dieksekusi | Belum tersedia |
+| `npm run lint` | | |
+| `npm run typecheck` | | |
+| `npm run build` | | |
+| `npm run test` | | |
 
-## Risiko dan perubahan kontrak
+## Known Limitations
 
-Jelaskan schema/API/UI yang terdampak, migrasi bila relevan, serta cara pemulihan. Lampirkan screenshot UJI hanya bila perlu.
+<!-- Catat keterbatasan implementasi atau pengujian yang belum dapat dijalankan -->
 
-## Review
+## Risks
 
-- [ ] Scope tetap sesuai sumber; tidak menganggap PROPOSED sebagai approved.
-- [ ] Tidak ada secret, raw data mitra atau storage privat dalam diff.
-- [ ] Tes relevan ditulis/dijalankan; keterbatasan dilaporkan tanpa PASS rekaan.
-- [ ] Role/gudang dan pemisahan ACTUAL/UJI diperiksa bila terdampak.
-- [ ] Owner modul dan minimal satu rekan selain penulis diminta review.
-- [ ] Dokumen dan traceability terdampak diperbarui.
+<!-- Jelaskan risiko terhadap skema, API, UI, keamanan, atau migrasi serta mitigasinya -->
+
+## Reviewer Checklist
+
+- [ ] Branch berasal dari `development` dan mengikuti aturan tata kelola (`feature/*`, maks. 1 aktif).
+- [ ] Tidak ada kredensial, `.env`, kunci privat, atau data operasional mitra dalam diff.
+- [ ] Pemisahan data ACTUAL dan UJI serta kontrol akses/role telah diperiksa.
+- [ ] Pengujian yang relevan telah dijalankan dan hasilnya dilaporkan secara akurat.
+- [ ] Dokumentasi terkait telah diperbarui bila diperlukan.
