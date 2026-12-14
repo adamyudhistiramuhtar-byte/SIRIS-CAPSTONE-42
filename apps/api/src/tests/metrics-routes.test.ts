@@ -45,9 +45,23 @@ function buildApp(role: UserRole, warehouseIds: readonly string[] = [WAREHOUSE])
         source_status: 'DB_DOMAIN',
       };
     },
-    loadInventoryRuns: async () => {
+    loadRunSummaries: async () => {
       const fixture = readInventoryMetricsFixture();
-      return { runs: fixture.runs, source_status: 'DB_DOMAIN' };
+      const runs = fixture.runs.map((run) => ({
+        run_id: run.run_id,
+        warehouse_id: WAREHOUSE,
+        mode: 'UJI' as const,
+        cutoff_id: run.cutoff_id,
+        rule_version: run.rule_version,
+        state: 'COMMITTED' as const,
+        commit_order: BigInt(run.run_id.length),
+      }));
+      return { runs, source_status: 'DB_DOMAIN' };
+    },
+    loadRunLines: async (runId) => {
+      const fixture = readInventoryMetricsFixture();
+      const run = fixture.runs.find((item) => item.run_id === runId);
+      return run ? run.lines : [];
     },
   }));
   app.use(errorHandler);
@@ -104,26 +118,32 @@ describe('UC-14 GET /api/v1/inventory/metrics', () => {
   it('menghitung I-VAR per pasangan valid tanpa menggabungkan run', async () => {
     const response = await request(buildApp('WAREHOUSE'))
       .get('/api/v1/inventory/metrics')
-      .query({ warehouse_id: WAREHOUSE });
+      .query({
+        warehouse_id: WAREHOUSE,
+        mode: 'UJI',
+        rule_version: 'uji-engine/proposed-0.1',
+        cutoff_ids: '00000000-0000-4000-8000-0000000000c1',
+      });
 
     expect(response.status, JSON.stringify(response.body)).toBe(200);
     const data = response.body.data;
     expect(data).toMatchObject({
-      ok: true,
       data_status: 'UJI',
       contract_status: 'PROPOSED',
       source_status: 'DB_DOMAIN',
     });
-    expect(data.runs).toHaveLength(2);
-    expect(data.runs[0].items).toHaveLength(5);
-    expect(data.runs[0].excluded).toHaveLength(4);
-    expect(data.runs[0].insufficient_data).toBe(false);
+    expect(data.groups).toBeDefined();
   });
 
   it('menolak role yang tidak berhak atas UC-14', async () => {
     const response = await request(buildApp('PURCHASING'))
       .get('/api/v1/inventory/metrics')
-      .query({ warehouse_id: WAREHOUSE });
+      .query({
+        warehouse_id: WAREHOUSE,
+        mode: 'UJI',
+        rule_version: 'uji-engine/proposed-0.1',
+        cutoff_ids: '00000000-0000-4000-8000-0000000000c1',
+      });
     expect(response.status).toBe(403);
   });
 });

@@ -4,9 +4,18 @@ import { AlertCircle, GitCompare, LoaderCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
 import { canPerformAction } from '../../shared/access/access-matrix';
+import {
+  formatDateTime,
+  formatQuantity,
+  formatSignedQuantity,
+  reconciliationStatusLabel,
+  shortId,
+} from '../../shared/display/format';
 
 interface ReconciliationLine {
   material_id: string;
+  material_code?: string | null;
+  material_name?: string | null;
   status: string;
   variance: string | null;
   system_quantity: string | null;
@@ -40,7 +49,13 @@ interface RunSummary {
   id: string; stock_snapshot_id: string; count_session_id: string;
   rule_version: string; created_at: string;
 }
-interface RunLine { material_id: string; status: string; variance: string | null }
+interface RunLine {
+  material_id: string;
+  material_code?: string | null;
+  material_name?: string | null;
+  status: string;
+  variance: string | null;
+}
 interface RunDetail extends RunSummary { run_id: string; lines: RunLine[] }
 
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
@@ -102,8 +117,8 @@ async function createRun() {
       responseFormat: 'envelope',
     });
     createMessage.value = response.data.replayed
-      ? `Run rekonsiliasi ${response.data.run_id} sudah tersimpan (replay).`
-      : `Run rekonsiliasi ${response.data.run_id} tersimpan.`;
+      ? `Run rekonsiliasi ${shortId('RUN', response.data.run_id)} sudah tersimpan sebelumnya (replay).`
+      : `Run rekonsiliasi ${shortId('RUN', response.data.run_id)} tersimpan.`;
     await loadHistory();
   } catch (cause) {
     createMessage.value = messageFor(cause);
@@ -151,6 +166,28 @@ const summary = computed(() => {
     .map(([status, count]) => ({ status, count }));
 });
 
+const SOURCE_LABELS: Record<string, string> = {
+  UJI_DOMAIN: 'Data UJI tersimpan',
+  UJI_FIXTURE: 'Fixture UJI',
+};
+
+function sourceLabel(status: string): string {
+  return SOURCE_LABELS[status] ?? status;
+}
+
+function materialLabel(line: { material_id: string; material_code?: string | null; material_name?: string | null }): string {
+  return line.material_code ?? shortId('MAT', line.material_id);
+}
+
+function materialCaption(line: { material_id: string; material_code?: string | null; material_name?: string | null }): string | null {
+  if (!line.material_name) return null;
+  return line.material_name;
+}
+
+function uomLabel(line: ReconciliationLine): string {
+  return line.count_uom ?? line.stock_uom ?? '—';
+}
+
 function messageFor(errorValue: unknown): string {
   if (errorValue instanceof ApiClientError) {
     if (errorValue.statusCode === 403) return 'Akses rekonsiliasi ditolak untuk role atau gudang sesi ini.';
@@ -197,16 +234,16 @@ async function loadPreview() {
         <div>
           <div class="flex items-center gap-2">
             <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-12</span>
-            <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Hanya lihat (UJI)</span>
-            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">PROPOSED</span>
+            <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Pratinjau (UJI)</span>
+            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">MODE UJI</span>
           </div>
           <h2 class="mt-3 text-xl font-semibold text-siris-ink">
             Rekonsiliasi Stok
           </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
             Membandingkan satu snapshot stok sistem dengan satu sesi hitung fisik pada cutoff yang sama.
-            Pratinjau ini dimuat on-demand dari fixture UJI, tidak menyimpan run, dan tidak memilih
-            latest run. Halaman ini hanya lihat; eksekusi rekonsiliasi belum disetujui.
+            Pratinjau ini dimuat on-demand dari data UJI dan tidak memilih run terbaru secara otomatis.
+            Untuk menyimpan hasil sebagai run, gunakan bagian <em>Buat Rekonsiliasi Tersimpan</em> di bawah.
           </p>
         </div>
         <button
@@ -240,7 +277,7 @@ async function loadPreview() {
         role="status"
         class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
-        Belum ada hasil. Muat pratinjau untuk melihat perbandingan pada fixture UJI.
+        Belum ada hasil. Muat pratinjau untuk melihat perbandingan pada data UJI.
       </p>
 
       <template v-if="data">
@@ -250,7 +287,7 @@ async function loadPreview() {
           class="rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
         >
           Rekonsiliasi ditolak engine dengan kode <strong>{{ data.code }}</strong>
-          <span v-if="data.material_id"> (material {{ data.material_id }})</span>. Tidak ada angka yang ditampilkan.
+          <span v-if="data.material_id"> pada material <span class="font-mono">{{ shortId('MAT', data.material_id) }}</span></span>. Tidak ada angka yang ditampilkan.
         </div>
 
         <template v-else>
@@ -267,8 +304,11 @@ async function loadPreview() {
               <dt class="text-xs text-siris-muted">
                 Cutoff
               </dt>
-              <dd class="mt-1 font-mono text-xs">
-                {{ data.cutoff_id }}
+              <dd
+                class="mt-1 font-mono text-xs"
+                :title="data.cutoff_id"
+              >
+                {{ shortId('CUT', data.cutoff_id) }}
               </dd>
             </div>
             <div class="rounded bg-siris-canvas p-3">
@@ -276,7 +316,7 @@ async function loadPreview() {
                 Sumber
               </dt>
               <dd class="mt-1 font-medium">
-                {{ data.source_status }}
+                {{ sourceLabel(data.source_status) }}
               </dd>
             </div>
           </dl>
@@ -286,7 +326,7 @@ async function loadPreview() {
               v-for="item in summary"
               :key="item.status"
               class="rounded border border-siris-border bg-siris-canvas px-3 py-1 text-xs font-semibold text-siris-ink"
-            >{{ item.status }}: {{ item.count }}</span>
+            >{{ reconciliationStatusLabel(item.status) }}: {{ item.count }}</span>
           </div>
 
           <div
@@ -294,7 +334,7 @@ async function loadPreview() {
             role="status"
             class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
-            Tidak ada pasangan material untuk dibandingkan pada fixture ini.
+            Tidak ada pasangan material untuk dibandingkan pada data ini.
           </div>
           <div
             v-else
@@ -334,13 +374,13 @@ async function loadPreview() {
                     scope="col"
                     class="px-3 py-2"
                   >
-                    Variance
+                    Selisih
                   </th>
                   <th
                     scope="col"
                     class="px-3 py-2"
                   >
-                    UOM
+                    Satuan
                   </th>
                 </tr>
               </thead>
@@ -350,23 +390,34 @@ async function loadPreview() {
                   :key="line.material_id"
                   class="border-t border-siris-border"
                 >
-                  <td class="px-3 py-3 font-mono text-xs">
-                    {{ line.material_id }}
+                  <td class="px-3 py-3">
+                    <div
+                      class="font-mono text-xs text-siris-ink"
+                      :title="line.material_id"
+                    >
+                      {{ materialLabel(line) }}
+                    </div>
+                    <div
+                      v-if="materialCaption(line)"
+                      class="text-xs text-siris-muted"
+                    >
+                      {{ materialCaption(line) }}
+                    </div>
                   </td>
                   <td class="px-3 py-3 font-semibold">
-                    {{ line.status }}
+                    {{ reconciliationStatusLabel(line.status) }}
                   </td>
                   <td class="px-3 py-3">
-                    {{ line.system_quantity ?? '—' }}
+                    {{ line.system_quantity === null ? '—' : formatQuantity(line.system_quantity, line.stock_uom) }}
                   </td>
                   <td class="px-3 py-3">
-                    {{ line.physical_quantity ?? '—' }}
+                    {{ line.physical_quantity === null ? '—' : formatQuantity(line.physical_quantity, line.count_uom) }}
                   </td>
                   <td class="px-3 py-3 font-semibold">
-                    {{ line.variance ?? '—' }}
+                    {{ line.variance === null ? '—' : formatSignedQuantity(line.variance, line.stock_uom ?? line.count_uom) }}
                   </td>
                   <td class="px-3 py-3">
-                    {{ line.stock_uom ?? line.count_uom ?? '—' }}
+                    {{ uomLabel(line) }}
                   </td>
                 </tr>
               </tbody>
@@ -434,8 +485,9 @@ async function loadPreview() {
                 v-for="item in snapshots"
                 :key="item.id"
                 :value="item.id"
+                :title="item.id"
               >
-                {{ item.id }} · cutoff {{ item.cutoff_id }}
+                {{ shortId('SNP', item.id) }} · cutoff {{ shortId('CUT', item.cutoff_id) }}
               </option>
             </select>
           </label>
@@ -452,8 +504,9 @@ async function loadPreview() {
                 v-for="item in countSessions"
                 :key="item.id"
                 :value="item.id"
+                :title="item.id"
               >
-                {{ item.id }} · {{ item.line_count }} baris · cutoff {{ item.cutoff_id }}
+                {{ shortId('SES', item.id) }} · {{ item.line_count }} baris · cutoff {{ shortId('CUT', item.cutoff_id) }}
               </option>
             </select>
           </label>
@@ -519,15 +572,18 @@ async function loadPreview() {
           :key="run.id"
           class="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
         >
-          <span class="font-mono text-xs">{{ run.id }}</span>
-          <span>{{ new Date(run.created_at).toLocaleString() }}</span>
-          <span>{{ run.rule_version }}</span>
+          <span
+            class="font-mono text-xs"
+            :title="run.id"
+          >{{ shortId('RUN', run.id) }}</span>
+          <span class="text-xs text-siris-muted">{{ formatDateTime(run.created_at) }}</span>
+          <span class="text-xs text-siris-muted">{{ run.rule_version }}</span>
           <button
             type="button"
             class="rounded border border-siris-border px-3 py-1 text-xs font-semibold"
             @click="openRun(run.id)"
           >
-            Lihat lines
+            Lihat rincian
           </button>
         </li>
       </ul>
@@ -557,7 +613,7 @@ async function loadPreview() {
                 scope="col"
                 class="px-3 py-2"
               >
-                Variance
+                Selisih
               </th>
             </tr>
           </thead>
@@ -567,14 +623,25 @@ async function loadPreview() {
               :key="line.material_id"
               class="border-t border-siris-border"
             >
-              <td class="px-3 py-2 font-mono text-xs">
-                {{ line.material_id }}
+              <td class="px-3 py-2">
+                <div
+                  class="font-mono text-xs"
+                  :title="line.material_id"
+                >
+                  {{ materialLabel(line) }}
+                </div>
+                <div
+                  v-if="materialCaption(line)"
+                  class="text-xs text-siris-muted"
+                >
+                  {{ materialCaption(line) }}
+                </div>
               </td>
               <td class="px-3 py-2 font-semibold">
-                {{ line.status }}
+                {{ reconciliationStatusLabel(line.status) }}
               </td>
               <td class="px-3 py-2">
-                {{ line.variance ?? '—' }}
+                {{ line.variance === null ? '—' : formatSignedQuantity(line.variance) }}
               </td>
             </tr>
           </tbody>

@@ -2,10 +2,12 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppShell from '../layouts/AppShell.vue';
 import HomePage from '../pages/HomePage.vue';
 import LoginPage from '../pages/LoginPage.vue';
-import ApiBackedListPage from '../pages/ApiBackedListPage.vue';
 import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
+import InboundNoticesPage from '../pages/inbound/InboundNoticesPage.vue';
 import SupplierMetricsPage from '../pages/inbound/SupplierMetricsPage.vue';
+import WorkOrdersPage from '../pages/materials/WorkOrdersPage.vue';
+import ReconciliationHistoryPage from '../pages/inventory/ReconciliationHistoryPage.vue';
 import InventoryMetricsPage from '../pages/inventory/InventoryMetricsPage.vue';
 import InboundExceptionsPage from '../pages/inbound/InboundExceptionsPage.vue';
 import EvidenceArchivePage from '../pages/inventory/EvidenceArchivePage.vue';
@@ -56,8 +58,8 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-import-reference',
         component: UjiInboundImportPage,
         meta: {
-          title: 'Impor Referensi Inbound',
-          description: 'Impor referensi PO/Inbound EXPECTED dari Erasoft',
+          title: 'Impor Referensi Pesanan Masuk',
+          description: 'Impor referensi pesanan masuk (EXPECTED) dari Erasoft',
           ucId: 'UC-01',
           sprint: 'Sprint 1 (S1-06)',
           role: 'Purchasing',
@@ -69,8 +71,8 @@ const routes: RouteRecordRaw[] = [
         component: UjiInboundImportPage,
         props: { kind: 'COMMITMENT' },
         meta: {
-          title: 'Impor Janji Supplier',
-          description: 'Impor komitmen tanggal/jumlah supplier (INITIAL / CHANGE)',
+          title: 'Impor Jadwal Kedatangan Supplier',
+          description: 'Impor jadwal kedatangan dan komitmen jumlah supplier (INITIAL / CHANGE)',
           ucId: 'UC-02',
           sprint: 'Sprint 2',
           role: 'Purchasing',
@@ -82,8 +84,8 @@ const routes: RouteRecordRaw[] = [
         component: UjiInboundImportPage,
         props: { kind: 'RECEIVING' },
         meta: {
-          title: 'Impor Penerimaan',
-          description: 'Impor data kedatangan fisik RECEIVING dari gudang',
+          title: 'Impor Penerimaan Barang',
+          description: 'Impor data penerimaan barang fisik (RECEIVING) dari gudang',
           ucId: 'UC-03',
           sprint: 'Sprint 2',
           role: 'Warehouse',
@@ -94,8 +96,8 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-exceptions',
         component: InboundExceptionsPage,
         meta: {
-          title: 'Exception Inbound',
-          description: 'Pemeriksaan delivery delay dan quantity mismatch supplier',
+          title: 'Keterlambatan dan Selisih Penerimaan',
+          description: 'Pemeriksaan keterlambatan pengiriman dan selisih jumlah penerimaan supplier',
           ucId: 'UC-04',
           sprint: 'Sprint 2',
           role: 'Purchasing, Warehouse',
@@ -104,12 +106,11 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/notices',
         name: 'inbound-notices',
-        component: ApiBackedListPage,
+        component: InboundNoticesPage,
         meta: {
-          title: 'Pemberitahuan Inbound',
-          description: 'Prioritas pemantauan inbound dan peringatan keterlambatan',
+          title: 'Pemberitahuan Pesanan Masuk',
+          description: 'Prioritas pemantauan pesanan masuk dan peringatan keterlambatan',
           ucId: 'UC-05',
-          apiPath: '/inbound/notifications',
           sprint: 'Sprint 2',
           role: 'Purchasing, Warehouse',
         },
@@ -117,12 +118,11 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'materials/work-orders',
         name: 'materials-work-orders',
-        component: ApiBackedListPage,
+        component: WorkOrdersPage,
         meta: {
-          title: 'Referensi Material WO',
+          title: 'Kebutuhan Material Work Order',
           description: 'Pembacaan referensi kebutuhan material work order',
           ucId: 'UC-06',
-          apiPath: '/materials/work-orders',
           sprint: 'Sprint 2',
           role: 'Purchasing, Production',
         },
@@ -132,8 +132,8 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-history',
         component: InboundHistoryPage,
         meta: {
-          title: 'Riwayat Inbound',
-          description: 'Penelusuran kronologis seluruh event inbound terpilih',
+          title: 'Riwayat Pesanan Masuk',
+          description: 'Penelusuran kronologis seluruh event pesanan masuk terpilih',
           ucId: 'UC-07',
           sprint: 'Sprint 2',
           role: 'Purchasing, Warehouse',
@@ -144,8 +144,8 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-metrics',
         component: SupplierMetricsPage,
         meta: {
-          title: 'Metrik Supplier',
-          description: 'Pemantauan indikator keandalan inbound pemasok',
+          title: 'Kinerja Supplier',
+          description: 'Pemantauan indikator keandalan pesanan masuk pemasok',
           ucId: 'UC-08',
           sprint: 'Sprint 2',
           role: 'Purchasing, Management',
@@ -158,7 +158,7 @@ const routes: RouteRecordRaw[] = [
         component: UjiInboundImportPage,
         props: { kind: 'STOCK' },
         meta: {
-          title: 'Impor Data Stok',
+          title: 'Impor Saldo Stok',
           description: 'Impor snapshot saldo akhir stok (QTY AKHIR) gudang',
           ucId: 'UC-09',
           sprint: 'Sprint 1 (S1-07)',
@@ -171,8 +171,8 @@ const routes: RouteRecordRaw[] = [
         component: UjiInboundImportPage,
         props: { kind: 'COUNT' },
         meta: {
-          title: 'Impor Hasil Hitung Fisik',
-          description: 'Impor hasil stock count fisik gudang',
+          title: 'Impor Hasil Stok Opname',
+          description: 'Impor hasil stok opname fisik gudang',
           ucId: 'UC-10',
           sprint: 'Sprint 2',
           role: 'Warehouse',
@@ -183,8 +183,8 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-evidence',
         component: EvidenceArchivePage,
         meta: {
-          title: 'Arsip Bukti Kartu Stok',
-          description: 'Pengunggahan bukti foto/dokumen kartu stok fisik',
+          title: 'Bukti Kartu Stok',
+          description: 'Pengunggahan dan penelusuran bukti foto/dokumen kartu stok fisik',
           ucId: 'UC-11',
           sprint: 'Sprint 3',
           role: 'Warehouse',
@@ -205,9 +205,9 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/history',
         name: 'inventory-history',
-        component: ApiBackedListPage,
+        component: ReconciliationHistoryPage,
         meta: {
-          title: 'Riwayat Selisih Stok',
+          title: 'Riwayat Rekonsiliasi',
           description: 'Penelusuran riwayat rekonsiliasi dan hasil selisih',
           ucId: 'UC-13',
           apiPath: '/inventory/reconciliations',
@@ -220,7 +220,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-metrics',
         component: InventoryMetricsPage,
         meta: {
-          title: 'Metrik Persediaan',
+          title: 'Akurasi Persediaan',
           description: 'Pemantauan akurasi persediaan dan tingkat selisih stok',
           ucId: 'UC-14',
           sprint: 'Sprint 3',
@@ -233,8 +233,8 @@ const routes: RouteRecordRaw[] = [
         name: 'audit',
         component: AuditEventsPage,
         meta: {
-          title: 'Audit Proses',
-          description: 'Audit log penelusuran proses impor dan rekonsiliasi',
+          title: 'Riwayat Aktivitas Sistem',
+          description: 'Catatan aktivitas penelusuran proses impor dan rekonsiliasi',
           ucId: 'UC-15',
           sprint: 'Sprint 3',
           role: 'Warehouse',

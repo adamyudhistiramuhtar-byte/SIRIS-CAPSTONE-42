@@ -90,13 +90,12 @@ describe('AppShell Component Smoke Test', () => {
     expect(text).not.toContain('Metrik Supplier');
   });
 
-  it('PRODUCTION hanya melihat Beranda sebagai tautan; Referensi Material WO belum siap', async () => {
+  it('PRODUCTION melihat Beranda dan Referensi Material WO sebagai tautan aktif', async () => {
     sessionStore.setRole('PRODUCTION');
     const wrapper = mountShell();
     const links = wrapper.findAll('nav a').map((a) => a.text());
-    expect(links).toEqual(['Beranda']);
-    expect(wrapper.text()).toContain('Referensi Material WO');
-    expect(wrapper.findAll('nav [aria-disabled="true"]')).toHaveLength(1);
+    expect(links).toEqual(['Beranda', 'Referensi Material WO']);
+    expect(wrapper.findAll('nav [aria-disabled="true"]')).toHaveLength(0);
   });
 
   it('tidak pernah menampilkan menu UC-16', async () => {

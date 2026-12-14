@@ -2,7 +2,8 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { ImportKind, StageActor, StageMetadata, StageResult, NormalizedSourceRow } from './staging-contract.js';
 import { StageError } from './staging-contract.js';
-import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
+import { assertLockedCutoff } from './cutoff-lock.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import { appendAuditEvent, recordAuditEvent } from '../../audit/audit.repository.js';
 import { stableJson } from '../import-validation/fingerprint.js';
 import type { DbBatchStatus } from './batch-status.js';
@@ -191,6 +192,15 @@ export class PostgresImportStagingRepository {
         input.actor.actor_id,
         input.metadata.warehouse_id,
       );
+      if (['STOCK', 'COUNT'].includes(input.metadata.kind)) {
+        await assertLockedCutoff(client, {
+          batchId,
+          kind: input.metadata.kind,
+          warehouseId: input.metadata.warehouse_id,
+          mode: 'UJI',
+          cutoffId: input.metadata.cutoff_id ?? '',
+        });
+      }
       await client.query(
         `INSERT INTO import_batches
           (id, warehouse_id, kind, mode, status, file_name, file_size_bytes, row_count, created_by,
@@ -261,6 +271,7 @@ export class PostgresImportStagingRepository {
         }
         throw error;
       }
+      if (error instanceof AppError) throw error;
       await recordAuditEvent(this.pool, {
         actorId: input.actor.actor_id,
         warehouseId: input.metadata.warehouse_id,
