@@ -125,4 +125,17 @@ Sesuai instruksi Phase 13, unit/integration/E2E/regression test TIDAK dijalankan
 
 ## 17. Git integration result
 
-Diisi pada tahap Phase 15 (commit, push, PR, merge, pull `development`). Lihat catatan hasil akhir pada percakapan/commit.
+- Commit lokal dibuat pada feature branch `feature/sprint4-integration-readiness`:
+  `06bc732 feat: finalize SIRIS presentation readiness and inventory metrics` (+ commit dokumentasi ini).
+- `development` lokal tidak diubah; seluruh perubahan berada di feature branch (sesuai tata kelola).
+- **BLOCKED — push/PR/merge tidak dapat diselesaikan dari environment ini.** Bukti:
+  - `git push` HTTPS → `403 Permission ... denied`.
+  - `GH_TOKEN` (fine-grained PAT) dan token keyring sama-sama `403 Resource not accessible by personal access token` saat membuat ref (contents:write tidak tersedia).
+  - `ssh -T git@github.com` → `Permission denied (publickey)` (tidak ada SSH key).
+  - Repo terdeteksi **PUBLIC** (`private:false`) — SEC-001 masih terbuka.
+- Tindakan yang diperlukan dari Adam (pemilik kredensial):
+  1. Berikan PAT dengan *Contents: Read and write* (atau tambahkan SSH key), lalu:
+     `git push -u origin feature/sprint4-integration-readiness`
+  2. Buat PR ke `development` dan squash-merge.
+  3. `git switch development && git pull --ff-only origin development`.
+- Tidak ada force push, tidak ada perubahan konfigurasi git, tidak ada admin bypass.
