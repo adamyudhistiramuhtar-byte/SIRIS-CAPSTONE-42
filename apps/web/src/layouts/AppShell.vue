@@ -6,6 +6,8 @@ import { ROLE_LABELS } from '../shared/access/access-matrix';
 import { getNavigationFor, isNavItemAvailable } from '../shared/access/navigation';
 import { sessionStore } from '../shared/session/session-context';
 import { apiClient, ApiClientError } from '../shared/api/client';
+import ToastHost from '../components/patterns/ToastHost.vue';
+import ConfirmDialog from '../components/patterns/ConfirmDialog.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -486,6 +488,8 @@ async function handleLogout() {
         </div>
       </main>
     </div>
+    <ToastHost />
+    <ConfirmDialog />
   </div>
 </template>
 

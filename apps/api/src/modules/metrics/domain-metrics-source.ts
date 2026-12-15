@@ -91,8 +91,8 @@ export async function loadRunSummariesFromDb(pool: Pool, warehouseId: string): P
     commit_order: string | null;
   }>(
     `SELECT r.id::text AS run_id,
-            s.warehouse_id::text AS warehouse_id,
-            s.mode,
+            sb.warehouse_id::text AS warehouse_id,
+            sb.mode,
             cs.cutoff_id::text AS cutoff_id,
             r.rule_version,
             CASE WHEN sb.status='COMMITTED' AND cb.status='COMMITTED' THEN 'COMMITTED' ELSE 'PENDING' END AS state,
@@ -102,7 +102,7 @@ export async function loadRunSummariesFromDb(pool: Pool, warehouseId: string): P
      JOIN count_sessions cs ON cs.id=r.count_session_id
      JOIN import_batches sb ON sb.id=s.batch_id
      JOIN import_batches cb ON cb.id=cs.batch_id
-     WHERE s.warehouse_id=$1 AND s.mode='UJI'
+     WHERE sb.warehouse_id=$1 AND sb.mode='UJI'
      ORDER BY r.created_at, r.id`,
     [warehouseId],
   );
@@ -177,9 +177,9 @@ export async function resolveCutoffIdsFromDb(
      JOIN import_batches sb ON sb.id=s.batch_id
      JOIN count_sessions cs ON cs.id=r.count_session_id
      JOIN import_batches cb ON cb.id=cs.batch_id
-     WHERE s.warehouse_id=$1 AND s.mode=$2 AND r.rule_version=$3
+     WHERE sb.warehouse_id=$1 AND sb.mode=$2 AND r.rule_version=$3
        AND sb.status='COMMITTED' AND cb.status='COMMITTED'
-     ORDER BY cs.cutoff_id`,
+     ORDER BY cs.cutoff_id::text`,
     [warehouseId, mode, ruleVersion],
   );
   return rows.rows.map((row) => row.cutoff_id);
@@ -216,7 +216,7 @@ export async function loadMetricsRunHistoryFromDb(
      JOIN import_batches sb ON sb.id=s.batch_id
      JOIN count_sessions cs ON cs.id=r.count_session_id
      JOIN import_batches cb ON cb.id=cs.batch_id
-     WHERE s.warehouse_id=$1 AND s.mode=$2 AND r.rule_version=$3
+     WHERE sb.warehouse_id=$1 AND sb.mode=$2 AND r.rule_version=$3
        AND cs.cutoff_id = ANY($4::uuid[])
      ORDER BY r.created_at DESC, r.id DESC`,
     [warehouseId, mode, ruleVersion, cutoffIds],

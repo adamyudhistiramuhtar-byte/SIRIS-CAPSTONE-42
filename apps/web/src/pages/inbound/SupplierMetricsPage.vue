@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
 import { AlertCircle, BarChart3, LoaderCircle, RefreshCw } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
@@ -112,6 +113,8 @@ async function load() {
 
 watch(warehouseId, () => { void load(); });
 onMounted(() => { void load(); });
+
+useAutoRefresh(() => load());
 </script>
 
 <template>
@@ -120,21 +123,7 @@ onMounted(() => { void load(); });
     :aria-busy="loading"
   >
     <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <header class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-08</span>
-            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">DATA UJI</span>
-          </div>
-          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
-            Kinerja Supplier
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Indikator keandalan pesanan masuk dihitung di server dari tabel domain UJI tersimpan.
-            Nilai masih berupa kandidat karena keputusan kelayakan (OD-06/CF-06) belum ditutup dan
-            bukan data ACTUAL.
-          </p>
-        </div>
+      <div class="flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"
           class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
@@ -151,7 +140,7 @@ onMounted(() => { void load(); });
           />
           Muat ulang
         </button>
-      </header>
+      </div>
 
       <div
         class="rounded border border-siris-border bg-siris-canvas p-3 text-xs text-siris-muted"
