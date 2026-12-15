@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeImportStageFingerprint, PostgresImportStagingRepository, sourceHash } from './import-staging.repository.js';
+import { computeImportStageFingerprint, isMissingCutoffReference, PostgresImportStagingRepository, sourceHash } from './import-staging.repository.js';
 import { StageError } from './staging-contract.js';
 import { toApiHistoryState } from './batch-status.js';
 
@@ -322,5 +322,70 @@ describe('Import staging idempotency (API-01)', () => {
       name: 'StageError',
       code: 'OUTCOME_UNKNOWN',
     });
+  });
+});
+
+describe('Import staging: cutoff_id tidak ada di cutoff_contexts (B2.4)', () => {
+  function stockInput() {
+    const input = baseInput();
+    return {
+      ...input,
+      actor: { ...input.actor, role: 'WAREHOUSE' as const },
+      metadata: {
+        ...input.metadata,
+        kind: 'STOCK' as const,
+        cutoff_id: '00000000-0000-4000-8000-0000000000ff',
+      },
+    };
+  }
+
+  function clientRejectingBatchInsert(error: Error & { code?: string; constraint?: string }) {
+    const queries: string[] = [];
+    const auditValues: unknown[][] = [];
+    const client = {
+      query: async (sql: string, params?: unknown[]) => {
+        queries.push(sql);
+        if (sql.includes('FOR SHARE OF u, uw, w')) return { rowCount: 1, rows: [{}] };
+        if (sql.includes('ON CONFLICT (actor_id, action_type, idempotency_key)')) return { rowCount: 1, rows: [] };
+        if (sql.includes('INSERT INTO import_batches')) throw error;
+        if (sql.includes('INSERT INTO audit_events')) auditValues.push(params ?? []);
+        return { rowCount: 1, rows: [] };
+      },
+      release: () => undefined,
+    };
+    return { client, queries, auditValues };
+  }
+
+  function pgError(code: string, constraint: string) {
+    return Object.assign(new Error('violates foreign key constraint'), { code, constraint });
+  }
+
+  it('memetakan pelanggaran FK cutoff_id menjadi StageError CUTOFF_UNVERIFIED dan tetap mengaudit FAILURE', async () => {
+    const { client, queries, auditValues } = clientRejectingBatchInsert(pgError('23503', 'import_batches_cutoff_id_fkey'));
+    const repository = new PostgresImportStagingRepository(createPool(client));
+    await expect(repository.createBatch(stockInput())).rejects.toMatchObject({ name: 'StageError', code: 'CUTOFF_UNVERIFIED' });
+    expect(queries).toContain('ROLLBACK');
+    expect(auditValues).toHaveLength(1);
+    expect(auditValues[0]?.[4]).toBe('import.stage');
+    expect(auditValues[0]?.[5]).toBe('FAILURE');
+    const context = JSON.parse(String(auditValues[0]?.[8])) as Record<string, unknown>;
+    expect(context).toMatchObject({ kind: 'STOCK', failure_code: 'CUTOFF_UNVERIFIED' });
+    expect(String(auditValues[0]?.[8])).not.toContain('violates foreign key');
+    expect(queries.indexOf('ROLLBACK')).toBeLessThan(queries.findIndex((sql) => sql.includes('INSERT INTO audit_events')));
+  });
+
+  it('pelanggaran FK lain tetap STAGING_FAILED dan tidak disamakan dengan cutoff', async () => {
+    const { client, auditValues } = clientRejectingBatchInsert(pgError('23503', 'import_batches_warehouse_id_fkey'));
+    const repository = new PostgresImportStagingRepository(createPool(client));
+    await expect(repository.createBatch(stockInput())).rejects.toMatchObject({ name: 'StageError', code: 'STAGING_FAILED' });
+    expect(JSON.parse(String(auditValues[0]?.[8]))).toMatchObject({ failure_code: 'STAGING_FAILED' });
+  });
+
+  it('mengenali hanya kode 23503 pada constraint import_batches_cutoff_id_fkey', () => {
+    expect(isMissingCutoffReference(pgError('23503', 'import_batches_cutoff_id_fkey'))).toBe(true);
+    expect(isMissingCutoffReference(pgError('23505', 'import_batches_cutoff_id_fkey'))).toBe(false);
+    expect(isMissingCutoffReference(pgError('23503', 'stock_snapshots_cutoff_id_fkey'))).toBe(false);
+    expect(isMissingCutoffReference(new Error('lain'))).toBe(false);
+    expect(isMissingCutoffReference(null)).toBe(false);
   });
 });
