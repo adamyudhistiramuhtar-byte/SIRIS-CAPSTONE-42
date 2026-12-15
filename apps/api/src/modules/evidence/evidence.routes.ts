@@ -43,6 +43,21 @@ function singleFile(files: Files): File {
   return entries[0] as File;
 }
 
+/**
+ * preparePrivateEvidence melempar Error dengan kode kebijakan sebagai message.
+ * Kode itu dipetakan ke respons yang sudah dipakai route ini, bukan 500.
+ */
+function evidencePolicyError(error: unknown): unknown {
+  if (!(error instanceof Error) || error instanceof AppError) return error;
+  switch (error.message) {
+    case 'INVALID_FILE': return new AppError(422, 'INVALID_FILE', 'Tipe file evidence tidak diizinkan.');
+    case 'LIMIT_EXCEEDED': return new AppError(413, 'UPLOAD_LIMIT_EXCEEDED', 'Ukuran atau bentuk unggahan evidence tidak diizinkan.');
+    case 'ACCESS_DENIED':
+    case 'INVALID_TARGET': return new ForbiddenError();
+    default: return error;
+  }
+}
+
 function actor(req: Request) {
   const session = req.authContext;
   if (!session) throw new ForbiddenError();
@@ -144,7 +159,7 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
           content: (async function* () { yield bytes; })(),
           storage: dependencies.storage,
           onCleanupFailure: () => undefined,
-        });
+        }).catch((error: unknown) => { throw evidencePolicyError(error); });
         storedKey = saved.key;
         const inserted = await client.query<EvidenceMeta>(
           `INSERT INTO evidence
