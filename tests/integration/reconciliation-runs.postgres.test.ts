@@ -15,7 +15,7 @@ type Line = { material: string; uom: string; system: string; counted: boolean; p
  * Persistensi run/line UC-12 dan riwayat UC-13 lewat route asli dan PostgreSQL.
  * Data disiapkan pada gudang UJI terisolasi per eksekusi; tidak mengubah perilaku D-05/D-06.
  */
-describe.skipIf(!enabled)('B4.5/B4.6 run rekonsiliasi tersimpan (PostgreSQL)', () => {
+describe.skipIf(!enabled)('B4.5/B4.6/B5.2/B5.3 run rekonsiliasi tersimpan (PostgreSQL)', () => {
   const tag = randomUUID().slice(0, 8);
   let app: Application;
   let actorId: string;
@@ -184,5 +184,48 @@ describe.skipIf(!enabled)('B4.5/B4.6 run rekonsiliasi tersimpan (PostgreSQL)', (
     expect(detail.status).toBe(200);
     expect(detail.body.data.rule_version).toBe(ruleVersion);
     expect(detail.body.data.lines).toHaveLength(2);
+  }, 30_000);
+
+  it('run kedua dengan input berbeda tidak mengubah run pertama; daftar dan detail menampilkan keduanya', async () => {
+    const count = await countSession([
+      { material: 'UJI-MAT-01', uom: 'KG', system: '', counted: true, physical: '10.000000' },
+    ]);
+    const firstStock = await stockSnapshot([
+      { material: 'UJI-MAT-01', uom: 'KG', system: '10.000000', counted: true, physical: null },
+    ]);
+    const secondStock = await stockSnapshot([
+      { material: 'UJI-MAT-01', uom: 'KG', system: '12.500000', counted: true, physical: null },
+    ]);
+
+    const first = await createRun(firstStock.id, count.id);
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    const firstRunId = first.body.data.run_id as string;
+    const firstBefore = await storedRun(firstRunId);
+    const firstDetailBefore = await request(app).get(`/api/v1/inventory/reconciliations/${firstRunId}`);
+    expect(firstBefore.lines).toEqual([expect.objectContaining({ status: 'MATCHED', variance: '0.000000' })]);
+
+    const second = await createRun(secondStock.id, count.id);
+    expect(second.status, JSON.stringify(second.body)).toBe(201);
+    const secondRunId = second.body.data.run_id as string;
+    expect(secondRunId).not.toBe(firstRunId);
+
+    expect(await storedRun(firstRunId)).toEqual(firstBefore);
+    const firstDetailAfter = await request(app).get(`/api/v1/inventory/reconciliations/${firstRunId}`);
+    expect(firstDetailAfter.body.data).toEqual(firstDetailBefore.body.data);
+    expect((await storedRun(secondRunId)).lines).toEqual([
+      expect.objectContaining({ stock_line_id: secondStock.lineIds['UJI-MAT-01'], status: 'DISCREPANCY', variance: '-2.500000' }),
+    ]);
+
+    const list = await request(app).get('/api/v1/inventory/reconciliations')
+      .query({ warehouse_id: warehouseId, mode: 'UJI', limit: 20 });
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    const ids = (list.body.data.items as Array<{ id: string }>).map((item) => item.id);
+    expect(ids).toContain(firstRunId);
+    expect(ids).toContain(secondRunId);
+    expect(ids.indexOf(secondRunId)).toBeLessThan(ids.indexOf(firstRunId));
+    expect(list.body.data.items.find((item: { id: string }) => item.id === firstRunId)).toMatchObject({
+      stock_snapshot_id: firstStock.id, count_session_id: count.id, rule_version: firstBefore.header.rule_version,
+    });
+    expect(list.body.data).toMatchObject({ data_status: 'UJI', contract_status: 'PROPOSED' });
   }, 30_000);
 });
