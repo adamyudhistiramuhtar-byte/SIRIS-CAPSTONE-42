@@ -199,4 +199,88 @@ describe('Evidence UC-11: upload, metadata, dan content lewat route', () => {
       expect(await storedObjects()).toHaveLength(0);
     });
   });
+
+  describe('B6.3 izin metadata dan content evidence', () => {
+    let evidenceId: string;
+    let evidenceActualId: string;
+    let content: Buffer;
+
+    beforeEach(async () => {
+      content = await validPng();
+      const saved = await storage.write((async function* () { yield content; })());
+      evidenceId = randomUUID();
+      evidenceActualId = randomUUID();
+      const base = {
+        stock_line_id: STOCK_LINE_UJI, file_name: 'UJI-bukti.png', media_type: 'image/png' as const,
+        size_bytes: String(saved.size), file_hash: saved.sha256, private_storage_key: saved.key, warehouse_id: WH_A,
+      };
+      state.evidence.push({ ...base, id: evidenceId, mode: 'UJI' });
+      state.evidence.push({ ...base, id: evidenceActualId, mode: 'ACTUAL' });
+    });
+
+    const paths = (id: string) => [`/evidence/${id}`, `/evidence/${id}/content`];
+
+    it('pemilik scope WAREHOUSE membaca metadata aman dan content privat', async () => {
+      const token = tokenFor(session('WAREHOUSE', [WH_A]));
+      const meta = await request(app).get(`/evidence/${evidenceId}`).set('Cookie', `${SESSION_COOKIE}=${token}`);
+      expect(meta.status).toBe(200);
+      expect(meta.body.data).toEqual({
+        evidence_id: evidenceId, stock_line_id: STOCK_LINE_UJI, file_name: 'UJI-bukti.png',
+        size_bytes: content.byteLength, media_type: 'image/png',
+      });
+      const file = await request(app).get(`/evidence/${evidenceId}/content`).set('Cookie', `${SESSION_COOKIE}=${token}`);
+      expect(file.status).toBe(200);
+      expect(file.headers['cache-control']).toBe('private, no-store');
+      expect(file.headers['content-disposition']).toMatch(/^attachment;/);
+      expect(Buffer.compare(file.body as Buffer, content)).toBe(0);
+    });
+
+    it.each(['MANAGEMENT', 'PURCHASING', 'PRODUCTION'] as const)(
+      '%s ditolak 403 pada metadata dan content tanpa data evidence',
+      async (role) => {
+        const token = tokenFor(session(role, [WH_A]));
+        for (const path of paths(evidenceId)) {
+          const response = await request(app).get(path).set('Cookie', `${SESSION_COOKIE}=${token}`);
+          expect(response.status, path).toBe(403);
+          expect(response.body.error.code).toBe('FORBIDDEN');
+          expect(JSON.stringify(response.body)).not.toContain(evidenceId);
+        }
+      },
+    );
+
+    it('WAREHOUSE gudang lain mendapat 404 tanpa kebocoran keberadaan evidence', async () => {
+      const token = tokenFor(session('WAREHOUSE', [WH_B]));
+      for (const path of paths(evidenceId)) {
+        const response = await request(app).get(path).set('Cookie', `${SESSION_COOKIE}=${token}`);
+        expect(response.status, path).toBe(404);
+        expect(response.body.error.code).toBe('NOT_FOUND');
+      }
+    });
+
+    it('evidence pada batch mode ACTUAL tidak tersedia (404) walau gudang sesuai', async () => {
+      const token = tokenFor(session('WAREHOUSE', [WH_A]));
+      for (const path of paths(evidenceActualId)) {
+        const response = await request(app).get(path).set('Cookie', `${SESSION_COOKIE}=${token}`);
+        expect(response.status, path).toBe(404);
+      }
+    });
+
+    it('tanpa cookie sesi atau dengan token tidak dikenal ditolak 401', async () => {
+      for (const path of paths(evidenceId)) {
+        const anonymous = await request(app).get(path);
+        expect(anonymous.status, path).toBe(401);
+        expect(anonymous.body.error.code).toBe('UNAUTHORIZED');
+        const unknown = await request(app).get(path).set('Cookie', `${SESSION_COOKIE}=tok-tidak-dikenal`);
+        expect(unknown.status, path).toBe(401);
+      }
+      expect(state.queries.some((sql) => sql.includes('FROM evidence e'))).toBe(false);
+    });
+
+    it('ID evidence yang bukan UUID ditolak 400 sebelum query', async () => {
+      const token = tokenFor(session('WAREHOUSE', [WH_A]));
+      const response = await request(app).get('/evidence/bukan-uuid').set('Cookie', `${SESSION_COOKIE}=${token}`);
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('INVALID_EVIDENCE_ID');
+    });
+  });
 });
