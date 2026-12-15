@@ -2,14 +2,12 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import AlertBanner from '../../components/primitives/AlertBanner.vue';
 import BaseSelect from '../../components/primitives/BaseSelect.vue';
-import FormField from '../../components/primitives/FormField.vue';
 import StatusBadge from '../../components/primitives/StatusBadge.vue';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
+import { compactDisplayId, formatDate, formatDateTime, formatQuantity } from '../../shared/display/format';
 import {
   buildInboundHistory,
-  formatDate,
-  formatEventAt,
   type CommitmentInput,
   type ExpectedInput,
   type InboundHistory,
@@ -43,9 +41,9 @@ const error = ref('');
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
 
 function messageFor(cause: unknown): string {
-  if (cause instanceof ApiClientError && cause.statusCode === 403) return 'Akses riwayat inbound ditolak untuk role atau gudang sesi ini.';
-  if (cause instanceof ApiClientError && cause.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat riwayat inbound.';
-  return 'Riwayat inbound UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
+  if (cause instanceof ApiClientError && cause.statusCode === 403) return 'Akses riwayat pesanan masuk ditolak untuk role atau gudang sesi ini.';
+  if (cause instanceof ApiClientError && cause.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat riwayat pesanan masuk.';
+  return 'Riwayat pesanan masuk UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
 }
 
 async function load() {
@@ -104,6 +102,23 @@ onMounted(() => { void load(); });
 
 const history = computed(() => props.history ?? remoteHistory.value ?? { entries: [], orphanEvents: [] });
 const selected = ref('');
+const search = ref('');
+
+const options = computed(() =>
+  history.value.entries
+    .filter((entry) => {
+      const term = search.value.trim().toLowerCase();
+      if (!term) return true;
+      return (
+        entry.sourceRef.toLowerCase().includes(term) ||
+        entry.supplierCode.toLowerCase().includes(term) ||
+        entry.materialCode.toLowerCase().includes(term)
+      );
+    })
+    .map((entry) => ({ value: entry.sourceRef, label: `${compactDisplayId(entry.sourceRef)} · ${compactDisplayId(entry.supplierCode)}` })),
+);
+
+const entry = computed(() => history.value.entries.find((item) => item.sourceRef === selected.value) ?? null);
 
 watch(
   history,
@@ -114,47 +129,44 @@ watch(
   },
   { immediate: true },
 );
-
-const options = computed(() =>
-  history.value.entries.map((entry) => ({ value: entry.sourceRef, label: entry.sourceRef })),
-);
-const entry = computed(() => history.value.entries.find((item) => item.sourceRef === selected.value) ?? null);
 </script>
 
 <template>
-  <div class="siris-inbound-history">
-    <header>
-      <p class="siris-inbound-history__uc">
-        UC-07
+  <div class="mx-auto w-full max-w-7xl space-y-6">
+    <header class="space-y-2">
+      <p class="text-xs font-bold uppercase tracking-wider text-siris-muted">
+        PESANAN MASUK
       </p>
-      <h2 class="siris-inbound-history__title">
-        Riwayat Inbound
+      <h2 class="text-2xl font-semibold tracking-tight text-siris-ink">
+        Riwayat Pesanan Masuk
       </h2>
-      <p class="siris-inbound-history__lead">
-        Penelusuran kronologis janji supplier (INITIAL dan CHANGE) untuk inbound terpilih. Tanggal
-        kebutuhan tidak pernah tertimpa oleh janji.
+      <p class="max-w-2xl text-sm text-siris-muted">
+        Pantau riwayat jadwal kedatangan dan perubahan janji supplier.
       </p>
+      <span class="inline-flex items-center rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">
+        MODE UJI
+      </span>
     </header>
 
     <AlertBanner
       variant="info"
-      title="Data simulasi (UJI), hanya lihat"
+      title="Simulasi UJI, baca saja"
     >
-      Halaman ini membaca API riwayat inbound mode UJI untuk gudang aktif. Tidak ada aksi
-      mengubah data. Keterlambatan dan selisih tidak dihitung karena aturannya belum diputuskan.
-      Mode ACTUAL belum diaktifkan.
+      Data merupakan simulasi UJI. Halaman bersifat read-only. Aturan keterlambatan dan selisih untuk
+      ACTUAL belum disetujui.
     </AlertBanner>
 
     <p
       v-if="loading"
-      class="siris-inbound-history__empty"
+      class="text-sm text-siris-muted"
+      role="status"
     >
-      Memuat riwayat inbound…
+      Memuat riwayat pesanan masuk…
     </p>
 
     <p
       v-if="error"
-      class="siris-inbound-history__empty"
+      class="text-sm text-siris-danger"
       role="alert"
     >
       {{ error }}
@@ -170,180 +182,198 @@ const entry = computed(() => history.value.entries.find((item) => item.sourceRef
       {{ history.orphanEvents.map((event) => event.event_ref).join(', ') }}.
     </AlertBanner>
 
+    <section class="space-y-4">
+      <h3 class="text-lg font-semibold text-siris-ink">
+        Pilih Pesanan Masuk
+      </h3>
+
+      <div class="max-w-sm space-y-2">
+        <label
+          class="block text-sm font-medium text-siris-ink"
+          for="inbound-history-search"
+        >
+          Cari pesanan masuk
+        </label>
+        <input
+          id="inbound-history-search"
+          v-model="search"
+          type="text"
+          class="min-h-11 w-full rounded border border-siris-border bg-siris-card px-3 text-sm text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          placeholder="Contoh: UJI-IN-001"
+        >
+      </div>
+
+      <BaseSelect
+        v-model="selected"
+        :options="options"
+        placeholder="Pilih pesanan masuk"
+      />
+    </section>
+
     <p
       v-if="history.entries.length === 0"
-      class="siris-inbound-history__empty"
+      class="text-sm text-siris-muted"
     >
-      Belum ada data inbound untuk ditampilkan.
+      Belum ada data pesanan masuk untuk ditampilkan.
     </p>
 
     <template v-else>
-      <FormField
-        label="Inbound"
-        hint="Pilih referensi inbound untuk melihat riwayat janjinya."
-      >
-        <template #default="slotProps">
-          <BaseSelect
-            v-bind="slotProps"
-            v-model="selected"
-            :options="options"
-          />
-        </template>
-      </FormField>
-
       <section
         v-if="entry"
-        class="siris-inbound-history__detail"
-        aria-label="Ringkasan inbound terpilih"
+        class="space-y-4"
+        aria-label="Detail pesanan masuk terpilih"
       >
-        <dl class="siris-inbound-history__summary">
-          <div>
-            <dt>Material</dt>
-            <dd>{{ entry.materialCode }}</dd>
-          </div>
-          <div>
-            <dt>Supplier</dt>
-            <dd>{{ entry.supplierCode }}</dd>
-          </div>
-          <div>
-            <dt>Kuantitas diharapkan</dt>
-            <dd>{{ entry.expectedQuantity }} {{ entry.uom }}</dd>
-          </div>
-          <div>
-            <dt>Tanggal kebutuhan</dt>
-            <dd data-testid="requested-date">
-              {{ formatDate(entry.requestedDate) }}
-            </dd>
-          </div>
-          <div>
-            <dt>Janji saat ini</dt>
-            <dd data-testid="current-promise">
-              {{ entry.currentPromisedDate ? formatDate(entry.currentPromisedDate) : 'Belum ada janji' }}
-            </dd>
-          </div>
-        </dl>
+        <div class="rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
+          <h4 class="text-lg font-semibold text-siris-ink">
+            Detail pesanan masuk {{ compactDisplayId(entry.sourceRef) }}
+          </h4>
+          <dl class="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+            <div>
+              <dt class="text-xs font-semibold text-siris-muted">
+                Nomor pesanan
+              </dt>
+              <dd class="mt-0.5 text-sm font-medium text-siris-ink">
+                {{ compactDisplayId(entry.sourceRef) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs font-semibold text-siris-muted">
+                Supplier
+              </dt>
+              <dd class="mt-0.5 text-sm font-medium text-siris-ink">
+                {{ compactDisplayId(entry.supplierCode) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs font-semibold text-siris-muted">
+                Material
+              </dt>
+              <dd class="mt-0.5 text-sm font-medium text-siris-ink">
+                {{ compactDisplayId(entry.materialCode) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs font-semibold text-siris-muted">
+                Nama material
+              </dt>
+              <dd class="mt-0.5 text-sm font-medium text-siris-ink">
+                {{ compactDisplayId(entry.materialCode) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs font-semibold text-siris-muted">
+                Jumlah kebutuhan
+              </dt>
+              <dd class="mt-0.5 text-sm font-medium text-siris-ink">
+                {{ formatQuantity(entry.expectedQuantity, entry.uom) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs font-semibold text-siris-muted">
+                UOM
+              </dt>
+              <dd class="mt-0.5 text-sm font-medium text-siris-ink">
+                {{ entry.uom }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs font-semibold text-siris-muted">
+                Tanggal kebutuhan
+              </dt>
+              <dd
+                class="mt-0.5 text-sm font-medium text-siris-ink"
+                data-testid="requested-date"
+              >
+                {{ formatDate(entry.requestedDate) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs font-semibold text-siris-muted">
+                Janji kedatangan saat ini
+              </dt>
+              <dd
+                class="mt-0.5 text-sm font-medium text-siris-ink"
+                data-testid="current-promise"
+              >
+                {{ entry.currentPromisedDate ? formatDate(entry.currentPromisedDate) : 'Belum ada janji' }}
+              </dd>
+            </div>
+          </dl>
 
-        <AlertBanner
-          v-if="entry.sequenceIssue === 'CHANGE_WITHOUT_INITIAL'"
-          variant="warning"
-          title="Urutan janji tidak sah"
-        >
-          Riwayat dimulai dari event CHANGE tanpa INITIAL sebelumnya. Event ditampilkan apa adanya
-          dan perlu diperiksa pada sumber.
-        </AlertBanner>
+          <AlertBanner
+            v-if="entry.sequenceIssue === 'CHANGE_WITHOUT_INITIAL'"
+            variant="warning"
+            title="Urutan janji tidak sah"
+          >
+            Riwayat dimulai dari event CHANGE tanpa INITIAL sebelumnya. Event ditampilkan apa adanya
+            dan perlu diperiksa pada sumber.
+          </AlertBanner>
 
-        <p
-          v-if="entry.events.length === 0"
-          class="siris-inbound-history__empty"
-        >
-          Belum ada janji supplier untuk inbound ini.
-        </p>
+          <p
+            v-if="entry.events.length === 0"
+            class="mt-4 text-sm text-siris-muted"
+          >
+            Belum ada janji supplier untuk inbound ini.
+          </p>
+        </div>
 
-        <table
-          v-else
-          class="siris-inbound-history__table"
+        <div
+          v-if="entry.events.length"
+          class="space-y-4"
+          aria-label="Riwayat perubahan jadwal"
         >
-          <caption>
-            Riwayat janji untuk {{ entry.sourceRef }}, urut menurut waktu event
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">
-                Referensi event
-              </th>
-              <th scope="col">
-                Jenis
-              </th>
-              <th scope="col">
-                Tanggal janji
-              </th>
-              <th scope="col">
-                Waktu event
-              </th>
-              <th scope="col">
-                Keterangan
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
+          <h4 class="text-lg font-semibold text-siris-ink">
+            Riwayat perubahan jadwal
+          </h4>
+
+          <ol class="relative space-y-6 border-s border-siris-border ps-6">
+            <li
               v-for="event in entry.events"
               :key="event.eventRef"
+              class="relative"
             >
-              <td>{{ event.eventRef }}</td>
-              <td>{{ event.eventType }}</td>
-              <td>{{ formatDate(event.promisedDate) }}</td>
-              <td>{{ formatEventAt(event.eventAt) }}</td>
-              <td>
-                <StatusBadge :variant="event.isCurrent ? 'info' : 'neutral'">
-                  {{ event.isCurrent ? 'Janji saat ini' : 'Riwayat' }}
-                </StatusBadge>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              <span
+                class="absolute -start-1.5 top-1.5 h-3 w-3 rounded-full border-4 border-siris-card bg-siris-primary"
+                aria-hidden="true"
+              />
+              <div class="rounded-lg border border-siris-border bg-siris-card p-4">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">
+                    {{ event.eventType === 'INITIAL' ? 'Janji awal' : 'Perubahan jadwal' }}
+                  </span>
+                  <span class="font-mono text-xs text-siris-muted">
+                    {{ compactDisplayId(event.eventRef) }}
+                  </span>
+                  <StatusBadge :variant="event.isCurrent ? 'info' : 'neutral'">
+                    {{ event.isCurrent ? 'Janji saat ini' : 'Riwayat' }}
+                  </StatusBadge>
+                </div>
+                <dl class="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt class="text-xs font-semibold text-siris-muted">
+                      Waktu event
+                    </dt>
+                    <dd class="mt-0.5 text-siris-ink">
+                      {{ formatDateTime(event.eventAt) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs font-semibold text-siris-muted">
+                      Tanggal janji
+                    </dt>
+                    <dd class="mt-0.5 text-siris-ink">
+                      {{ formatDate(event.promisedDate) }}
+                    </dd>
+                  </div>
+                </dl>
+                <p class="mt-2 text-sm text-siris-muted">
+                  {{ event.isCurrent ? 'Janji saat ini untuk inbound ini.' : 'Perubahan pada riwayat jadwal.' }}
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
       </section>
     </template>
   </div>
 </template>
-
-<style scoped>
-.siris-inbound-history {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-.siris-inbound-history__uc {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-.siris-inbound-history__title {
-  margin: 0.25rem 0 0.5rem;
-  font-size: 1.5rem;
-  font-weight: 700;
-}
-.siris-inbound-history__lead,
-.siris-inbound-history__empty {
-  margin: 0;
-}
-.siris-inbound-history__detail {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-.siris-inbound-history__summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.75rem 1.5rem;
-  margin: 0;
-}
-.siris-inbound-history__summary dt {
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-.siris-inbound-history__summary dd {
-  margin: 0.125rem 0 0;
-}
-.siris-inbound-history__table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.siris-inbound-history__table caption {
-  text-align: start;
-  padding-block-end: 0.5rem;
-  font-weight: 600;
-}
-.siris-inbound-history__table th,
-.siris-inbound-history__table td {
-  padding: 0.5rem 0.75rem;
-  text-align: start;
-  border-block-end: 1px solid var(--color-border-strong);
-}
-@media (max-width: 40rem) {
-  .siris-inbound-history__table {
-    display: block;
-    overflow-x: auto;
-  }
-}
-</style>

@@ -184,7 +184,11 @@ export class ApiClient {
         throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'REQUEST_CANCELLED', mutation ? 'Hasil mutasi tidak diketahui. Periksa status sebelum mencoba kembali.' : 'Permintaan dibatalkan.', correlationId);
       }
       if (!response.ok) throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, correlationId, uncertainHttpOutcome ? 'unknown' : 'failed');
-      throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'INVALID_RESPONSE', 'Respons API tidak sesuai kontrak.', correlationId);
+      if (response.status !== 204 && response.headers?.get('content-length') !== '0') {
+        throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'INVALID_RESPONSE', 'Respons API tidak sesuai kontrak.', correlationId);
+      }
+      // 2xx tanpa body (mis. 204 No Content untuk mutasi) adalah kontrak yang sah.
+      return { data: undefined as T };
     }
 
     if (!response.ok) {

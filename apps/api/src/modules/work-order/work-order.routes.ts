@@ -35,9 +35,10 @@ export function createWorkOrderRouter(dependencies: WorkOrderRouterDependencies)
       authorize(req, parsed.data.warehouse_id);
       const pool = dependencies.getPool();
       const result = await pool.query<{
-        work_order_ref: string; material_code: string; required_quantity: string; uom: string; data_status: string;
+        work_order_ref: string; material_code: string; material_name: string;
+        required_quantity: string; uom: string; data_status: string;
       }>(
-        `SELECT w.work_order_ref, m.code AS material_code,
+        `SELECT w.work_order_ref, m.code AS material_code, m.name AS material_name,
                 w.required_quantity::text AS required_quantity, w.uom, w.data_status
          FROM work_order_materials w JOIN materials m ON m.id = w.material_id
          WHERE w.warehouse_id=$1 AND w.data_status='UJI'

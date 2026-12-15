@@ -71,7 +71,7 @@ onMounted(() => { void load(); });
         {{ route.meta.title }}
       </h2>
       <p class="mb-3 text-sm text-slate-600">
-        Data UJI CANDIDATE dari tabel domain. {{ items.length }} baris.
+        Data UJI dari tabel domain. {{ items.length }} baris.
       </p>
       <table
         v-if="items.length"

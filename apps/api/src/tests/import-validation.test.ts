@@ -32,7 +32,7 @@ const referenceSnapshot: ReferenceSnapshot = {
     { sourceRef: 'UJI-IN-002', committed: true, materialCode: 'UJI-MAT-02', uom: 'L', warehouseId: '00000000-0000-4000-8000-000000000001', mode: 'UJI' },
   ],
   commitments: [],
-  cutoffs: [{ id: '00000000-0000-4000-8000-000000000002', warehouseId: '00000000-0000-4000-8000-000000000001', mode: 'UJI', status: 'SIMULATED' }],
+  cutoffs: [{ id: '40000000-0000-4000-8000-000000000001', warehouseId: '00000000-0000-4000-8000-000000000001', mode: 'UJI', status: 'SIMULATED' }],
 };
 
 function fixtureInput<K extends ImportKind>(kind: K): ImportValidationInput<K> {

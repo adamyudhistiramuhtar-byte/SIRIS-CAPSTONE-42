@@ -51,11 +51,15 @@ export function createInboundExceptionRouter(dependencies: InboundExceptionRoute
 
       const inbound = await dependencies.getPool().query<{
         id: string; source_ref: string; requested_date: string; expected_quantity: string;
+        uom: string; supplier_code: string; supplier_name: string;
       }>(
-        `SELECT id::text AS id, source_ref, to_char(requested_date,'YYYY-MM-DD') AS requested_date,
-                expected_quantity::text AS expected_quantity
-         FROM inbound_references WHERE warehouse_id=$1 AND mode=$2
-         ORDER BY requested_date, source_ref`,
+        `SELECT ir.id::text AS id, ir.source_ref,
+                to_char(ir.requested_date,'YYYY-MM-DD') AS requested_date,
+                ir.expected_quantity::text AS expected_quantity, ir.uom,
+                s.code AS supplier_code, s.name AS supplier_name
+         FROM inbound_references ir JOIN suppliers s ON s.id = ir.supplier_id
+         WHERE ir.warehouse_id=$1 AND ir.mode=$2
+         ORDER BY ir.requested_date, ir.source_ref`,
         [warehouseId, mode],
       );
       const commitments = await dependencies.getPool().query<CommitmentEventInput & { inbound_id: string }>(
@@ -96,9 +100,32 @@ export function createInboundExceptionRouter(dependencies: InboundExceptionRoute
         as_of: asOf,
       }));
       const evaluations = evaluateInboundExceptions(inputs);
+      const inboundMeta = new Map(inbound.rows.map((row) => [row.id, row]));
+      const items = evaluations.map((evaluation) => {
+        const meta = inboundMeta.get(evaluation.inbound_id);
+        const expected = meta ? Number(meta.expected_quantity) : null;
+        const received = Number(evaluation.diagnostics.total_received);
+        const variance =
+          expected === null || Number.isNaN(expected) || Number.isNaN(received)
+            ? null
+            : (received - expected).toFixed(6);
+        return {
+          ...projectInboundException(evaluation),
+          source_ref: meta?.source_ref ?? null,
+          supplier_code: meta?.supplier_code ?? null,
+          supplier_name: meta?.supplier_name ?? null,
+          requested_date: meta?.requested_date ?? null,
+          promised_date: evaluation.diagnostics.promised_date,
+          closing_date: evaluation.diagnostics.closing_date,
+          expected_quantity: meta?.expected_quantity ?? null,
+          total_received: evaluation.diagnostics.total_received,
+          variance,
+          uom: meta?.uom ?? null,
+        };
+      });
       res.json({
         data: {
-          items: evaluations.map(projectInboundException),
+          items,
           summary: summarizeInboundExceptions(evaluations),
           as_of: asOf,
           warehouse_id: warehouseId,
