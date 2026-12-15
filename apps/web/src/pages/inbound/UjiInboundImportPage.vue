@@ -448,7 +448,7 @@ function formatValue(value: unknown): string {
 
 <template>
   <div
-    class="mx-auto w-full max-w-6xl space-y-6"
+    class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="isLoading"
   >
     <section class="rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6 space-y-5">

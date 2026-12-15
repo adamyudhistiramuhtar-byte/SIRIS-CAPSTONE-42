@@ -89,7 +89,7 @@ onMounted(() => { void load(); });
 
 <template>
   <div
-    class="mx-auto w-full max-w-6xl space-y-6"
+    class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="loading"
   >
     <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
@@ -97,7 +97,7 @@ onMounted(() => { void load(); });
         <div>
           <div class="flex items-center gap-2">
             <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-06</span>
-            <span class="rounded border border-siris-info bg-siris-info-bg px-2 py-0.5 text-xs font-semibold text-siris-info">UJI</span>
+            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">DATA UJI</span>
           </div>
           <h2 class="mt-3 text-xl font-semibold text-siris-ink">
             Kebutuhan Material Work Order

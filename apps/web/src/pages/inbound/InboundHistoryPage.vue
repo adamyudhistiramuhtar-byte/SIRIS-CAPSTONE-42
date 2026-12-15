@@ -132,7 +132,7 @@ watch(
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-6xl space-y-6">
+  <div class="mx-auto w-full max-w-7xl space-y-6">
     <header class="space-y-2">
       <p class="text-xs font-bold uppercase tracking-wider text-siris-muted">
         PESANAN MASUK

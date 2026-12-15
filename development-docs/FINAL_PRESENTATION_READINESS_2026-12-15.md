@@ -47,16 +47,16 @@ COMPLETE hanya jika logika backend, API, dan UI benar-benar berfungsi; selain it
 ## 6. Global UI standardization
 
 - Bahasa UI mengikuti glossary (Pesanan Masuk, Janji Kedatangan, Bukti Kartu Stok, Tanggal Acuan Stok, Tidak Dapat Dihitung, dsb.).
-- Badge mode diseragamkan menjadi `MODE UJI`/`DATA UJI`.
+- Badge mode diseragamkan menjadi `MODE UJI`/`DATA UJI` (UC-04/05/06/08/13/14/15). Lebar konten halaman diseragamkan ke `max-w-7xl`.
 - Pemetaan status rekonsiliasi diselaraskan: COUNT_MISSING → "Hasil hitung tidak tersedia", STOCK_MISSING → "Data stok tidak tersedia", UOM_MISMATCH → "Satuan tidak sesuai".
-- Status: PARTIAL — struktur header/kartu beberapa halaman lama (UC-08, UC-15, UC-05/06) masih memakai pola `<h2>` + badge UC; belum seluruhnya diseragamkan ke satu komponen header bersama.
+- Status: PARTIAL — badge, lebar konten, pemetaan status, dan label mode sudah diseragamkan; pola header masih `UC-xx` + `<h2>` (belum diekstrak menjadi satu komponen `PageHeader` bersama, agar tidak memecah test yang memeriksa teks UC).
 
 ## 7. Display ID mapping
 
 - `compactDisplayId`: `UJI-MAT-02`→`MAT-02`, `UJI-PO-...`→`PO-...`, `COM-UJI-002`→`COM-002`.
 - `shortId(prefix, uuid)` untuk entitas UUID panjang (RUN, BAT, EV, CUT, STK, WNT, USR).
 - UUID mentah tetap dipertahankan di API/DB dan ditampilkan hanya via `title`/detail teknis.
-- Status: PARTIAL (mapping deterministik global lintas semua tabel belum diterapkan menyeluruh).
+- Status: PARTIAL — tidak ada UUID/enum mentah pada tabel utama (dicek); mapping `compactDisplayId`/`shortId` dipakai di halaman yang disentuh; standardisasi menyeluruh lintas semua tabel masih bertahap.
 
 ## 8. Data UJI consistency
 
