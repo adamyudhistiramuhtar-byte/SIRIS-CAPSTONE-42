@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
 import { AlertCircle, ChevronDown, ChevronUp, History, LoaderCircle, RefreshCw } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
@@ -169,6 +170,8 @@ async function toggleDetail(run: RunItem) {
 
 watch(warehouseId, () => { void load(); });
 onMounted(() => { void load(); });
+
+useAutoRefresh(() => load());
 </script>
 
 <template>
@@ -177,20 +180,7 @@ onMounted(() => { void load(); });
     :aria-busy="loading"
   >
     <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <header class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-13</span>
-            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">DATA UJI</span>
-          </div>
-          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
-            Riwayat Rekonsiliasi
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Penelusuran run rekonsiliasi stok yang pernah dijalankan beserta jumlah material,
-            banyak selisih, dan total selisihnya. Pilih baris untuk melihat rincian per material.
-          </p>
-        </div>
+      <div class="flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"
           class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
@@ -207,7 +197,7 @@ onMounted(() => { void load(); });
           />
           {{ loading ? 'Memuat…' : 'Muat ulang' }}
         </button>
-      </header>
+      </div>
 
       <div class="flex flex-wrap items-end gap-3 rounded border border-siris-border bg-siris-canvas p-3">
         <label class="flex flex-col gap-1 text-xs text-siris-muted">

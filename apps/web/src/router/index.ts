@@ -2,7 +2,11 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppShell from '../layouts/AppShell.vue';
 import HomePage from '../pages/HomePage.vue';
 import LoginPage from '../pages/LoginPage.vue';
-import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
+import ExpectedImportPage from '../pages/inbound/ExpectedImportPage.vue';
+import CommitmentImportPage from '../pages/inbound/CommitmentImportPage.vue';
+import ReceivingImportPage from '../pages/inbound/ReceivingImportPage.vue';
+import StockImportPage from '../pages/inventory/StockImportPage.vue';
+import CountImportPage from '../pages/inventory/CountImportPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
 import InboundNoticesPage from '../pages/inbound/InboundNoticesPage.vue';
 import SupplierMetricsPage from '../pages/inbound/SupplierMetricsPage.vue';
@@ -56,7 +60,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-reference',
         name: 'inbound-import-reference',
-        component: UjiInboundImportPage,
+        component: ExpectedImportPage,
         meta: {
           title: 'Impor Referensi Pesanan Masuk',
           description: 'Impor referensi pesanan masuk (EXPECTED) dari Erasoft',
@@ -68,8 +72,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-commitment',
         name: 'inbound-import-commitment',
-        component: UjiInboundImportPage,
-        props: { kind: 'COMMITMENT' },
+        component: CommitmentImportPage,
         meta: {
           title: 'Impor Jadwal Kedatangan Supplier',
           description: 'Impor jadwal kedatangan dan komitmen jumlah supplier (INITIAL / CHANGE)',
@@ -81,8 +84,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-receiving',
         name: 'inbound-import-receiving',
-        component: UjiInboundImportPage,
-        props: { kind: 'RECEIVING' },
+        component: ReceivingImportPage,
         meta: {
           title: 'Impor Penerimaan Barang',
           description: 'Impor data penerimaan barang fisik (RECEIVING) dari gudang',
@@ -155,8 +157,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/import-stock',
         name: 'inventory-import-stock',
-        component: UjiInboundImportPage,
-        props: { kind: 'STOCK' },
+        component: StockImportPage,
         meta: {
           title: 'Impor Saldo Stok',
           description: 'Impor snapshot saldo akhir stok (QTY AKHIR) gudang',
@@ -168,8 +169,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/import-count',
         name: 'inventory-import-count',
-        component: UjiInboundImportPage,
-        props: { kind: 'COUNT' },
+        component: CountImportPage,
         meta: {
           title: 'Impor Hasil Stok Opname',
           description: 'Impor hasil stok opname fisik gudang',

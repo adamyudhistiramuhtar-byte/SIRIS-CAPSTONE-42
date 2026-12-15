@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
 import { AlertCircle, GitCompare, LoaderCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
@@ -222,6 +223,11 @@ async function loadPreview() {
     loading.value = false;
   }
 }
+
+useAutoRefresh(async () => {
+  await loadPreview();
+  await loadHistory();
+});
 </script>
 
 <template>
@@ -230,22 +236,7 @@ async function loadPreview() {
     :aria-busy="loading"
   >
     <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <header class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-12</span>
-            <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Pratinjau (UJI)</span>
-            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">MODE UJI</span>
-          </div>
-          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
-            Rekonsiliasi Stok
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Membandingkan satu snapshot stok sistem dengan satu sesi hitung fisik pada cutoff yang sama.
-            Pratinjau ini dimuat on-demand dari data UJI dan tidak memilih run terbaru secara otomatis.
-            Untuk menyimpan hasil sebagai run, gunakan bagian <em>Buat Rekonsiliasi Tersimpan</em> di bawah.
-          </p>
-        </div>
+      <div class="flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"
           class="inline-flex min-h-11 items-center gap-2 rounded bg-siris-primary px-4 py-2 text-sm font-semibold text-[var(--button-primary-fg)] disabled:opacity-50"
@@ -262,7 +253,7 @@ async function loadPreview() {
           />
           {{ loading ? 'Memuat…' : 'Muat pratinjau rekonsiliasi' }}
         </button>
-      </header>
+      </div>
 
       <div
         v-if="error"
@@ -442,19 +433,15 @@ async function loadPreview() {
     </section>
 
     <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <header>
-        <div class="flex items-center gap-2">
-          <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-12</span>
-          <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Eksekusi tersimpan (UJI)</span>
-        </div>
-        <h2 class="mt-3 text-xl font-semibold text-siris-ink">
+      <div>
+        <h2 class="text-lg font-semibold text-siris-ink">
           Buat Rekonsiliasi Tersimpan
         </h2>
         <p class="mt-1 text-sm text-siris-muted">
           Menjalankan rekonsiliasi atas satu snapshot stok dan satu sesi hitung pada cutoff yang sama,
           lalu menyimpan run, lines, dan jejak audit. Gunakan Idempotency-Key baru untuk setiap eksekusi.
         </p>
-      </header>
+      </div>
       <div
         v-if="!canRun"
         role="status"
@@ -530,18 +517,14 @@ async function loadPreview() {
     </section>
 
     <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <header>
-        <div class="flex items-center gap-2">
-          <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-13</span>
-          <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Riwayat (UJI)</span>
-        </div>
-        <h2 class="mt-3 text-xl font-semibold text-siris-ink">
+      <div>
+        <h2 class="text-lg font-semibold text-siris-ink">
           Riwayat Rekonsiliasi
         </h2>
         <p class="mt-1 text-sm text-siris-muted">
           Menampilkan run rekonsiliasi tersimpan untuk gudang sesi, tanpa menghapus histori.
         </p>
-      </header>
+      </div>
       <button
         type="button"
         class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"

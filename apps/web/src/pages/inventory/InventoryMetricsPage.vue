@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
 import { AlertCircle, ChevronLeft, ChevronRight, ChevronDown, LoaderCircle, RefreshCw, Search } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
@@ -200,6 +201,8 @@ watch(warehouseId, () => {
   void load();
 });
 onMounted(() => { void load(); });
+
+useAutoRefresh(() => load());
 </script>
 
 <template>
@@ -207,21 +210,10 @@ onMounted(() => { void load(); });
     class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="loading"
   >
-    <header class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <p class="text-xs font-semibold uppercase tracking-wide text-siris-muted">
-          Persediaan
-        </p>
-        <h1 class="mt-1 text-2xl font-semibold text-siris-ink">
-          Akurasi Persediaan
-        </h1>
-        <p class="mt-1 max-w-2xl text-sm text-siris-muted">
-          Pantau kecocokan stok, cakupan data, dan selisih persediaan.
-        </p>
-        <span class="mt-2 inline-flex rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">
-          Data UJI
-        </span>
-      </div>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <span class="inline-flex rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">
+        Data UJI
+      </span>
       <button
         type="button"
         class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
@@ -238,7 +230,7 @@ onMounted(() => { void load(); });
         />
         Muat ulang
       </button>
-    </header>
+    </div>
 
     <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-4 sm:p-5">
       <div class="flex flex-wrap items-end gap-3">
