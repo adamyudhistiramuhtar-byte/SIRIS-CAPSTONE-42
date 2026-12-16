@@ -32,7 +32,8 @@ function createPool(options: {
   cutoffStatus?: string;
   authorization?: boolean;
   expired?: boolean;
-  hasWarnings?: boolean;
+  /** `issue_key` baris WARNING per batch_id. */
+  warnings?: Record<string, Array<string | null>>;
   idempotency?: { status: string; response_payload: Record<string, unknown>; expired: boolean } | null;
 } = {}) {
   const queries: string[] = [];
@@ -56,7 +57,9 @@ function createPool(options: {
         return { rowCount: 1, rows: [{ expired: options.expired ?? false }] };
       }
       if (sql.includes('FROM validation_issues')) {
-        return { rowCount: 1, rows: [{ has_warnings: options.hasWarnings ?? false }] };
+        expect(sql).toContain("WHERE batch_id=$1 AND severity='WARNING'");
+        const rows = (options.warnings?.[String(values?.[0])] ?? []).map((key) => ({ issue_key: key }));
+        return { rowCount: rows.length, rows };
       }
       if (sql.includes('FROM cutoff_contexts')) {
         return {
@@ -212,7 +215,7 @@ describe('Domain commit orchestration (fail-closed)', () => {
   });
 
   it('memblokir writer ketika warning belum diakui', async () => {
-    const { pool, auditValues } = createPool({ hasWarnings: true });
+    const { pool, auditValues } = createPool({ warnings: { 'batch-1': ['warn_a'] } });
     const calls: ImportKind[] = [];
     await expect(commitDomainBatch(pool, input(), trackingWriters(calls))).rejects.toMatchObject({
       statusCode: 409,
@@ -223,10 +226,39 @@ describe('Domain commit orchestration (fail-closed)', () => {
   });
 
   it('mengizinkan writer ketika warning sudah diakui', async () => {
-    const { pool } = createPool({ hasWarnings: true });
+    const { pool } = createPool({ warnings: { 'batch-1': ['warn_a'] } });
     const calls: ImportKind[] = [];
-    await commitDomainBatch(pool, { ...input(), acknowledgeWarnings: true }, trackingWriters(calls));
+    await commitDomainBatch(pool, { ...input(), acknowledgedWarningIds: ['warn_a'] }, trackingWriters(calls));
     expect(calls).toEqual(['EXPECTED']);
+  });
+
+  it.each<[string, Array<string | null>, string[]]>([
+    ['(a) batch tanpa warning dan daftar kosong', [], []],
+    ['(e) semua id warning benar', ['warn_a', 'warn_b'], ['warn_b', 'warn_a']],
+  ])('%s: lolos', async (_name, keys, acknowledgedWarningIds) => {
+    const { pool } = createPool({ warnings: { 'batch-1': keys } });
+    const calls: ImportKind[] = [];
+    await commitDomainBatch(pool, { ...input(), acknowledgedWarningIds }, trackingWriters(calls));
+    expect(calls).toEqual(['EXPECTED']);
+  });
+
+  it.each<[string, Array<string | null>, string[]]>([
+    ['(b) ada warning dan daftar kosong', ['warn_a'], []],
+    ['(c) ada warning dan id bebas', ['warn_a'], ['bebas']],
+    ['(d) dua warning dan hanya satu id benar', ['warn_a', 'warn_b'], ['warn_a', 'bebas']],
+    ['(f) id warning milik batch lain', ['warn_a'], ['warn_batch_lain']],
+    ['issue_key NULL, daftar kosong', [null], []],
+    ['issue_key NULL, teks "null" dikirim', [null], ['null']],
+    ['issue_key NULL di samping warning yang diakui', ['warn_a', null], ['warn_a']],
+  ])('%s: 409 WARNING_ACKNOWLEDGEMENT_OPEN', async (_name, keys, acknowledgedWarningIds) => {
+    const { pool, queries } = createPool({
+      warnings: { 'batch-1': keys, 'batch-2': ['warn_batch_lain'] },
+    });
+    const calls: ImportKind[] = [];
+    await expect(commitDomainBatch(pool, { ...input(), acknowledgedWarningIds }, trackingWriters(calls)))
+      .rejects.toMatchObject({ statusCode: 409, code: 'WARNING_ACKNOWLEDGEMENT_OPEN' });
+    expect(calls).toEqual([]);
+    expect(queries).toContain('ROLLBACK');
   });
 
   it('menggulung transaksi ketika writer test double gagal', async () => {

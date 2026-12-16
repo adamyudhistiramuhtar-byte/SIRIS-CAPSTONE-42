@@ -121,7 +121,7 @@ schema owner tetap **belum diperoleh**.
   bentuk tabel `audit_events` yang tidak kompatibel, termasuk lineage PR #71.
 - `database/migrations/015_idempotency_actor_guard.sql` — CHECK actor
   `NOT VALID` dan partial unique index untuk scope idempotency yang disetujui.
-- `database/migrations/proposed/018_reconcile_idempotency_scope.sql` — rencana
+- `database/migrations/proposed/019_reconcile_idempotency_scope.sql` — rencana
   rekonsiliasi idempotency; masih di folder `proposed/` dan tidak dieksekusi
   runner.
 

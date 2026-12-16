@@ -114,7 +114,7 @@ function errorForFormidable(error: unknown): AppError {
   return new BadRequestError('Format multipart tidak valid.', 'INVALID_MULTIPART');
 }
 
-function stageError(error: StageError): AppError {
+export function stageError(error: StageError): AppError {
   switch (error.code) {
     case 'INVALID_METADATA': return new BadRequestError('Metadata impor UJI tidak valid.', error.code);
     case 'ACCESS_DENIED': return new ForbiddenError();
@@ -342,7 +342,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         previewFingerprint: input.data.preview_fingerprint,
         correlationId: req.correlationId,
         idempotencyKey,
-        acknowledgeWarnings: input.data.acknowledged_warnings.length > 0,
+        acknowledgedWarningIds: input.data.acknowledged_warnings,
       });
       res.json({ data: result, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }

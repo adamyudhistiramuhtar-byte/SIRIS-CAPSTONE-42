@@ -52,7 +52,7 @@ Pengujian PostgreSQL (`SIRIS_RUN_PG_IMPORT_TESTS`) tidak dijalankan pada sesi in
 | UC-05 | Placeholder | Aturan prioritas/notifikasi inbound belum final. |
 | UC-06 | Placeholder | Sumber referensi material Work Order belum tersedia (SOURCE REQUIRED). |
 | UC-11 | Placeholder (hanya lihat) | Skema penyimpanan bukti dan izin mutasi unggah belum disetujui. |
-| UC-13 | Placeholder | Persistensi `reconciliation_runs/lines` (D-05) dan kebijakan latest run (D-06) belum diputuskan. |
+| UC-13 | Partial (diperbarui 15 Desember 2026) | Tabel `reconciliation_runs/lines` (migrasi 013) serta endpoint daftar (API-15) dan detail (API-14) sudah tersedia di kode. Keputusan identitas/pakai ulang run (D-05) dan pemilihan latest run (D-06) masih terbuka. Rincian: [RIWAYAT_REKONSILIASI_UC-13_API.md](RIWAYAT_REKONSILIASI_UC-13_API.md). |
 | UC-15 | Implementasi kegagalan/penolakan selesai; verifikasi PostgreSQL menyusul. | Katalog aksi perlu disetujui lebih lanjut (opsional); verifikasi database wajib sebelum klaim. |
 
 ## Pembaruan 9 Desember 2026 — perbaikan keamanan dan otorisasi
@@ -139,7 +139,7 @@ masih memerlukan tindak lanjut; status `VALIDATED` telah diputuskan PM (PM-004).
 | UC-04, UC-05 | BLOCKED | OD-06/CF-06 dan aturan prioritas notifikasi belum final. |
 | UC-06 | BLOCKED | Sumber Work Order otoritatif belum tersedia. |
 | UC-11 | BLOCKED | Skema bukti, storage, ownership, dan izin belum disetujui; masukan Amel belum diterima. |
-| UC-13 | BLOCKED | Keputusan persistensi/rekonsiliasi history (D-05/D-06) belum tersedia. |
+| UC-13 | PARTIAL (diperbarui 15 Desember 2026; sebelumnya BLOCKED) | Endpoint daftar dan detail membaca run tersimpan dengan scope gudang/mode UJI; D-05/D-06 belum diputuskan. Lihat [RIWAYAT_REKONSILIASI_UC-13_API.md](RIWAYAT_REKONSILIASI_UC-13_API.md). |
 
 Route yang tersedia tidak dijadikan bukti operasional. Tidak ada klaim QA PASS,
 UAT PASS, atau rilis.
@@ -274,7 +274,7 @@ repository/unit tidak boleh disamakan dengan bukti runtime PostgreSQL.
 ## Langkah berikutnya
 
 1. Setelah OD-06/CF-06 ditutup, hubungkan UC-04/UC-05 ke engine metrik dan audit yang ada.
-2. Setelah D-05/D-06 ditutup, tambahkan tabel run/line dan jadikan UC-13 membaca riwayat tersimpan.
+2. Tabel run/line dan pembacaan riwayat UC-13 sudah tersedia (catatan 15 Desember 2026). Setelah D-05/D-06 ditutup, sesuaikan identitas run dan pemilihan latest run sesuai keputusan tersebut.
 3. Setelah sumber WO tersedia, implementasikan UC-06 sebagai referensi hanya-baca dengan adapter eksplisit.
 4. Setelah izin mutasi bukti disetujui, implementasikan UC-11 beserta penyimpanan berkas.
 5. Lengkapi audit kegagalan/penolakan dengan katalog aksi yang disetujui, lalu verifikasi dengan PostgreSQL.
@@ -518,7 +518,7 @@ Hasil CI terbaru — run `48985891306`, commit `4d8d85b`:
 - `015_idempotency_actor_guard.sql` menambahkan CHECK actor `NOT VALID` dan
   partial unique index untuk scope idempotency yang disetujui.
 - Rencana rekonsiliasi idempotency dipindah dari `proposed/014` ke
-  `proposed/018_reconcile_idempotency_scope.sql`; runner tidak mengeksekusi
+  `proposed/019_reconcile_idempotency_scope.sql`; runner tidak mengeksekusi
   folder `proposed/`.
 - Migrasi `014`/`015` sudah diterapkan ke `siris_verify` dan
   `siris_test_verify`; `siris_uji` tidak disentuh.

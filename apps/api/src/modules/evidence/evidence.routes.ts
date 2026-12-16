@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
 import { appendAuditEvent } from '../../audit/audit.repository.js';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
-import { checkEvidenceUploadAccess } from './evidence-policy.js';
+import { checkEvidenceUploadAccess, EVIDENCE_CLEANUP_MIN_AGE_MS } from './evidence-policy.js';
 import { preparePrivateEvidence } from './prepare-private-evidence.js';
 import type { PrivateEvidenceStorage } from './private-evidence-storage.js';
 
@@ -41,6 +41,21 @@ function singleFile(files: Files): File {
   const entries = Object.values(files).flatMap((value) => value ? (Array.isArray(value) ? value : [value]) : []);
   if (entries.length !== 1) throw new AppError(400, 'INVALID_EVIDENCE_REQUEST', 'Tepat satu file evidence wajib dikirim.');
   return entries[0] as File;
+}
+
+/**
+ * preparePrivateEvidence melempar Error dengan kode kebijakan sebagai message.
+ * Kode itu dipetakan ke respons yang sudah dipakai route ini, bukan 500.
+ */
+function evidencePolicyError(error: unknown): unknown {
+  if (!(error instanceof Error) || error instanceof AppError) return error;
+  switch (error.message) {
+    case 'INVALID_FILE': return new AppError(422, 'INVALID_FILE', 'Tipe file evidence tidak diizinkan.');
+    case 'LIMIT_EXCEEDED': return new AppError(413, 'UPLOAD_LIMIT_EXCEEDED', 'Ukuran atau bentuk unggahan evidence tidak diizinkan.');
+    case 'ACCESS_DENIED':
+    case 'INVALID_TARGET': return new ForbiddenError();
+    default: return error;
+  }
 }
 
 function actor(req: Request) {
@@ -144,7 +159,7 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
           content: (async function* () { yield bytes; })(),
           storage: dependencies.storage,
           onCleanupFailure: () => undefined,
-        });
+        }).catch((error: unknown) => { throw evidencePolicyError(error); });
         storedKey = saved.key;
         const inserted = await client.query<EvidenceMeta>(
           `INSERT INTO evidence
@@ -186,15 +201,17 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
       const pool = dependencies.getPool();
       const referenced = await pool.query<{ key: string }>('SELECT private_storage_key AS key FROM evidence');
       const used = new Set(referenced.rows.map((row) => row.key));
-      const orphans = (await dependencies.storage.listKeys()).filter((key) => !used.has(key));
-      for (const key of orphans) await dependencies.storage.remove(key);
+      const orphans = (await dependencies.storage.listObjects()).filter((object) => !used.has(object.key));
+      const now = Date.now();
+      const expired = orphans.filter((object) => now - object.modifiedAtMs > EVIDENCE_CLEANUP_MIN_AGE_MS);
+      for (const { key } of expired) await dependencies.storage.remove(key);
       const warehouseId = sessionActor.warehouses[0]?.id ?? '';
       await appendAuditEvent(pool as never, {
         actorId: sessionActor.accountId, warehouseId, mode: 'UJI', batchId: null,
         action: 'evidence.cleanup', outcome: 'SUCCESS', correlationId: req.correlationId,
-        contextSafe: { removed_objects: orphans.length },
+        contextSafe: { removed_objects: expired.length, skipped_recent: orphans.length - expired.length },
       });
-      res.json({ data: { status: 'CLEANED', removed_objects: orphans.length }, meta: { correlation_id: req.correlationId } });
+      res.json({ data: { status: 'CLEANED', removed_objects: expired.length }, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }
   });
 

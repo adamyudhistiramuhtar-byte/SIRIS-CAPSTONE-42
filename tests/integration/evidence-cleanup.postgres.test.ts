@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { access, writeFile } from 'node:fs/promises';
+import { access, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
@@ -22,6 +22,9 @@ describe.skipIf(!enabled)('SRS-88/89 cleanup objek evidence yatim', () => {
     const orphanKey = randomUUID();
     const orphanPath = join(process.env.PRIVATE_STORAGE_ROOT as string, orphanKey);
     await writeFile(orphanPath, Buffer.from('yatim'));
+    // Cleanup hanya menghapus yatim yang lebih tua dari EVIDENCE_CLEANUP_MIN_AGE_MS.
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await utimes(orphanPath, twoHoursAgo, twoHoursAgo);
 
     const response = await request(app).post('/api/v1/evidence/cleanup')
       .set('Cookie', cookie).set('X-CSRF-Token', csrf).set('Origin', env.ALLOWED_ORIGIN)

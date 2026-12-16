@@ -167,3 +167,116 @@ describe('UC-12/UC-13 kontrak run rekonsiliasi tersimpan', () => {
     expect(detail.body.error.code).toBe('INVALID_RUN_ID');
   });
 });
+
+describe('UC-13 riwayat run rekonsiliasi: daftar dan detail (respons positif)', () => {
+  const RUN_NEW = '00000000-0000-4000-8000-000000000031';
+  const RUN_OLD = '00000000-0000-4000-8000-000000000032';
+  const OTHER_WAREHOUSE = '00000000-0000-4000-8000-0000000000ee';
+  const runs = [
+    { id: RUN_NEW, stock_snapshot_id: SNAPSHOT_ID, count_session_id: COUNT_ID, rule_version: 'uji-engine/proposed-0.1',
+      created_at: new Date('2026-12-15T04:52:34.022Z'), warehouse_id: WAREHOUSE, mode: 'UJI' },
+    { id: RUN_OLD, stock_snapshot_id: SNAPSHOT_ID, count_session_id: COUNT_ID, rule_version: 'uji-engine/proposed-0.1',
+      created_at: new Date('2026-12-14T03:00:00.000Z'), warehouse_id: WAREHOUSE, mode: 'UJI' },
+  ];
+  const lines = [
+    { material_id: MATERIALS.get('UJI-MAT-01'), status: 'DISCREPANCY', variance: '-10.000000', stock_line_id: 'stock-line-1', count_line_id: 'count-line-1' },
+    { material_id: MATERIALS.get('UJI-MAT-02'), status: 'NOT_COUNTED', variance: null, stock_line_id: 'stock-line-2', count_line_id: 'count-line-2' },
+  ];
+
+  /** Pool palsu untuk query riwayat; parameter yang dikirim route dicatat agar filter dapat diperiksa. */
+  function historyPool(calls: Array<{ sql: string; params: unknown[] }>) {
+    return {
+      query: async (sql: string, params: unknown[] = []) => {
+        calls.push({ sql, params });
+        if (sql.includes('FROM reconciliation_runs rr') && sql.includes('WHERE rr.id = $1')) {
+          const run = runs.find((item) => item.id === params[0]);
+          return { rows: run ? [run] : [] };
+        }
+        if (sql.includes('FROM reconciliation_runs rr')) {
+          const limit = Number(params[params.length - 1]);
+          return { rows: runs.map(({ mode: _m, ...item }) => ({
+            ...item, warehouse_code: 'WH-01',
+            material_count: 2, variance_count: 1, review_count: 2, total_variance: '-10.000000',
+          })).slice(0, limit) };
+        }
+        if (sql.includes('FROM reconciliation_lines')) return { rows: lines };
+        return { rows: [] };
+      },
+    };
+  }
+
+  function historyApp(role: UserRole, warehouseIds: readonly string[], calls: Array<{ sql: string; params: unknown[] }> = []) {
+    const app = express();
+    app.use(correlationIdMiddleware);
+    app.use(express.json());
+    app.use('/api/v1', createReconciliationRouter({
+      authenticate: authenticateAs(role, warehouseIds),
+      csrf: (_req, _res, next) => next(),
+      resolveMaterialIds: async () => MATERIALS,
+      getPool: () => historyPool(calls) as never,
+    }));
+    app.use(errorHandler);
+    return app;
+  }
+
+  it.each(['WAREHOUSE', 'MANAGEMENT'] as const)('%s membaca daftar run UJI terbaru lebih dulu dengan cursor halaman berikutnya', async (role) => {
+    const calls: Array<{ sql: string; params: unknown[] }> = [];
+    const response = await request(historyApp(role, [WAREHOUSE], calls))
+      .get('/api/v1/inventory/reconciliations')
+      .query({ warehouse_id: WAREHOUSE, mode: 'UJI', limit: 1 });
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.body.data).toMatchObject({ data_status: 'UJI', contract_status: 'PROPOSED' });
+    expect(response.body.data.items).toEqual([{
+      id: RUN_NEW, stock_snapshot_id: SNAPSHOT_ID, count_session_id: COUNT_ID,
+      rule_version: 'uji-engine/proposed-0.1', created_at: '2026-12-15T04:52:34.022Z',
+      warehouse_id: WAREHOUSE, warehouse_code: 'WH-01', status: 'DISCREPANCY',
+      material_count: 2, variance_count: 1, review_count: 2, total_variance: '-10.000000',
+    }]);
+    expect(typeof response.body.data.next_cursor).toBe('string');
+    const listCall = calls.find((call) => call.sql.includes('FROM reconciliation_runs rr'));
+    expect(listCall?.sql).toContain('ORDER BY rr.created_at DESC, rr.id DESC');
+    expect(listCall?.params.slice(0, 2)).toEqual([WAREHOUSE, 'UJI']);
+    expect(listCall?.params[listCall.params.length - 1]).toBe(2);
+  });
+
+  it('daftar tanpa run berikutnya mengembalikan next_cursor null', async () => {
+    const response = await request(historyApp('WAREHOUSE', [WAREHOUSE]))
+      .get('/api/v1/inventory/reconciliations')
+      .query({ warehouse_id: WAREHOUSE });
+    expect(response.status).toBe(200);
+    expect(response.body.data.items.map((item: { id: string }) => item.id)).toEqual([RUN_NEW, RUN_OLD]);
+    expect(response.body.data.next_cursor).toBeNull();
+  });
+
+  it('daftar menolak mode ACTUAL, gudang di luar assignment, dan role tanpa UC-13', async () => {
+    const actual = await request(historyApp('WAREHOUSE', [WAREHOUSE]))
+      .get('/api/v1/inventory/reconciliations').query({ warehouse_id: WAREHOUSE, mode: 'ACTUAL' });
+    expect(actual.status).toBe(422);
+    expect(actual.body.error.code).toBe('MODE_NOT_ENABLED');
+    const otherWarehouse = await request(historyApp('WAREHOUSE', [OTHER_WAREHOUSE]))
+      .get('/api/v1/inventory/reconciliations').query({ warehouse_id: WAREHOUSE });
+    expect(otherWarehouse.status).toBe(403);
+    const purchasing = await request(historyApp('PURCHASING', [WAREHOUSE]))
+      .get('/api/v1/inventory/reconciliations').query({ warehouse_id: WAREHOUSE });
+    expect(purchasing.status).toBe(403);
+  });
+
+  it.each(['WAREHOUSE', 'MANAGEMENT'] as const)('%s membaca detail run beserta lines yang tertaut', async (role) => {
+    const response = await request(historyApp(role, [WAREHOUSE])).get(`/api/v1/inventory/reconciliations/${RUN_NEW}`);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.body.data).toEqual({
+      run_id: RUN_NEW, stock_snapshot_id: SNAPSHOT_ID, count_session_id: COUNT_ID,
+      rule_version: 'uji-engine/proposed-0.1', created_at: '2026-12-15T04:52:34.022Z',
+      lines, next_cursor: null, data_status: 'UJI', contract_status: 'PROPOSED',
+    });
+  });
+
+  it('detail menolak run di gudang lain (403) dan run yang tidak ada (404)', async () => {
+    const otherWarehouse = await request(historyApp('WAREHOUSE', [OTHER_WAREHOUSE]))
+      .get(`/api/v1/inventory/reconciliations/${RUN_NEW}`);
+    expect(otherWarehouse.status).toBe(403);
+    const missing = await request(historyApp('WAREHOUSE', [WAREHOUSE]))
+      .get('/api/v1/inventory/reconciliations/00000000-0000-4000-8000-0000000000ff');
+    expect(missing.status).toBe(404);
+  });
+});

@@ -271,7 +271,7 @@ export class PostgresImportStagingRepository {
         }
         throw error;
       }
-      if (error instanceof AppError) throw error;
+      if (error instanceof AppError && error.code !== 'CUTOFF_UNVERIFIED') throw error;
       await recordAuditEvent(this.pool, {
         actorId: input.actor.actor_id,
         warehouseId: input.metadata.warehouse_id,
@@ -282,13 +282,13 @@ export class PostgresImportStagingRepository {
         correlationId: input.correlationId,
         contextSafe: {
           kind: input.metadata.kind,
-          failure_code: error instanceof StageError ? error.code : 'STAGING_FAILED',
+          failure_code: error instanceof StageError || error instanceof AppError ? error.code : 'STAGING_FAILED',
           row_count: input.rows.length,
           contract_version: input.metadata.contract_version,
           source_adapter_version: input.sourceAdapterVersion,
         },
       }).catch(() => undefined);
-      if (error instanceof StageError) throw error;
+      if (error instanceof StageError || error instanceof AppError) throw error;
       throw new StageError(commitStarted ? 'OUTCOME_UNKNOWN' : 'STAGING_FAILED', input.correlationId, batchId);
     } finally {
       client.release();

@@ -316,9 +316,12 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
       .query({ warehouse_id: warehouseId });
     expect(inventoryMetrics.status, JSON.stringify(inventoryMetrics.body)).toBe(200);
     expect(inventoryMetrics.body.data).toMatchObject({ source_status: 'DB_DOMAIN', data_status: 'UJI' });
-    expect(inventoryMetrics.body.data.runs).toHaveLength(1);
-    expect(inventoryMetrics.body.data.runs[0]).toMatchObject({ run_id: runId });
-    expect(inventoryMetrics.body.data.runs[0].items.length + inventoryMetrics.body.data.runs[0].excluded.length).toBe(2);
+    expect(inventoryMetrics.body.data.run_history).toHaveLength(1);
+    expect(inventoryMetrics.body.data.run_history[0]).toMatchObject({ run_id: runId });
+    expect(inventoryMetrics.body.data.cutoff_groups).toEqual([
+      expect.objectContaining({ cutoff_id: cutoffId, status: 'OK', latest_run_id: runId, history_run_ids: [runId] }),
+    ]);
+    expect(inventoryMetrics.body.data.variance_items.length + inventoryMetrics.body.data.excluded_items.length).toBe(2);
 
     const scopeDenied = await request(app).get('/api/v1/inbound/history')
       .set(authHeaders(scopeUserAuth))

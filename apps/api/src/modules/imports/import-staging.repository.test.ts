@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeImportStageFingerprint, PostgresImportStagingRepository, sourceHash } from './import-staging.repository.js';
 import { StageError } from './staging-contract.js';
+import { AppError } from '../../errors/app-error.js';
 import { toApiHistoryState } from './batch-status.js';
 
 function createFakeClient() {
@@ -340,5 +341,101 @@ describe('Import staging idempotency (API-01)', () => {
     const { client } = createFakeClient();
     const repository = new PostgresImportStagingRepository(createPool(client));
     await expect(repository.createBatch(input)).rejects.toMatchObject({ code: 'CUTOFF_UNVERIFIED', statusCode: 422 });
+  });
+});
+
+describe('Import staging: kegagalan FK selain cutoff (B2.4)', () => {
+  function stockInput() {
+    const input = baseInput();
+    return {
+      ...input,
+      actor: { ...input.actor, role: 'WAREHOUSE' as const },
+      metadata: {
+        ...input.metadata,
+        kind: 'STOCK' as const,
+        cutoff_id: '00000000-0000-4000-8000-0000000000ff',
+      },
+    };
+  }
+
+  function clientRejectingBatchInsert(error: Error & { code?: string; constraint?: string }) {
+    const queries: string[] = [];
+    const auditValues: unknown[][] = [];
+    const client = {
+      query: async (sql: string, params?: unknown[]) => {
+        queries.push(sql);
+        if (sql.includes('FOR SHARE OF u, uw, w')) return { rowCount: 1, rows: [{}] };
+        if (sql.includes('ON CONFLICT (actor_id, action_type, idempotency_key)')) return { rowCount: 1, rows: [] };
+        if (sql.includes('FROM cutoff_contexts')) {
+          const { warehouse_id, cutoff_id } = stockInput().metadata;
+          return { rowCount: 1, rows: [{ id: cutoff_id, warehouse_id, mode: 'UJI', status: 'SIMULATED' }] };
+        }
+        if (sql.includes('INSERT INTO import_batches')) throw error;
+        if (sql.includes('INSERT INTO audit_events')) auditValues.push(params ?? []);
+        return { rowCount: 1, rows: [] };
+      },
+      release: () => undefined,
+    };
+    return { client, queries, auditValues };
+  }
+
+  function pgError(code: string, constraint: string) {
+    return Object.assign(new Error('violates foreign key constraint'), { code, constraint });
+  }
+
+  it('pelanggaran FK lain tetap STAGING_FAILED dan tidak disamakan dengan cutoff', async () => {
+    const { client, auditValues } = clientRejectingBatchInsert(pgError('23503', 'import_batches_warehouse_id_fkey'));
+    const repository = new PostgresImportStagingRepository(createPool(client));
+    await expect(repository.createBatch(stockInput())).rejects.toMatchObject({ name: 'StageError', code: 'STAGING_FAILED' });
+    expect(JSON.parse(String(auditValues[0]?.[8]))).toMatchObject({ failure_code: 'STAGING_FAILED' });
+  });
+});
+
+describe('Import staging: audit penolakan CUTOFF_UNVERIFIED', () => {
+  function rejectingSetup(kind: 'STOCK' | 'COUNT', auditFails: boolean) {
+    const rejection = new AppError(422, 'CUTOFF_UNVERIFIED', 'Cutoff UJI tidak ditemukan.');
+    const auditValues: unknown[][] = [];
+    const client = {
+      query: async (sql: string, params?: unknown[]) => {
+        if (sql.includes('FROM cutoff_contexts')) throw rejection;
+        if (sql.includes('INSERT INTO audit_events')) {
+          auditValues.push(params ?? []);
+          if (auditFails) throw new Error('audit tidak tersedia');
+        }
+        return { rowCount: 1, rows: [{}] };
+      },
+      release: () => undefined,
+    };
+    const base = baseInput();
+    const input = {
+      ...base,
+      actor: { ...base.actor, role: 'WAREHOUSE' as const },
+      idempotencyKey: null,
+      metadata: { ...base.metadata, kind, cutoff_id: '00000000-0000-4000-8000-0000000000ff' },
+    };
+    const repository = new PostgresImportStagingRepository(createPool(client));
+    return { rejection, auditValues, input, repository };
+  }
+
+  it.each(['STOCK', 'COUNT'] as const)('stage %s yang ditolak CUTOFF_UNVERIFIED memicu satu recordAuditEvent FAILURE', async (kind) => {
+    const { rejection, auditValues, input, repository } = rejectingSetup(kind, false);
+    await expect(repository.createBatch(input)).rejects.toBe(rejection);
+    expect(auditValues).toHaveLength(1);
+    expect(auditValues[0]?.[4]).toBe('import.stage');
+    expect(auditValues[0]?.[5]).toBe('FAILURE');
+    expect(JSON.parse(String(auditValues[0]?.[8]))).toEqual({
+      kind,
+      failure_code: 'CUTOFF_UNVERIFIED',
+      row_count: input.rows.length,
+      contract_version: input.metadata.contract_version,
+      source_adapter_version: input.sourceAdapterVersion,
+    });
+  });
+
+  it('pencatatan audit yang gagal tidak mengubah error CUTOFF_UNVERIFIED yang dilempar', async () => {
+    const { rejection, auditValues, input, repository } = rejectingSetup('STOCK', true);
+    await expect(repository.createBatch(input)).rejects.toBe(rejection);
+    expect(auditValues).toHaveLength(1);
+    expect(rejection).toMatchObject({ statusCode: 422, code: 'CUTOFF_UNVERIFIED' });
   });
 });

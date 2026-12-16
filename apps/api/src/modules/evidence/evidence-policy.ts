@@ -62,3 +62,6 @@ export function checkEvidenceUploadAccess(
   }
   return { ok: true };
 }
+
+/** Berkas yatim yang lebih muda dari ini tidak dihapus: baris evidence-nya mungkin belum di-commit. */
+export const EVIDENCE_CLEANUP_MIN_AGE_MS = 60 * 60 * 1000;
