@@ -518,7 +518,7 @@ Hasil CI terbaru — run `48985891306`, commit `4d8d85b`:
 - `015_idempotency_actor_guard.sql` menambahkan CHECK actor `NOT VALID` dan
   partial unique index untuk scope idempotency yang disetujui.
 - Rencana rekonsiliasi idempotency dipindah dari `proposed/014` ke
-  `proposed/018_reconcile_idempotency_scope.sql`; runner tidak mengeksekusi
+  `proposed/019_reconcile_idempotency_scope.sql`; runner tidak mengeksekusi
   folder `proposed/`.
 - Migrasi `014`/`015` sudah diterapkan ke `siris_verify` dan
   `siris_test_verify`; `siris_uji` tidak disentuh.
