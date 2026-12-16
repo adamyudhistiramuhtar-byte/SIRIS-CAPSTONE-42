@@ -342,7 +342,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         previewFingerprint: input.data.preview_fingerprint,
         correlationId: req.correlationId,
         idempotencyKey,
-        acknowledgeWarnings: input.data.acknowledged_warnings.length > 0,
+        acknowledgedWarningIds: input.data.acknowledged_warnings,
       });
       res.json({ data: result, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }

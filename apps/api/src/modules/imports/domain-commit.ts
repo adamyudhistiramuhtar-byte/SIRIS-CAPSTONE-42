@@ -20,7 +20,8 @@ export interface DomainCommitInput {
   previewFingerprint: string;
   correlationId: string;
   idempotencyKey: string;
-  acknowledgeWarnings?: boolean;
+  /** `issue_key` peringatan yang diakui pemanggil (sama dengan `issue.id` pada preview). */
+  acknowledgedWarningIds?: readonly string[];
 }
 
 export interface DomainCommitContext {
@@ -148,11 +149,13 @@ export async function commitDomainBatch(
     if (batch.preview_fingerprint !== input.previewFingerprint) {
       throw new ConflictError('Preview berubah sejak validasi terakhir.', 'PREVIEW_CHANGED');
     }
-    const warnings = await client.query<{ has_warnings: boolean }>(
-      "SELECT EXISTS (SELECT 1 FROM validation_issues WHERE batch_id=$1 AND severity='WARNING') AS has_warnings",
+    const warnings = await client.query<{ issue_key: string | null }>(
+      "SELECT issue_key FROM validation_issues WHERE batch_id=$1 AND severity='WARNING'",
       [batch.batch_id],
     );
-    if (warnings.rows[0]?.has_warnings && !input.acknowledgeWarnings) {
+    const acknowledged = new Set(input.acknowledgedWarningIds ?? []);
+    // issue_key NULL tidak dapat dicocokkan; validasi ulang batch mengisinya kembali.
+    if (warnings.rows.some((row) => row.issue_key === null || !acknowledged.has(row.issue_key))) {
       throw new ConflictError('Peringatan preview belum diakui.', 'WARNING_ACKNOWLEDGEMENT_OPEN');
     }
     if (['STOCK', 'COUNT'].includes(batch.kind)) {
