@@ -32,7 +32,7 @@ describe.skipIf(!enabled)('B2.4 stage STOCK/COUNT dengan cutoff_id yang tidak ad
   it.each([
     ['STOCK', 'stock.proposed-0.1.json'],
     ['COUNT', 'count.proposed-0.1.json'],
-  ])('%s ditolak 422 CUTOFF_UNVERIFIED tanpa batch tersimpan', async (kind, fixtureName) => {
+  ])('%s ditolak 422 CUTOFF_UNVERIFIED tanpa batch tersimpan dan dengan audit FAILURE', async (kind, fixtureName) => {
     const pool = getDbPool();
     const warehouse = await pool.query<{ id: string }>(
       `SELECT w.id::text AS id FROM warehouses w
@@ -72,6 +72,14 @@ describe.skipIf(!enabled)('B2.4 stage STOCK/COUNT dengan cutoff_id yang tidak ad
 
     const batches = await pool.query('SELECT 1 FROM import_batches WHERE cutoff_id=$1', [missingCutoffId]);
     expect(batches.rowCount).toBe(0);
-    // Audit FAILURE tidak di-assert: createBatch meneruskan AppError sebelum recordAuditEvent.
+
+    const correlationId = response.body.error.correlation_id as string;
+    const audit = await pool.query<{ outcome: string; context_safe: Record<string, unknown> }>(
+      `SELECT outcome, context_safe FROM audit_events
+       WHERE action='import.stage' AND correlation_id=$1`, [correlationId],
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0].outcome).toBe('FAILURE');
+    expect(audit.rows[0].context_safe).toMatchObject({ kind, failure_code: 'CUTOFF_UNVERIFIED' });
   }, 30_000);
 });
