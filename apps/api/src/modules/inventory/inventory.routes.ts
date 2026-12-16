@@ -85,7 +85,7 @@ export function createInventoryRouter(dependencies: InventoryRouterDependencies)
       const items = [];
       for (const row of page) {
         const lines = await dependencies.getPool().query(
-          `SELECT l.id::text AS id, m.code AS material_code, l.uom,
+          `SELECT l.id::text AS id, m.code AS material_code, m.name AS material_name, l.uom,
                   l.system_quantity::text AS system_quantity
            FROM stock_lines l JOIN materials m ON m.id = l.material_id
            WHERE l.snapshot_id = $1 ORDER BY m.code, l.uom`,

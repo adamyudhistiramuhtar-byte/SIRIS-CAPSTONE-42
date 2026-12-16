@@ -22,27 +22,32 @@ describe('Beranda: pintasan per role (SRS-46)', () => {
     sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
   });
 
-  it('PURCHASING hanya melihat pintasan operasional UC-01', () => {
+  it('PURCHASING hanya melihat pintasan operasional yang diizinkan', () => {
     const text = mountHome().text();
     expect(text).toContain('UC-01');
-    expect(text).not.toContain('UC-04');
+    expect(text).toContain('UC-04');
+    expect(text).toContain('UC-06');
+    expect(text).toContain('UC-08');
     expect(text).not.toContain('UC-09');
     expect(text).not.toContain('UC-12');
   });
 
-  it('WAREHOUSE melihat UC-09 dan UC-12 tanpa UC-01 atau placeholder UC-04', () => {
+  it('WAREHOUSE melihat pintasan persediaan tanpa UC-01', () => {
     sessionStore.setRole('WAREHOUSE');
     const text = mountHome().text();
     expect(text).toContain('UC-09');
-    expect(text).not.toContain('UC-04');
     expect(text).toContain('UC-12');
+    expect(text).toContain('UC-13');
     expect(text).not.toContain('UC-01');
+    expect(text).not.toContain('UC-06');
   });
 
-  it('PRODUCTION tidak melihat judul "Alur Kerja Utama" kosong', () => {
+  it('PRODUCTION hanya melihat pintasan Kebutuhan Material Work Order', () => {
     sessionStore.setRole('PRODUCTION');
     const text = mountHome().text();
-    expect(text).not.toContain('Alur Kerja Utama');
-    expect(text).not.toMatch(/UC-\d\d/);
+    expect(text).toContain('Alur Kerja Utama');
+    expect(text).toContain('UC-06');
+    expect(text).not.toContain('UC-01');
+    expect(text).not.toContain('UC-09');
   });
 });

@@ -2,23 +2,11 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { ImportKind, StageActor, StageMetadata, StageResult, NormalizedSourceRow } from './staging-contract.js';
 import { StageError } from './staging-contract.js';
-import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
+import { assertLockedCutoff } from './cutoff-lock.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import { appendAuditEvent, recordAuditEvent } from '../../audit/audit.repository.js';
 import { stableJson } from '../import-validation/fingerprint.js';
 import type { DbBatchStatus } from './batch-status.js';
-
-const IMPORT_BATCH_CUTOFF_FK = 'import_batches_cutoff_id_fkey';
-
-/**
- * cutoff_id yang tidak ada di cutoff_contexts ditolak PostgreSQL sebagai
- * foreign_key_violation (23503) pada constraint import_batches.cutoff_id.
- * Hanya constraint itu yang dipetakan; pelanggaran lain tetap STAGING_FAILED.
- */
-export function isMissingCutoffReference(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
-  return code === '23503' && constraint === IMPORT_BATCH_CUTOFF_FK;
-}
 
 export interface PersistedBatch extends Omit<StageResult, 'status'> {
   status: 'STAGED' | 'VALIDATED' | 'COMMITTED' | 'CANCELLED';
@@ -204,6 +192,15 @@ export class PostgresImportStagingRepository {
         input.actor.actor_id,
         input.metadata.warehouse_id,
       );
+      if (['STOCK', 'COUNT'].includes(input.metadata.kind)) {
+        await assertLockedCutoff(client, {
+          batchId,
+          kind: input.metadata.kind,
+          warehouseId: input.metadata.warehouse_id,
+          mode: 'UJI',
+          cutoffId: input.metadata.cutoff_id ?? '',
+        });
+      }
       await client.query(
         `INSERT INTO import_batches
           (id, warehouse_id, kind, mode, status, file_name, file_size_bytes, row_count, created_by,
@@ -274,11 +271,7 @@ export class PostgresImportStagingRepository {
         }
         throw error;
       }
-      const knownFailure = error instanceof StageError
-        ? error
-        : isMissingCutoffReference(error)
-          ? new StageError('CUTOFF_UNVERIFIED', input.correlationId, batchId)
-          : null;
+      if (error instanceof AppError) throw error;
       await recordAuditEvent(this.pool, {
         actorId: input.actor.actor_id,
         warehouseId: input.metadata.warehouse_id,
@@ -289,13 +282,13 @@ export class PostgresImportStagingRepository {
         correlationId: input.correlationId,
         contextSafe: {
           kind: input.metadata.kind,
-          failure_code: knownFailure ? knownFailure.code : 'STAGING_FAILED',
+          failure_code: error instanceof StageError ? error.code : 'STAGING_FAILED',
           row_count: input.rows.length,
           contract_version: input.metadata.contract_version,
           source_adapter_version: input.sourceAdapterVersion,
         },
       }).catch(() => undefined);
-      if (knownFailure) throw knownFailure;
+      if (error instanceof StageError) throw error;
       throw new StageError(commitStarted ? 'OUTCOME_UNKNOWN' : 'STAGING_FAILED', input.correlationId, batchId);
     } finally {
       client.release();

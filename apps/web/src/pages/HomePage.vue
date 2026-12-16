@@ -1,59 +1,128 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import {
-  FileSpreadsheet,
+  Activity,
+  ArrowRight,
+  BellRing,
   Boxes,
   CheckCircle2,
+  ClipboardCheck,
+  ClipboardList,
   Clock,
+  FileSearch,
+  FileSpreadsheet,
+  Gauge,
+  History,
   Layers,
-  ArrowRight,
+  Truck,
 } from 'lucide-vue-next';
 import { canViewPage } from '../shared/access/access-matrix';
 import { sessionStore } from '../shared/session/session-context';
 
 const allQuickTasks = [
   {
-    title: 'Impor Referensi Inbound',
+    title: 'Impor Referensi Pesanan Masuk',
     description: 'Unggah file referensi PO/Inbound EXPECTED dari Erasoft.',
     path: '/inbound/import-reference',
     icon: FileSpreadsheet,
     badge: 'UC-01',
   },
   {
-    title: 'Impor Data Stok',
+    title: 'Impor Jadwal Kedatangan Supplier',
+    description: 'Unggah file jadwal kedatangan supplier dari Erasoft.',
+    path: '/inbound/import-commitment',
+    icon: Truck,
+    badge: 'UC-02',
+  },
+  {
+    title: 'Keterlambatan dan Selisih Penerimaan',
+    description: 'Tinjau delivery delay dan quantity mismatch supplier.',
+    path: '/inbound/exceptions',
+    icon: Clock,
+    badge: 'UC-04',
+  },
+  {
+    title: 'Pemberitahuan Pesanan Masuk',
+    description: 'Lihat daftar pemberitahuan pesanan masuk yang perlu ditindaklanjuti.',
+    path: '/inbound/notices',
+    icon: BellRing,
+    badge: 'UC-05',
+  },
+  {
+    title: 'Kebutuhan Material Work Order',
+    description: 'Lihat kebutuhan material per work order untuk mendukung perencanaan produksi.',
+    path: '/materials/work-orders',
+    icon: ClipboardList,
+    badge: 'UC-06',
+  },
+  {
+    title: 'Kinerja Supplier',
+    description: 'Pantau metrik ketepatan dan kualitas pasokan supplier.',
+    path: '/inbound/metrics',
+    icon: Gauge,
+    badge: 'UC-08',
+  },
+  {
+    title: 'Impor Saldo Stok',
     description: 'Unggah snapshot saldo akhir stok (QTY AKHIR) gudang.',
     path: '/inventory/import-stock',
     icon: Boxes,
     badge: 'UC-09',
   },
   {
-    title: 'Pemeriksaan Exception Inbound',
-    description: 'Tinjau delivery delay dan quantity mismatch supplier.',
-    path: '/inbound/exceptions',
-    icon: Clock,
-    badge: 'UC-04',
-    available: false,
+    title: 'Impor Hasil Stok Opname',
+    description: 'Unggah hasil hitung fisik stok opname untuk gudang.',
+    path: '/inventory/import-count',
+    icon: ClipboardCheck,
+    badge: 'UC-10',
   },
   {
-    title: 'Rekonsiliasi Fisik vs Sistem',
-    description: 'Muat pratinjau perbandingan stok sistem dan hasil hitung fisik (hanya lihat).',
+    title: 'Bukti Kartu Stok',
+    description: 'Unggah dan unduh bukti pendukung kartu stok per baris stok.',
+    path: '/inventory/evidence',
+    icon: FileSearch,
+    badge: 'UC-11',
+  },
+  {
+    title: 'Rekonsiliasi Stok',
+    description: 'Muat pratinjau dan simpan run perbandingan stok sistem dengan hasil hitung fisik.',
     path: '/inventory/reconcile',
     icon: Layers,
     badge: 'UC-12',
+  },
+  {
+    title: 'Riwayat Rekonsiliasi',
+    description: 'Telusuri run rekonsiliasi tersimpan beserta rincian selisih per material.',
+    path: '/inventory/history',
+    icon: History,
+    badge: 'UC-13',
+  },
+  {
+    title: 'Akurasi Persediaan',
+    description: 'Pantau metrik akurasi persediaan berdasarkan run rekonsiliasi.',
+    path: '/inventory/metrics',
+    icon: Gauge,
+    badge: 'UC-14',
+  },
+  {
+    title: 'Riwayat Aktivitas Sistem',
+    description: 'Telusuri jejak audit aktivitas pengguna dan modul.',
+    path: '/audit',
+    icon: Activity,
+    badge: 'UC-15',
   },
 ];
 
 // Pintasan hanya tampil untuk halaman yang diizinkan bagi role dan mode saat ini (SRS-36 §6.2).
 const quickTasks = computed(() =>
   allQuickTasks.filter((task) =>
-    task.available !== false &&
-      canViewPage(sessionStore.state.role, task.badge, sessionStore.state.mode),
+    canViewPage(sessionStore.state.role, task.badge, sessionStore.state.mode),
   ),
 );
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="mx-auto w-full max-w-7xl space-y-6">
     <!-- Status lingkungan UJI -->
     <div class="p-4 rounded-lg bg-siris-info-bg border border-siris-info flex items-start gap-3">
       <CheckCircle2

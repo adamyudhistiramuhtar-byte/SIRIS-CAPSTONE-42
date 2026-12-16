@@ -116,8 +116,6 @@ function errorForFormidable(error: unknown): AppError {
 
 export function stageError(error: StageError): AppError {
   switch (error.code) {
-    // Kode dan pesan sama dengan pemeriksaan cutoff pada jalur commit (cutoff-lock.ts).
-    case 'CUTOFF_UNVERIFIED': return new AppError(422, error.code, 'Cutoff UJI tidak ditemukan.');
     case 'INVALID_METADATA': return new BadRequestError('Metadata impor UJI tidak valid.', error.code);
     case 'ACCESS_DENIED': return new ForbiddenError();
     case 'SOURCE_REQUIRED': return new AppError(422, error.code, 'Kontrak atau sumber yang diperlukan belum tersedia.');

@@ -45,14 +45,22 @@ describe('SRS-32 latest hanya dari run COMMITTED (D-06)', () => {
     expect(selection.groups[0].history_run_ids).toEqual(['r-1']);
   });
 
-  it('tidak menebak tie-break (OD-06): commit_order seri atau tidak ada → AMBIGUOUS_ORDER tanpa memilih', () => {
+  it('tidak menebak tie-break (OD-06): commit_order seri atau semua historis → AMBIGUOUS_ORDER tanpa memilih', () => {
     for (const runs of [
       [summary({ run_id: 'r-1', commit_order: 2n }), summary({ run_id: 'r-2', commit_order: 2n })],
-      [summary({ run_id: 'r-1', commit_order: 1n }), summary({ run_id: 'r-2', commit_order: null })],
+      [summary({ run_id: 'r-1', commit_order: null }), summary({ run_id: 'r-2', commit_order: null })],
     ]) {
       const [group] = selectLatestCommitted(runs).groups;
       expect(group).toMatchObject({ status: 'AMBIGUOUS_ORDER', latest_run_id: null, history_run_ids: ['r-1', 'r-2'] });
     }
+  });
+
+  it('run historis tanpa commit_order tidak menghalangi pemilihan run otoritatif', () => {
+    const [group] = selectLatestCommitted([
+      summary({ run_id: 'hist', commit_order: null }),
+      summary({ run_id: 'new', commit_order: 7n }),
+    ]).groups;
+    expect(group).toMatchObject({ status: 'OK', latest_run_id: 'new', history_run_ids: ['hist', 'new'] });
   });
 
   it('seri di bawah nilai terbesar tidak menghalangi pemilihan', () => {

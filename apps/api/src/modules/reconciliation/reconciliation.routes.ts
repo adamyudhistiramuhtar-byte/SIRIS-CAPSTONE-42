@@ -151,6 +151,24 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
         result = built;
       }
 
+      const previewLines = result.ok ? result.lines : [];
+      const materialIds = [...new Set(previewLines.map((line) => line.material_id))];
+      const materialMap = new Map<string, { code: string; name: string }>();
+      if (materialIds.length > 0) {
+        const materials = await pool.query<{ id: string; code: string; name: string }>(
+          `SELECT id::text AS id, code, name FROM materials WHERE id = ANY($1::uuid[])`,
+          [materialIds],
+        );
+        for (const material of materials.rows) {
+          materialMap.set(material.id, { code: material.code, name: material.name });
+        }
+      }
+      const enrichedLines = previewLines.map((line) => ({
+        ...line,
+        material_code: materialMap.get(line.material_id)?.code ?? null,
+        material_name: materialMap.get(line.material_id)?.name ?? null,
+      }));
+
       const actorId = req.authContext?.actor.accountId ?? 'unknown';
       await appendAuditEvent(pool as never, {
         actorId,
@@ -165,6 +183,7 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
       res.json({
         data: {
           ...result,
+          lines: enrichedLines,
           data_status: 'UJI',
           contract_status: 'CANDIDATE',
           source_status: 'UJI_DOMAIN',
@@ -317,12 +336,20 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
         throw new AppError(422, result.code, 'Rekonsiliasi UJI ditolak oleh aturan konteks/grain.');
       }
 
+      const orderRow = await client.query<{ last_order: string }>(
+        `UPDATE reconciliation_commit_sequence
+         SET last_order = last_order + 1
+         WHERE id = 1
+         RETURNING last_order::text AS last_order`,
+      );
+      const commitOrder = orderRow.rows[0]?.last_order;
+      if (!commitOrder) throw new AppError(500, 'TRANSACTION_FAILED', 'Alokasi urutan commit gagal.');
       const run = await client.query<{ id: string }>(
         `INSERT INTO reconciliation_runs
-           (stock_snapshot_id, count_session_id, created_by, rule_version)
-         VALUES ($1, $2, $3, $4)
+           (stock_snapshot_id, count_session_id, created_by, rule_version, commit_order)
+         VALUES ($1, $2, $3, $4, $5)
          RETURNING id::text AS id`,
-        [stockRow.id, countRow.id, actorId, result.rule_version],
+        [stockRow.id, countRow.id, actorId, result.rule_version, commitOrder],
       );
       const runId = run.rows[0]?.id;
       if (!runId) throw new AppError(500, 'TRANSACTION_FAILED', 'Run rekonsiliasi gagal dibuat.');
@@ -412,13 +439,24 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
 
       const rows = await dependencies.getPool().query<{
         id: string; stock_snapshot_id: string; count_session_id: string;
-        rule_version: string; created_at: string;
+        rule_version: string; created_at: string; warehouse_id: string; warehouse_code: string;
+        material_count: number; variance_count: number; review_count: number; total_variance: string;
       }>(
         `SELECT rr.id::text AS id, rr.stock_snapshot_id::text AS stock_snapshot_id,
-                rr.count_session_id::text AS count_session_id, rr.rule_version, rr.created_at
+                rr.count_session_id::text AS count_session_id, rr.rule_version, rr.created_at,
+                b.warehouse_id::text AS warehouse_id, w.code AS warehouse_code,
+                agg.material_count, agg.variance_count, agg.review_count, agg.total_variance
          FROM reconciliation_runs rr
          JOIN stock_snapshots ss ON ss.id = rr.stock_snapshot_id
          JOIN import_batches b ON b.id = ss.batch_id
+         JOIN warehouses w ON w.id = b.warehouse_id
+         LEFT JOIN LATERAL (
+           SELECT count(*)::int AS material_count,
+                  count(*) FILTER (WHERE rl.status = 'DISCREPANCY')::int AS variance_count,
+                  count(*) FILTER (WHERE rl.status <> 'MATCHED')::int AS review_count,
+                  COALESCE(sum(rl.variance), 0)::text AS total_variance
+           FROM reconciliation_lines rl WHERE rl.run_id = rr.id
+         ) agg ON true
          WHERE ${conditions.join(' AND ')}
          ORDER BY rr.created_at DESC, rr.id DESC
          LIMIT $${limitParam}`,
@@ -432,6 +470,12 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
         data: {
           items: page.map((item) => ({
             ...item,
+            status:
+              item.variance_count > 0
+                ? 'DISCREPANCY'
+                : item.review_count > 0
+                  ? 'NEEDS_REVIEW'
+                  : 'MATCHED',
             created_at: new Date(item.created_at).toISOString(),
           })),
           next_cursor: nextCursor,
@@ -481,19 +525,23 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
           throw new BadRequestError('Cursor baris rekonsiliasi tidak valid.', 'INVALID_CURSOR');
         }
         values.push(materialId);
-        cursorCondition = `AND material_id > $${values.length}::uuid`;
+        cursorCondition = `AND rl.material_id > $${values.length}::uuid`;
       }
       values.push(parsed.data.limit + 1);
       const limitParam = values.length;
       const lines = await dependencies.getPool().query<{
-        material_id: string; status: string; variance: string | null;
+        material_id: string; material_code: string | null; material_name: string | null;
+        status: string; variance: string | null;
         stock_line_id: string | null; count_line_id: string | null;
       }>(
-        `SELECT material_id::text AS material_id, status, variance::text AS variance,
-                stock_line_id::text AS stock_line_id, count_line_id::text AS count_line_id
-         FROM reconciliation_lines
-         WHERE run_id = $1 ${cursorCondition}
-         ORDER BY material_id
+        `SELECT rl.material_id::text AS material_id,
+                m.code AS material_code, m.name AS material_name,
+                rl.status, rl.variance::text AS variance,
+                rl.stock_line_id::text AS stock_line_id, rl.count_line_id::text AS count_line_id
+         FROM reconciliation_lines rl
+         LEFT JOIN materials m ON m.id = rl.material_id
+         WHERE rl.run_id = $1 ${cursorCondition}
+         ORDER BY rl.material_id
          LIMIT $${limitParam}`,
         values,
       );

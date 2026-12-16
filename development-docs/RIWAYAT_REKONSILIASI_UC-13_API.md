@@ -1,7 +1,7 @@
 # Kebutuhan API Riwayat Rekonsiliasi (UC-13) — Fakta dari Kode
 
 Tanggal penyusunan: 15 Desember 2026
-Basis: branch `development` pada commit `6c56098`, ditambah tes pada branch `feature/inventory-db-hardening`.
+Basis: branch `development` pada commit `c604941`, ditambah tes pada branch `feature/inventory-db-hardening`.
 Status kontrak: **PROPOSED** (respons API sendiri mencantumkan `contract_status: 'PROPOSED'`).
 
 Dokumen ini hanya mencatat perilaku yang dapat dibuktikan dari kode dan tes di repositori. Dokumen ini **tidak** menetapkan aturan bisnis baru. Keputusan yang masih terbuka ditandai pada bagian terakhir dan tetap mengikuti [DOC-09](09_API_SPECIFICATION.md) serta [DOC-05](05_BUSINESS_RULES_RBAC.md).
@@ -54,7 +54,10 @@ Bentuk `data` respons 200:
 {
   "items": [
     { "id": "<uuid run>", "stock_snapshot_id": "<uuid>", "count_session_id": "<uuid>",
-      "rule_version": "uji-engine/proposed-0.1", "created_at": "<ISO-8601 UTC>" }
+      "rule_version": "uji-engine/proposed-0.1", "created_at": "<ISO-8601 UTC>",
+      "warehouse_id": "<uuid>", "warehouse_code": "<kode gudang>",
+      "status": "MATCHED | DISCREPANCY | NEEDS_REVIEW",
+      "material_count": 2, "variance_count": 1, "review_count": 2, "total_variance": "-10.000000" }
   ],
   "next_cursor": "<string> | null",
   "data_status": "UJI",
@@ -76,7 +79,7 @@ Bentuk `data` respons 200:
   "run_id": "<uuid>", "stock_snapshot_id": "<uuid>", "count_session_id": "<uuid>",
   "rule_version": "uji-engine/proposed-0.1", "created_at": "<ISO-8601 UTC>",
   "lines": [
-    { "material_id": "<uuid>", "status": "DISCREPANCY", "variance": "-10.000000",
+    { "material_id": "<uuid>", "material_code": "<kode> | null", "material_name": "<nama> | null", "status": "DISCREPANCY", "variance": "-10.000000",
       "stock_line_id": "<uuid> | null", "count_line_id": "<uuid> | null" }
   ],
   "next_cursor": "<string> | null",

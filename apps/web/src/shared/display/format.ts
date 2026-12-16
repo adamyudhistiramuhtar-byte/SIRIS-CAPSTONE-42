@@ -1,0 +1,257 @@
+const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function jakartaParts(date: Date): { year: string; month: string; day: string; hour: string; minute: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const byType: Record<string, string> = {};
+  for (const part of parts) byType[part.type] = part.value;
+  return {
+    year: byType.year,
+    month: byType.month,
+    day: byType.day,
+    hour: byType.hour === '24' ? '00' : byType.hour,
+    minute: byType.minute,
+  };
+}
+
+function monthName(month: string): string {
+  return MONTHS_ID[Number(month) - 1] ?? month;
+}
+
+/** Tanggal kalender Indonesia, contoh: `14 Des 2026`. */
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return '—';
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (dateOnly) return `${Number(dateOnly[3])} ${monthName(dateOnly[2])} ${dateOnly[1]}`;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const parts = jakartaParts(date);
+  return `${Number(parts.day)} ${monthName(parts.month)} ${parts.year}`;
+}
+
+/** Tanggal dan jam Indonesia, contoh: `14 Des 2026 · 09.30 WIB`. */
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const parts = jakartaParts(date);
+  return `${Number(parts.day)} ${monthName(parts.month)} ${parts.year} · ${parts.hour}.${parts.minute} WIB`;
+}
+
+export function formatNumber(value: number | string | null | undefined, maximumFractionDigits = 2): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(number)) return String(value);
+  return new Intl.NumberFormat('id-ID', { maximumFractionDigits }).format(number);
+}
+
+/** Kuantitas dengan pemisah desimal Indonesia, maksimal 6 desimal. */
+export function formatQuantity(
+  value: number | string | null | undefined,
+  uom?: string | null,
+): string {
+  const formatted = formatNumber(value, 6);
+  return uom ? `${formatted} ${uom}` : formatted;
+}
+
+export function formatSignedQuantity(
+  value: number | string | null | undefined,
+  uom?: string | null,
+): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(number)) return String(value);
+  if (number === 0) return uom ? `0 ${uom}` : '0';
+  const formatted = formatQuantity(Math.abs(number));
+  const signed = `${number > 0 ? '+' : '−'}${formatted}`;
+  return uom ? `${signed} ${uom}` : signed;
+}
+
+export function formatBytes(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  if (value < 1024) return `${value} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let size = value / 1024;
+  let index = 0;
+  while (size >= 1024 && index < units.length - 1) {
+    size /= 1024;
+    index += 1;
+  }
+  return `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(size)} ${units[index]}`;
+}
+
+/**
+ * Identifier pendek stabil untuk kode sumber UJI.
+ * Contoh: `UJI-PO-2026-002` → `PO-002`, `UJI-MAT-02` → `MAT-02`,
+ * `UJI-SUP-02` → `SUP-02`, `COM-UJI-002` → `COM-002`.
+ * Identifier lain dikembalikan apa adanya.
+ */
+export function compactDisplayId(value: string | null | undefined): string {
+  if (!value) return '—';
+  let prefix = '';
+  let rest = value;
+  if (/^COM-UJI-/.test(value)) {
+    prefix = 'COM-';
+    rest = value.slice('COM-UJI-'.length);
+  } else if (/^UJI-/.test(value)) {
+    rest = value.slice('UJI-'.length);
+  } else {
+    return value;
+  }
+  const segments = rest.split('-');
+  if (segments.length >= 3) return `${segments[0]}-${segments[segments.length - 1]}`;
+  return prefix ? `${prefix}${segments.join('-')}` : segments.join('-');
+}
+
+/**
+ * Label pendek stabil untuk identifier panjang (UUID atau hash).
+ * Identifier asli tetap dipakai pada API dan tidak diubah.
+ */
+export function shortId(prefix: string, value: string | null | undefined): string {
+  if (!value) return '—';
+  const compact = value.replace(/[^a-z0-9]/gi, '').toUpperCase();
+  if (compact.length < 8) return value;
+  return `${prefix}-${compact.slice(-6)}`;
+}
+
+export const BATCH_STATUS_LABELS: Record<string, string> = {
+  STAGED: 'Menunggu validasi',
+  VALID: 'Valid',
+  INVALID: 'Perlu diperbaiki',
+  PREVIEW_READY: 'Siap ditinjau',
+  COMMITTED: 'Tersimpan dalam simulasi',
+  CANCELLED: 'Dibatalkan',
+  FAILED: 'Gagal diproses',
+  SOURCE_REQUIRED: 'Sumber data belum tersedia',
+  BLOCKED: 'Belum dapat digunakan',
+};
+
+export const NOTIFICATION_CATEGORY_LABELS: Record<string, string> = {
+  delivery_delay: 'Keterlambatan pengiriman',
+  quantity_mismatch: 'Selisih jumlah penerimaan',
+  open_overdue: 'Melewati tanggal kebutuhan',
+};
+
+export const SEVERITY_LABELS: Record<string, string> = {
+  FINAL: 'Final',
+  OPEN: 'Belum final',
+};
+
+export const EXCEPTION_LABELS: Record<string, string> = {
+  'delivery delay': 'Keterlambatan pengiriman',
+  'quantity mismatch': 'Selisih jumlah penerimaan',
+};
+
+export const RECONCILIATION_STATUS_LABELS: Record<string, string> = {
+  MATCHED: 'Sesuai',
+  DISCREPANCY: 'Ada selisih',
+  NEEDS_REVIEW: 'Perlu ditinjau',
+  COUNT_MISSING: 'Hasil hitung tidak tersedia',
+  NOT_COUNTED: 'Belum dihitung',
+  STOCK_MISSING: 'Data stok tidak tersedia',
+  UOM_MISMATCH: 'Satuan tidak sesuai',
+};
+
+export const AUDIT_OUTCOME_LABELS: Record<string, string> = {
+  SUCCESS: 'Berhasil',
+  FAILURE: 'Gagal',
+  CANCELLED: 'Dibatalkan',
+  DENIED: 'Ditolak',
+  PARTIAL: 'Sebagian',
+};
+
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  'import.stage': 'Simpan staging impor',
+  'import.staged': 'Simpan staging impor',
+  'import.validate': 'Validasi impor',
+  'import.validated': 'Validasi impor',
+  'import.preview': 'Pratinjau impor',
+  'import.commit': 'Simpan data impor',
+  'import.committed': 'Simpan data impor',
+  'import.cancel': 'Batalkan impor',
+  'import.cancelled': 'Batalkan impor',
+  'reconciliation.preview': 'Pratinjau rekonsiliasi',
+  'reconciliation.create': 'Buat rekonsiliasi',
+  'reconciliation.run': 'Jalankan rekonsiliasi',
+  'evidence.create': 'Unggah bukti kartu stok',
+  'evidence.read': 'Buka daftar bukti kartu stok',
+  'evidence.cleanup': 'Bersihkan bukti kartu stok',
+  'notification.read': 'Buka pemberitahuan pesanan masuk',
+  'work_order.read': 'Buka kebutuhan material work order',
+  'audit.lineage.read': 'Buka riwayat aktivitas sistem',
+  'auth.login': 'Masuk aplikasi',
+  'auth.logout': 'Keluar aplikasi',
+};
+
+function humanize(value: string): string {
+  return value
+    .replace(/[._-]+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+export function statusLabel(status: string | null | undefined): string {
+  if (!status) return '—';
+  return BATCH_STATUS_LABELS[status] ?? humanize(status);
+}
+
+export function categoryLabel(category: string | null | undefined): string {
+  if (!category) return '—';
+  return NOTIFICATION_CATEGORY_LABELS[category] ?? humanize(category);
+}
+
+export function severityLabel(severity: string | null | undefined): string {
+  if (!severity) return '—';
+  return SEVERITY_LABELS[severity] ?? humanize(severity);
+}
+
+export function exceptionLabel(exception: string | null | undefined): string {
+  if (!exception) return '—';
+  return EXCEPTION_LABELS[exception] ?? humanize(exception);
+}
+
+export function reconciliationStatusLabel(status: string | null | undefined): string {
+  if (!status) return '—';
+  return RECONCILIATION_STATUS_LABELS[status] ?? humanize(status);
+}
+
+export function outcomeLabel(outcome: string | null | undefined): string {
+  if (!outcome) return '—';
+  return AUDIT_OUTCOME_LABELS[outcome] ?? humanize(outcome);
+}
+
+export function actionLabel(action: string | null | undefined): string {
+  if (!action) return '—';
+  return AUDIT_ACTION_LABELS[action] ?? humanize(action);
+}
+
+export function moduleLabel(action: string | null | undefined): string {
+  const key = (action ?? '').toLowerCase();
+  if (key.includes('import') || key.includes('staging')) return 'Impor';
+  if (key.includes('reconciliation')) return 'Rekonsiliasi';
+  if (key.includes('evidence')) return 'Bukti Kartu Stok';
+  if (key.includes('notification')) return 'Pemberitahuan';
+  if (key.includes('work_order')) return 'Work Order';
+  if (key.includes('audit')) return 'Audit';
+  if (key.includes('auth')) return 'Autentikasi';
+  if (key.includes('exception') || key.includes('inbound')) return 'Pesanan Masuk';
+  return 'Sistem';
+}
+
+export function roleLabel(role: string | null | undefined): string {
+  const labels: Record<string, string> = {
+    PURCHASING: 'Purchasing',
+    WAREHOUSE: 'Warehouse',
+    PRODUCTION: 'Production',
+    MANAGEMENT: 'Management',
+  };
+  if (!role) return '—';
+  return labels[role] ?? humanize(role);
+}

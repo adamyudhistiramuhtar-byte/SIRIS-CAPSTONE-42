@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Menu, X, LogOut, Warehouse } from 'lucide-vue-next';
+import { Menu, X, LogOut, Warehouse, PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next';
 import { ROLE_LABELS } from '../shared/access/access-matrix';
 import { getNavigationFor, isNavItemAvailable } from '../shared/access/navigation';
 import { sessionStore } from '../shared/session/session-context';
 import { apiClient, ApiClientError } from '../shared/api/client';
+import ToastHost from '../components/patterns/ToastHost.vue';
+import ConfirmDialog from '../components/patterns/ConfirmDialog.vue';
 
 const route = useRoute();
 const router = useRouter();
 const isMobileMenuOpen = ref(false);
+const SIDEBAR_STORAGE_KEY = 'siris.sidebar.collapsed';
+const isSidebarCollapsed = ref(readSidebarPreference());
 const isLoggingOut = ref(false);
 const logoutError = ref('');
 const menuButton = ref<HTMLButtonElement | null>(null);
@@ -30,6 +34,23 @@ const modeLabel = computed(() => (session.mode === 'UJI' ? 'UJI (Simulasi)' : se
 const warehouseOptions = computed(() => session.warehouses);
 const hasMultipleWarehouses = computed(() => session.warehouses.length > 1);
 const contextError = ref('');
+
+function readSidebarPreference(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function toggleSidebar() {
+  isSidebarCollapsed.value = !isSidebarCollapsed.value;
+  try {
+    globalThis.localStorage?.setItem(SIDEBAR_STORAGE_KEY, String(isSidebarCollapsed.value));
+  } catch {
+    // Preferensi hanya kenyamanan tampilan; abaikan bila storage tidak tersedia.
+  }
+}
 
 function isNavigationActive(path: string): boolean {
   if (path === '/') return route.path === '/';
@@ -186,7 +207,7 @@ async function handleLogout() {
           class="flex items-baseline gap-2"
         >
           <span class="text-xl font-bold tracking-tight text-siris-primary">SIRIS</span>
-          <span class="hidden sm:inline text-xs text-siris-muted font-medium">PT Harina Chemicals Industry</span>
+          <span class="hidden sm:inline whitespace-nowrap text-xs text-siris-muted font-medium">PT Harina Chemicals Industry</span>
         </router-link>
       </div>
 
@@ -269,12 +290,13 @@ async function handleLogout() {
         aria-label="Navigasi utama"
         :role="isMobileMenuOpen ? 'dialog' : undefined"
         :aria-modal="isMobileMenuOpen ? 'true' : undefined"
-        class="fixed inset-y-0 left-0 top-14 lg:top-16 z-20 w-60 bg-siris-card border-r border-siris-border transform transition-transform duration-200 lg:translate-x-0 overflow-y-auto"
-        :class="
+        class="siris-sidebar fixed inset-y-0 left-0 top-14 lg:top-16 z-20 w-60 bg-siris-card border-r border-siris-border transform transition-transform duration-200 lg:translate-x-0 overflow-y-auto"
+        :class="[
+          isSidebarCollapsed ? 'siris-sidebar--collapsed lg:w-16' : 'lg:w-60',
           isMobileMenuOpen
             ? 'translate-x-0 visible'
-            : '-translate-x-full lg:translate-x-0 invisible lg:visible'
-        "
+            : '-translate-x-full lg:translate-x-0 invisible lg:visible',
+        ]"
         @keydown="handleDrawerKeydown"
       >
         <div class="flex items-center justify-between px-4 pt-4 lg:hidden">
@@ -292,13 +314,36 @@ async function handleLogout() {
             />
           </button>
         </div>
-        <nav class="p-3 space-y-6">
+        <div class="hidden items-center px-3 pt-3 lg:flex">
+          <button
+            type="button"
+            class="inline-flex h-9 w-full items-center gap-2 rounded px-2 text-xs font-semibold text-siris-muted transition-colors hover:bg-siris-canvas hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            :class="isSidebarCollapsed ? 'justify-center' : 'justify-start'"
+            :aria-label="isSidebarCollapsed ? 'Perluas navigasi' : 'Ciutkan navigasi'"
+            :aria-expanded="!isSidebarCollapsed"
+            :title="isSidebarCollapsed ? 'Perluas navigasi' : 'Ciutkan navigasi'"
+            @click="toggleSidebar"
+          >
+            <PanelLeftOpen
+              v-if="isSidebarCollapsed"
+              class="h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            <PanelLeftClose
+              v-else
+              class="h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span class="nav-label">Ciutkan</span>
+          </button>
+        </div>
+        <nav class="p-3 space-y-4">
           <div
             v-for="group in navigationGroups"
             :key="group.title"
             class="space-y-1"
           >
-            <h2 class="px-3 text-xs font-bold uppercase tracking-wider text-siris-muted">
+            <h2 class="nav-group-title px-3 text-xs font-bold uppercase tracking-wider text-siris-muted">
               {{ group.title }}
             </h2>
             <div class="mt-1 space-y-0.5">
@@ -316,6 +361,7 @@ async function handleLogout() {
                       : 'text-siris-ink hover:bg-siris-canvas hover:text-siris-primary'
                   "
                   :aria-current="isNavigationActive(item.path) ? 'page' : undefined"
+                  :title="isSidebarCollapsed ? item.name : undefined"
                   @click="closeMobileMenu(true)"
                 >
                   <component
@@ -323,21 +369,21 @@ async function handleLogout() {
                     class="w-4 h-4 shrink-0"
                     aria-hidden="true"
                   />
-                  <span class="truncate">{{ item.name }}</span>
+                  <span class="nav-label min-w-0 leading-snug">{{ item.name }}</span>
                 </router-link>
                 <span
                   v-else
                   class="flex cursor-not-allowed items-center gap-2.5 rounded px-3 py-2 text-sm font-medium text-siris-muted"
                   aria-disabled="true"
-                  title="Belum tersedia: sumber atau keputusan masih diperlukan"
+                  :title="isSidebarCollapsed ? `${item.name}: belum tersedia` : 'Belum tersedia: sumber atau keputusan masih diperlukan'"
                 >
                   <component
                     :is="item.icon"
                     class="w-4 h-4 shrink-0"
                     aria-hidden="true"
                   />
-                  <span class="truncate">{{ item.name }}</span>
-                  <span class="ml-auto shrink-0 rounded border border-siris-border px-1.5 py-0.5 text-xs font-semibold uppercase">
+                  <span class="nav-label min-w-0 leading-snug">{{ item.name }}</span>
+                  <span class="nav-badge ml-auto shrink-0 rounded border border-siris-border px-1.5 py-0.5 text-xs font-semibold uppercase">
                     Belum siap
                   </span>
                 </span>
@@ -359,7 +405,8 @@ async function handleLogout() {
       <main
         id="main-content"
         tabindex="-1"
-        class="flex-1 lg:pl-60 flex flex-col min-w-0 overflow-y-auto"
+        class="flex-1 flex flex-col min-w-0 overflow-y-auto transition-[padding] duration-200"
+        :class="isSidebarCollapsed ? 'lg:pl-16' : 'lg:pl-60'"
         :inert="isMobileMenuOpen"
       >
         <!-- Page Header & Context Strip (design.md signature) -->
@@ -441,5 +488,34 @@ async function handleLogout() {
         </div>
       </main>
     </div>
+    <ToastHost />
+    <ConfirmDialog />
   </div>
 </template>
+
+<style scoped>
+@media (min-width: 1024px) {
+  .siris-sidebar--collapsed .nav-label,
+  .siris-sidebar--collapsed .nav-group-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .siris-sidebar--collapsed .nav-badge {
+    display: none;
+  }
+
+  .siris-sidebar--collapsed nav a,
+  .siris-sidebar--collapsed nav [aria-disabled='true'] {
+    justify-content: center;
+    padding-inline: 0.5rem;
+  }
+}
+</style>

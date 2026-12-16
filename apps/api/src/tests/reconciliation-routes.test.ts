@@ -194,7 +194,10 @@ describe('UC-13 riwayat run rekonsiliasi: daftar dan detail (respons positif)', 
         }
         if (sql.includes('FROM reconciliation_runs rr')) {
           const limit = Number(params[params.length - 1]);
-          return { rows: runs.map(({ warehouse_id: _w, mode: _m, ...item }) => item).slice(0, limit) };
+          return { rows: runs.map(({ mode: _m, ...item }) => ({
+            ...item, warehouse_code: 'WH-01',
+            material_count: 2, variance_count: 1, review_count: 2, total_variance: '-10.000000',
+          })).slice(0, limit) };
         }
         if (sql.includes('FROM reconciliation_lines')) return { rows: lines };
         return { rows: [] };
@@ -226,6 +229,8 @@ describe('UC-13 riwayat run rekonsiliasi: daftar dan detail (respons positif)', 
     expect(response.body.data.items).toEqual([{
       id: RUN_NEW, stock_snapshot_id: SNAPSHOT_ID, count_session_id: COUNT_ID,
       rule_version: 'uji-engine/proposed-0.1', created_at: '2026-12-15T04:52:34.022Z',
+      warehouse_id: WAREHOUSE, warehouse_code: 'WH-01', status: 'DISCREPANCY',
+      material_count: 2, variance_count: 1, review_count: 2, total_variance: '-10.000000',
     }]);
     expect(typeof response.body.data.next_cursor).toBe('string');
     const listCall = calls.find((call) => call.sql.includes('FROM reconciliation_runs rr'));

@@ -28,6 +28,11 @@ export interface InboundNotification {
   source: 'inbound.exception.evaluation';
   data_status: 'CANDIDATE';
   as_of: string;
+  source_ref?: string | null;
+  supplier_code?: string | null;
+  supplier_name?: string | null;
+  requested_date?: string | null;
+  promised_date?: string | null;
 }
 
 function todayJakarta(): string {
@@ -93,11 +98,15 @@ export function createInboundNotificationRouter(dependencies: InboundNotificatio
       const pool = dependencies.getPool();
       const inbound = await pool.query<{
         id: string; source_ref: string; requested_date: string; expected_quantity: string;
+        supplier_code: string; supplier_name: string;
       }>(
-        `SELECT id::text AS id, source_ref, to_char(requested_date,'YYYY-MM-DD') AS requested_date,
-                expected_quantity::text AS expected_quantity
-         FROM inbound_references WHERE warehouse_id=$1 AND mode='UJI'
-         ORDER BY requested_date, source_ref`,
+        `SELECT ir.id::text AS id, ir.source_ref,
+                to_char(ir.requested_date,'YYYY-MM-DD') AS requested_date,
+                ir.expected_quantity::text AS expected_quantity,
+                s.code AS supplier_code, s.name AS supplier_name
+         FROM inbound_references ir JOIN suppliers s ON s.id = ir.supplier_id
+         WHERE ir.warehouse_id=$1 AND ir.mode='UJI'
+         ORDER BY ir.requested_date, ir.source_ref`,
         [parsed.data.warehouse_id],
       );
       const commitments = await pool.query<CommitmentEventInput & { inbound_id: string }>(
@@ -133,7 +142,22 @@ export function createInboundNotificationRouter(dependencies: InboundNotificatio
         receiving_events: (receiptMap.get(row.id) ?? []).map(({ inbound_id: _ignored, ...event }) => event),
         as_of: asOf,
       }));
-      const items = deriveInboundNotifications(inputs, parsed.data.warehouse_id, asOf);
+      const inboundMeta = new Map(inbound.rows.map((row) => [row.id, row]));
+      const promisedByInbound = new Map<string, string>();
+      for (const row of commitments.rows) {
+        promisedByInbound.set(row.inbound_id, row.promised_date);
+      }
+      const items = deriveInboundNotifications(inputs, parsed.data.warehouse_id, asOf).map((item) => {
+        const meta = inboundMeta.get(item.inbound_id);
+        return {
+          ...item,
+          source_ref: meta?.source_ref ?? null,
+          supplier_code: meta?.supplier_code ?? null,
+          supplier_name: meta?.supplier_name ?? null,
+          requested_date: meta?.requested_date ?? null,
+          promised_date: promisedByInbound.get(item.inbound_id) ?? null,
+        };
+      });
       await appendAuditEvent(pool as never, {
         actorId: req.authContext?.actor.accountId ?? 'unknown',
         warehouseId: parsed.data.warehouse_id, mode: 'UJI', batchId: null,

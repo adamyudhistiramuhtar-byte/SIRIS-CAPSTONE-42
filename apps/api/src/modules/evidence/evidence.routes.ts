@@ -213,6 +213,66 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
     } catch (error) { next(error); }
   });
 
+  const listQuery = z.object({
+    warehouse_id: z.string().uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  }).strict();
+
+  router.get('/evidence', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const parsed = listQuery.safeParse(req.query);
+      if (!parsed.success) throw new BadRequestError('Filter bukti kartu stok tidak valid.', 'INVALID_EVIDENCE_QUERY');
+      const sessionActor = actor(req);
+      const warehouseIds = sessionActor.warehouses.map((warehouse) => warehouse.id);
+      if (parsed.data.warehouse_id && !warehouseIds.includes(parsed.data.warehouse_id)) {
+        throw new ForbiddenError('Gudang berada di luar assignment sesi.');
+      }
+      const pool = dependencies.getPool();
+      const result = await pool.query<{
+        evidence_id: string; file_name: string; media_type: string; size_bytes: string;
+        created_at: string; uploaded_by: string | null;
+        material_code: string | null; material_name: string | null; uom: string | null;
+        stock_line_id: string; warehouse_id: string; warehouse_code: string;
+      }>(
+        `SELECT e.id::text AS evidence_id, e.file_name, e.media_type, e.size_bytes::text AS size_bytes,
+                e.created_at, u.full_name AS uploaded_by,
+                m.code AS material_code, m.name AS material_name, l.uom,
+                l.id::text AS stock_line_id, b.warehouse_id::text AS warehouse_id,
+                w.code AS warehouse_code
+         FROM evidence e
+         JOIN stock_lines l ON l.id = e.stock_line_id
+         JOIN stock_snapshots s ON s.id = l.snapshot_id
+         JOIN import_batches b ON b.id = s.batch_id
+         JOIN materials m ON m.id = l.material_id
+         JOIN warehouses w ON w.id = b.warehouse_id
+         LEFT JOIN users u ON u.id = e.created_by
+         WHERE b.mode='UJI' AND b.warehouse_id = ANY($1::uuid[])
+           AND ($2::uuid IS NULL OR b.warehouse_id = $2)
+         ORDER BY e.created_at DESC, e.id DESC
+         LIMIT $3`,
+        [warehouseIds, parsed.data.warehouse_id ?? null, parsed.data.limit],
+      );
+      await appendAuditEvent(pool as never, {
+        actorId: sessionActor.accountId, warehouseId: parsed.data.warehouse_id ?? warehouseIds[0] ?? '',
+        mode: 'UJI', batchId: null,
+        action: 'evidence.read', outcome: 'SUCCESS', correlationId: req.correlationId,
+        contextSafe: { warehouse_id: parsed.data.warehouse_id ?? null, evidence_count: result.rows.length },
+      });
+      res.json({
+        data: {
+          items: result.rows.map((row) => ({
+            ...row,
+            size_bytes: Number(row.size_bytes),
+            created_at: new Date(row.created_at).toISOString(),
+          })),
+          data_status: 'UJI',
+          contract_status: 'PROPOSED',
+        },
+        meta: { correlation_id: req.correlationId },
+      });
+    } catch (error) { next(error); }
+  });
+
   const findEvidence = async (evidenceId: string, sessionActor: ReturnType<typeof actor>): Promise<EvidenceMeta> => {
     const result = await dependencies.getPool().query<EvidenceMeta>(
       `SELECT e.id::text, e.stock_line_id::text, e.file_name, e.media_type, e.size_bytes::text,

@@ -42,7 +42,7 @@ export interface StageResult {
   replayed?: boolean;
 }
 export type StageErrorCode = 'INVALID_METADATA' | 'ACCESS_DENIED' | 'SOURCE_REQUIRED' |
-  'INVALID_FILE' | 'LIMIT_EXCEEDED' | 'STAGING_FAILED' | 'OUTCOME_UNKNOWN' | 'CUTOFF_UNVERIFIED';
+  'INVALID_FILE' | 'LIMIT_EXCEEDED' | 'STAGING_FAILED' | 'OUTCOME_UNKNOWN';
 export class StageError extends Error {
   constructor(readonly code: StageErrorCode, readonly correlation_id?: string, readonly batch_id?: string) {
     super(code); this.name = 'StageError';

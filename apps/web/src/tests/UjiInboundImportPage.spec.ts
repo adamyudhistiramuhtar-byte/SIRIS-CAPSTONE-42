@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
+import ImportWorkflowPanel from '../components/patterns/ImportWorkflowPanel.vue';
+import ExpectedImportPage from '../pages/inbound/ExpectedImportPage.vue';
 import { apiClient } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
 import { router } from '../router';
 
 const warehouseId = '10000000-0000-4000-8000-000000000001';
 const mountPage = (kind?: 'EXPECTED' | 'COMMITMENT' | 'RECEIVING' | 'STOCK' | 'COUNT') =>
-  mount(UjiInboundImportPage, { ...(kind ? { props: { kind } } : {}), global: { plugins: [router] } });
+  mount(ImportWorkflowPanel, { ...(kind ? { props: { kind } } : {}), global: { plugins: [router] } });
 
-describe('UjiInboundImportPage', () => {
+describe('ImportWorkflowPanel', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -19,7 +20,7 @@ describe('UjiInboundImportPage', () => {
   it('memasang halaman UJI pada route UC-01 yang sebenarnya', () => {
     const route = router.getRoutes().find((item) => item.name === 'inbound-import-reference');
     expect(route?.path).toBe('/inbound/import-reference');
-    expect(route?.components?.default).toBe(UjiInboundImportPage);
+    expect(route?.components?.default).toBe(ExpectedImportPage);
   });
 
   it.each([

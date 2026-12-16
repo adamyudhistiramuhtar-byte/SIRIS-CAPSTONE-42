@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, onMounted, ref, watch } from 'vue';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert, XCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
+import { confirmDialog } from '../../shared/ui/confirm';
+import { pushToast } from '../../shared/ui/toast';
+import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
 import StockBalancePreview from '../../components/patterns/StockBalancePreview.vue';
+import FileUploadField from '../../components/patterns/FileUploadField.vue';
 import { canPerformAction } from '../../shared/access/access-matrix';
+import { formatDateTime, shortId, statusLabel } from '../../shared/display/format';
 import type { StockPreviewCutoff, StockPreviewRow } from '../../shared/import/stock-preview-types';
 
 type ImportKind = 'EXPECTED' | 'COMMITMENT' | 'RECEIVING' | 'STOCK' | 'COUNT';
@@ -87,17 +91,25 @@ function generateIdempotencyKey(): string {
 }
 
 const session = computed(() => sessionStore.state);
-const route = useRoute();
-const useCaseId = computed(() => route.meta.ucId as string);
-const pageTitle = computed(() => route.meta.title as string);
-const kindLabel: Record<ImportKind, string> = {
-  EXPECTED: 'Referensi inbound',
-  COMMITMENT: 'Janji supplier',
-  RECEIVING: 'Penerimaan inbound',
-  STOCK: 'Saldo stok',
-  COUNT: 'Hasil hitung fisik',
-};
-const inputId = computed(() => `fixture-${props.kind.toLowerCase()}`);
+
+function previewStateLabel(state: string | null): string {
+  if (state === 'VALID') return 'Valid';
+  if (state === 'INVALID') return 'Perlu diperbaiki';
+  return 'Belum divalidasi';
+}
+
+function readinessLabel(value: string | null): string {
+  if (!value) return '—';
+  if (value === 'SOURCE REQUIRED' || value === 'SOURCE_REQUIRED') return 'Sumber data belum tersedia';
+  if (value === 'RECORDED') return 'Tercatat';
+  return value;
+}
+
+function issueSeverityLabel(severity: string): string {
+  if (severity === 'ERROR') return 'Error';
+  if (severity === 'WARNING') return 'Peringatan';
+  return severity;
+}
 const ucForKind: Record<ImportKind, 'UC-01' | 'UC-02' | 'UC-03' | 'UC-09' | 'UC-10'> = {
   EXPECTED: 'UC-01',
   COMMITMENT: 'UC-02',
@@ -105,8 +117,8 @@ const ucForKind: Record<ImportKind, 'UC-01' | 'UC-02' | 'UC-03' | 'UC-09' | 'UC-
   STOCK: 'UC-09',
   COUNT: 'UC-10',
 };
-const fileInput = ref<HTMLInputElement | null>(null);
 const file = ref<File | null>(null);
+const fileError = ref('');
 const fixtureMetadata = ref<FixtureMetadata | null>(null);
 const batch = ref<StagedBatch | null>(null);
 const idempotencyKey = ref<string>('');
@@ -183,7 +195,6 @@ function resetImport() {
   fixtureMetadata.value = null;
   idempotencyKey.value = '';
   resetResult();
-  if (fileInput.value) fileInput.value.value = '';
 }
 
 function resetResult() {
@@ -194,33 +205,37 @@ function resetResult() {
   unknownPreparation.value = false;
 }
 
-async function selectFile(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const selected = input.files?.[0] ?? null;
-  // Kosongkan nilai input agar fixture yang sama dapat dipilih kembali tanpa muat ulang halaman.
-  input.value = '';
-  file.value = selected;
+async function parseFixtureFile(file: File): Promise<FixtureMetadata> {
+  const parsed: unknown = JSON.parse(await file.text());
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Bentuk fixture tidak valid.');
+  const metadata = (parsed as { metadata?: unknown }).metadata;
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('Metadata fixture tidak tersedia.');
+  const candidate = metadata as FixtureMetadata;
+  if (candidate.kind !== props.kind || candidate.mode !== 'UJI' || candidate.contract_version !== 'proposed-0.1' || !candidate.source_name || !candidate.source_reference) {
+    throw new Error(`Pilih fixture ${props.kind} UJI proposed-0.1 yang didukung.`);
+  }
+  if (['STOCK', 'COUNT'].includes(props.kind) && !candidate.cutoff_id) {
+    throw new Error('Fixture STOCK/COUNT harus mencantumkan cutoff UJI sesuai kontrak.');
+  }
+  return candidate;
+}
+
+function onFileSelected(selectedFile: File | null) {
+  file.value = selectedFile;
   fixtureMetadata.value = null;
   resetResult();
   idempotencyKey.value = '';
-  if (!selected) return;
-  try {
-    const parsed: unknown = JSON.parse(await selected.text());
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Bentuk fixture tidak valid.');
-    const metadata = (parsed as { metadata?: unknown }).metadata;
-    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('Metadata fixture tidak tersedia.');
-    const candidate = metadata as FixtureMetadata;
-    if (candidate.kind !== props.kind || candidate.mode !== 'UJI' || candidate.contract_version !== 'proposed-0.1' || !candidate.source_name || !candidate.source_reference) {
-      throw new Error(`Pilih fixture ${props.kind} UJI proposed-0.1 yang didukung.`);
-    }
-    if (['STOCK', 'COUNT'].includes(props.kind) && !candidate.cutoff_id) {
-      throw new Error('Fixture STOCK/COUNT harus mencantumkan cutoff UJI sesuai kontrak.');
-    }
-    fixtureMetadata.value = candidate;
-  } catch (error) {
-    file.value = null;
-    errorMessage.value = error instanceof Error ? error.message : 'Fixture JSON tidak dapat dibaca.';
-  }
+  errorMessage.value = '';
+  fileError.value = '';
+  if (!selectedFile) return;
+  parseFixtureFile(selectedFile)
+    .then((candidate) => { fixtureMetadata.value = candidate; })
+    .catch((error: unknown) => {
+      file.value = null;
+      const message = error instanceof Error ? error.message : 'Fixture JSON tidak dapat dibaca.';
+      errorMessage.value = message;
+      fileError.value = message;
+    });
 }
 
 function requestError(error: unknown): string {
@@ -269,13 +284,15 @@ async function stageFixture() {
       headers: { 'Idempotency-Key': idempotencyKey.value },
     });
     batch.value = response.data;
-    successMessage.value = `Batch UJI ${batch.value.batch_id} tersimpan di staging (${batch.value.row_count} baris).`;
+    successMessage.value = `Batch UJI ${shortId('BAT', batch.value.batch_id)} tersimpan di staging (${batch.value.row_count} baris).`;
+    pushToast({ variant: 'success', title: 'Berkas masuk staging', message: `Batch ${shortId('BAT', batch.value.batch_id)} siap divalidasi.` });
     void loadHistory();
   } catch (error) {
     errorMessage.value = error instanceof ApiClientError && error.statusCode === 409 && error.code === 'IDEMPOTENCY_CONFLICT'
       ? 'Idempotency conflict: key ini sudah dipakai untuk payload berbeda pada upaya upload yang sama.'
       : requestError(error);
     unknownPreparation.value = error instanceof ApiClientError && error.outcome === 'unknown';
+    pushToast({ variant: 'error', title: 'Gagal menyimpan staging', message: errorMessage.value });
   } finally {
     isLoading.value = false;
     busyAction.value = null;
@@ -294,8 +311,10 @@ async function validateAndReadPreview() {
     const response = await apiClient.get<PersistedPreview>(`/imports/${encodeURIComponent(batch.value.batch_id)}/preview`, { responseFormat: 'envelope' });
     preview.value = response.data;
     successMessage.value = 'Hasil preview dibaca kembali dari penyimpanan PostgreSQL UJI.';
+    pushToast({ variant: 'info', title: 'Preview diperbarui', message: 'Hasil validasi dibaca kembali dari penyimpanan UJI.' });
   } catch (error) {
     errorMessage.value = requestError(error);
+    pushToast({ variant: 'error', title: 'Validasi gagal', message: errorMessage.value });
   } finally {
     isLoading.value = false;
     busyAction.value = null;
@@ -315,7 +334,7 @@ async function openStagedBatch(item: ImportHistoryItem) {
     source_hash: '',
     row_count: item.row_count,
   };
-  successMessage.value = `Melanjutkan batch ${item.batch_id} (${item.row_count} baris).`;
+  successMessage.value = `Melanjutkan batch ${shortId('BAT', item.batch_id)} (${item.row_count} baris).`;
   if (!item.preview_state) return;
   isLoading.value = true;
   busyAction.value = 'read';
@@ -325,7 +344,7 @@ async function openStagedBatch(item: ImportHistoryItem) {
       { responseFormat: 'envelope' },
     );
     preview.value = response.data;
-    successMessage.value = `Preview tersimpan batch ${item.batch_id} dibaca kembali.`;
+    successMessage.value = `Preview tersimpan batch ${shortId('BAT', item.batch_id)} dibaca kembali.`;
   } catch (error) {
     errorMessage.value = requestError(error);
   } finally {
@@ -337,7 +356,15 @@ async function openStagedBatch(item: ImportHistoryItem) {
 async function commitBatch() {
   if (!batch.value || !preview.value || !canCommit.value) return;
   const warnings = preview.value.warning_count;
-  if (warnings > 0 && !window.confirm(`Preview memiliki ${warnings} peringatan. Lanjutkan commit batch UJI ${batch.value.batch_id}?`)) return;
+  if (
+    warnings > 0 &&
+    !(await confirmDialog({
+      title: 'Commit batch UJI?',
+      message: `Preview memiliki ${warnings} peringatan. Lanjutkan commit batch UJI ${shortId('BAT', batch.value.batch_id)}?`,
+      confirmLabel: 'Commit batch',
+      cancelLabel: 'Periksa lagi',
+    }))
+  ) return;
   const key = generateIdempotencyKey();
   if (!key) {
     errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; commit dibatalkan.';
@@ -359,10 +386,12 @@ async function commitBatch() {
       { responseFormat: 'envelope', headers: { 'Idempotency-Key': key } },
     );
     batch.value = { ...batch.value, status: 'COMMITTED' };
-    successMessage.value = `Batch UJI ${response.data.batch_id} tercatat COMMITTED (${response.data.committed_count} baris domain).`;
+    successMessage.value = `Batch UJI ${shortId('BAT', response.data.batch_id)} tercatat COMMITTED (${response.data.committed_count} baris domain).`;
+    pushToast({ variant: 'success', title: 'Batch berhasil di-commit', message: `${response.data.committed_count} baris masuk ke domain UJI.` });
     void loadHistory();
   } catch (error) {
     errorMessage.value = requestError(error);
+    pushToast({ variant: 'error', title: 'Commit gagal', message: errorMessage.value });
   } finally {
     isLoading.value = false;
     busyAction.value = null;
@@ -371,7 +400,14 @@ async function commitBatch() {
 
 async function cancelBatch() {
   if (!batch.value || !canManageBatch.value || isLoading.value) return;
-  if (!window.confirm(`Batalkan batch UJI ${batch.value.batch_id}? Preview batch ini tidak dapat digunakan lagi.`)) return;
+  const approved = await confirmDialog({
+    title: 'Batalkan batch UJI?',
+    message: `Batch UJI ${shortId('BAT', batch.value.batch_id)} akan dibatalkan. Preview batch ini tidak dapat digunakan lagi.`,
+    confirmLabel: 'Batalkan batch',
+    cancelLabel: 'Pertahankan',
+    variant: 'danger',
+  });
+  if (!approved) return;
   isLoading.value = true;
   busyAction.value = 'cancel';
   errorMessage.value = '';
@@ -385,8 +421,10 @@ async function cancelBatch() {
     batch.value = { ...batch.value, status: response.data.state };
     preview.value = null;
     successMessage.value = 'Batch UJI dibatalkan. Staging tidak dapat divalidasi atau dibaca sebagai preview.';
+    pushToast({ variant: 'warning', title: 'Batch UJI dibatalkan', message: 'Staging tidak dapat divalidasi atau dibaca sebagai preview.' });
   } catch (error) {
     errorMessage.value = requestError(error);
+    pushToast({ variant: 'error', title: 'Gagal membatalkan batch', message: errorMessage.value });
   } finally {
     isLoading.value = false;
     busyAction.value = null;
@@ -421,50 +459,97 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
+const kindCopy: Record<ImportKind, { title: string; description: string; fileLabel: string; formatNote: string }> = {
+  EXPECTED: {
+    title: 'Unggah referensi pesanan masuk',
+    description: 'Berkas EXPECTED berisi referensi pesanan masuk dari Erasoft untuk dipakai sebagai dasar penerimaan.',
+    fileLabel: 'Berkas JSON referensi pesanan',
+    formatNote: 'JSON dengan metadata kind EXPECTED, mode UJI, dan contract proposed-0.1.',
+  },
+  COMMITMENT: {
+    title: 'Unggah jadwal kedatangan supplier',
+    description: 'Berkas COMMITMENT berisi janji kedatangan dan komitmen jumlah supplier (INITIAL / CHANGE).',
+    fileLabel: 'Berkas JSON jadwal kedatangan',
+    formatNote: 'JSON dengan metadata kind COMMITMENT, mode UJI, dan contract proposed-0.1.',
+  },
+  RECEIVING: {
+    title: 'Unggah penerimaan barang',
+    description: 'Berkas RECEIVING berisi data penerimaan barang fisik dari gudang.',
+    fileLabel: 'Berkas JSON penerimaan barang',
+    formatNote: 'JSON dengan metadata kind RECEIVING, mode UJI, dan contract proposed-0.1.',
+  },
+  STOCK: {
+    title: 'Unggah saldo stok',
+    description: 'Berkas STOCK berisi snapshot saldo akhir stok (QTY AKHIR) gudang pada cutoff yang sama.',
+    fileLabel: 'Berkas JSON saldo stok',
+    formatNote: 'JSON dengan metadata kind STOCK, mode UJI, contract proposed-0.1, dan cutoff_id.',
+  },
+  COUNT: {
+    title: 'Unggah hasil stok opname',
+    description: 'Berkas COUNT berisi hasil stok opname fisik gudang pada cutoff yang sama.',
+    fileLabel: 'Berkas JSON hasil stok opname',
+    formatNote: 'JSON dengan metadata kind COUNT, mode UJI, contract proposed-0.1, dan cutoff_id.',
+  },
+};
+const copy = computed(() => kindCopy[props.kind]);
+
+watch(
+  () => props.kind,
+  () => {
+    resetImport();
+    fileError.value = '';
+    historyItems.value = [];
+    historyLoaded.value = false;
+    historyError.value = '';
+    void loadHistory();
+  },
+);
+
+watch(
+  () => warehouse.value?.id,
+  () => {
+    void loadHistory();
+  },
+);
+
+onMounted(() => {
+  void loadHistory();
+});
+
+useAutoRefresh(() => loadHistory());
+
 </script>
 
 <template>
   <div
-    class="mx-auto w-full max-w-6xl space-y-6"
+    class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="isLoading"
   >
-    <section class="rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6 space-y-5">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">{{ useCaseId }}</span>
-            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">UJI — fixture normalized</span>
-          </div>
-          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
-            {{ pageTitle }}
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Unggah fixture {{ kindLabel[props.kind] }} sintetis, simpan sebagai staging, lalu jalankan validasi dan baca ulang preview tersimpan. CSV/XLSX mitra belum didukung.
-          </p>
-        </div>
-        <div class="rounded border border-siris-border bg-siris-canvas px-3 py-2 text-sm">
-          <div><span class="text-siris-muted">Mode:</span> <strong>UJI</strong></div>
-          <div><span class="text-siris-muted">Gudang sesi:</span> <strong>{{ warehouse?.code ?? 'Tidak tersedia' }}</strong></div>
-        </div>
+    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
+      <div>
+        <h2 class="text-lg font-semibold text-siris-ink">
+          {{ copy.title }}
+        </h2>
+        <p class="mt-1 text-sm text-siris-muted">
+          {{ copy.description }}
+        </p>
       </div>
 
-      <div class="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
-        <label
-          :for="inputId"
-          class="block text-sm font-medium text-siris-ink"
-        >
-          Fixture {{ props.kind }} JSON UJI
-          <input
-            :id="inputId"
-            ref="fileInput"
-            type="file"
-            accept="application/json,.json"
-            class="mt-2 block min-h-11 w-full rounded border border-siris-border bg-siris-card p-2 text-sm file:mr-3 file:min-h-8 file:rounded file:border-0 file:bg-siris-canvas file:px-3 file:text-sm"
-            :disabled="isLoading || unknownPreparation"
-            @change="selectFile"
-          >
-          <span class="mt-1 block text-xs font-normal text-siris-muted">Metadata dibaca untuk mengirim kontrak; backend tetap mengurai dan memvalidasi seluruh file.</span>
-        </label>
+      <FileUploadField
+        :id="`berkas-${props.kind.toLowerCase()}`"
+        :model-value="file"
+        :label="copy.fileLabel"
+        accept=".json,application/json"
+        :format-note="copy.formatNote"
+        :error="fileError"
+        :disabled="isLoading || unknownPreparation"
+        @update:model-value="onFileSelected"
+      />
+
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-siris-border pt-4">
+        <p class="text-xs text-siris-muted">
+          Data tetap berada di staging sampai Anda memvalidasi dan melakukan commit.
+        </p>
         <button
           type="button"
           class="inline-flex min-h-11 items-center justify-center gap-2 rounded bg-siris-primary px-4 py-2 text-sm font-semibold text-[var(--button-primary-fg)] disabled:cursor-not-allowed disabled:opacity-50"
@@ -489,69 +574,99 @@ function formatValue(value: unknown): string {
       >
         <div>
           <dt class="text-xs text-siris-muted">
-            Sumber fixture
-          </dt><dd class="mt-1 font-medium">
+            Sumber data
+          </dt>
+          <dd class="mt-1 font-medium text-siris-ink">
             {{ fixtureMetadata.source_name }}
           </dd>
         </div>
         <div>
           <dt class="text-xs text-siris-muted">
             Referensi sintetis
-          </dt><dd class="mt-1 font-medium">
+          </dt>
+          <dd class="mt-1 font-medium text-siris-ink">
             {{ fixtureMetadata.source_reference }}
           </dd>
         </div>
         <div>
           <dt class="text-xs text-siris-muted">
             Kontrak
-          </dt><dd class="mt-1 font-medium">
-            {{ fixtureMetadata.contract_version }} — PROPOSED
+          </dt>
+          <dd class="mt-1 font-medium text-siris-ink">
+            {{ fixtureMetadata.contract_version }}
           </dd>
         </div>
       </dl>
+    </section>
 
-      <div
-        v-if="errorMessage"
-        role="alert"
-        class="flex items-start gap-2 rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
-      >
-        <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" /><span>{{ errorMessage }}</span>
-      </div>
-      <div
-        v-if="successMessage"
-        role="status"
-        class="flex items-start gap-2 rounded border border-siris-success bg-siris-success-bg p-3 text-sm text-siris-success"
-      >
-        <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0" /><span>{{ successMessage }}</span>
-      </div>
-      <div
-        v-if="unknownPreparation"
-        role="alert"
-        class="rounded border border-siris-warning bg-siris-warning-bg p-3 text-sm text-siris-warning"
-      >
-        Unggah tidak diulang otomatis. Batch STAGED mungkin tertinggal; periksa dengan pengelola sebelum memulai ulang.
-      </div>
-      <div
-        v-if="batch"
-        class="flex flex-wrap items-center justify-between gap-3 rounded border border-siris-border p-4"
-      >
-        <div class="text-sm">
-          <strong>Batch {{ batch.status }}</strong><div class="mt-1 text-xs text-siris-muted">
-            {{ batch.row_count }} baris<span v-if="batch.source_hash"> · {{ batch.source_hash }}</span>
+    <div
+      v-if="errorMessage"
+      role="alert"
+      class="flex items-start gap-2 rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
+    >
+      <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" /><span>{{ errorMessage }}</span>
+    </div>
+    <div
+      v-if="successMessage"
+      role="status"
+      class="flex items-start gap-2 rounded border border-siris-success bg-siris-success-bg p-3 text-sm text-siris-success"
+    >
+      <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0" /><span>{{ successMessage }}</span>
+    </div>
+    <div
+      v-if="unknownPreparation"
+      role="alert"
+      class="rounded border border-siris-warning bg-siris-warning-bg p-3 text-sm text-siris-warning"
+    >
+      Unggah tidak diulang otomatis. Batch STAGED mungkin tertinggal; periksa dengan pengelola sebelum memulai ulang.
+    </div>
+
+    <section
+      v-if="batch"
+      class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6"
+    >
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wide text-siris-muted">
+            Batch aktif
+          </p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <span class="font-mono text-sm font-semibold text-siris-ink">{{ shortId('BAT', batch.batch_id) }}</span>
+            <span class="rounded border border-siris-info bg-siris-info-bg px-2 py-0.5 text-xs font-semibold text-siris-info">{{ statusLabel(batch.status) }}</span>
           </div>
+          <p class="mt-1 text-xs text-siris-muted">
+            {{ batch.row_count }} baris<span v-if="batch.source_hash"> · {{ batch.source_hash }}</span>
+          </p>
         </div>
-        <button
-          type="button"
-          class="min-h-11 rounded border border-siris-border px-4 py-2 text-sm font-semibold text-siris-ink disabled:opacity-50"
-          :disabled="isLoading || !canManageBatch"
-          @click="validateAndReadPreview"
-        >
-          <span v-if="busyAction === 'validate'">Memvalidasi…</span><span v-else-if="busyAction === 'read'">Membaca preview…</span><span v-else>Validasi dan baca preview</span>
-        </button>
+      </div>
+
+      <div class="flex flex-col gap-3 border-t border-siris-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            class="inline-flex min-h-11 items-center gap-2 rounded bg-siris-primary px-4 py-2 text-sm font-semibold text-[var(--button-primary-fg)] disabled:opacity-50"
+            :disabled="isLoading || !canManageBatch"
+            @click="validateAndReadPreview"
+          >
+            <LoaderCircle
+              v-if="busyAction === 'validate' || busyAction === 'read'"
+              class="h-4 w-4 animate-spin"
+            />
+            <span v-if="busyAction === 'validate'">Memvalidasi…</span><span v-else-if="busyAction === 'read'">Membaca preview…</span><span v-else>Validasi dan baca preview</span>
+          </button>
+          <button
+            type="button"
+            class="min-h-11 rounded border border-siris-border px-4 py-2 text-sm font-semibold text-siris-ink disabled:opacity-50"
+            :disabled="isLoading"
+            @click="resetImport"
+          >
+            Impor batch baru
+          </button>
+        </div>
         <button
           v-if="canCancelBatch"
           type="button"
-          class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-danger px-4 py-2 text-sm font-semibold text-siris-danger disabled:opacity-50"
+          class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-danger px-4 py-2 text-sm font-semibold text-siris-danger disabled:opacity-50 sm:justify-self-end"
           :disabled="isLoading"
           @click="cancelBatch"
         >
@@ -564,14 +679,6 @@ function formatValue(value: unknown): string {
             class="h-4 w-4"
           />
           {{ busyAction === 'cancel' ? 'Membatalkan…' : 'Batalkan batch UJI' }}
-        </button>
-        <button
-          type="button"
-          class="min-h-11 rounded border border-siris-border px-4 py-2 text-sm font-semibold text-siris-ink disabled:opacity-50"
-          :disabled="isLoading"
-          @click="resetImport"
-        >
-          Impor batch baru
         </button>
       </div>
     </section>
@@ -588,7 +695,7 @@ function formatValue(value: unknown): string {
         </div>
         <button
           type="button"
-          class="min-h-11 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
+          class="min-h-11 rounded border border-siris-border px-4 text-sm font-semibold text-siris-ink disabled:opacity-50"
           :disabled="historyLoading"
           @click="loadHistory"
         >
@@ -605,14 +712,14 @@ function formatValue(value: unknown): string {
       <div
         v-else-if="historyLoading && !historyLoaded"
         role="status"
-        class="text-sm text-siris-muted"
+        class="flex items-center gap-2 text-sm text-siris-muted"
       >
-        Memuat riwayat dari PostgreSQL UJI…
+        <LoaderCircle class="h-4 w-4 animate-spin" /> Memuat riwayat dari PostgreSQL UJI…
       </div>
       <div
         v-else-if="historyLoaded && historyItems.length === 0"
         role="status"
-        class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+        class="rounded border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
       >
         Belum ada batch impor untuk filter ini.
       </div>
@@ -624,41 +731,47 @@ function formatValue(value: unknown): string {
           <caption class="sr-only">
             Riwayat batch impor tersimpan
           </caption>
-          <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+          <thead class="bg-siris-canvas text-xs uppercase tracking-wide text-siris-muted">
             <tr>
               <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Dibuat
-              </th><th
+              </th>
+              <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Referensi UJI
-              </th><th
+              </th>
+              <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Baris
-              </th><th
+              </th>
+              <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Status batch
-              </th>              <th
+              </th>
+              <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Validasi
-              </th><th
+              </th>
+              <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 ID batch
-              </th><th
+              </th>
+              <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 text-right font-semibold"
               >
                 Aksi
               </th>
@@ -668,30 +781,33 @@ function formatValue(value: unknown): string {
             <tr
               v-for="item in historyItems"
               :key="item.batch_id"
-              class="border-t border-siris-border"
+              class="border-t border-siris-border transition-colors hover:bg-siris-canvas"
             >
-              <td class="whitespace-nowrap px-3 py-3">
-                {{ new Date(item.created_at).toLocaleString('id-ID') }}
+              <td class="whitespace-nowrap px-4 py-3 text-siris-ink">
+                {{ formatDateTime(item.created_at) }}
               </td>
-              <td class="px-3 py-3">
+              <td class="px-4 py-3 text-siris-ink">
                 {{ item.source_reference }}
               </td>
-              <td class="px-3 py-3">
+              <td class="px-4 py-3 tabular-nums text-siris-ink">
                 {{ item.row_count }}
               </td>
-              <td class="px-3 py-3">
-                {{ item.status }}
+              <td class="px-4 py-3 text-siris-ink">
+                {{ statusLabel(item.status) }}
               </td>
-              <td class="px-3 py-3">
-                {{ item.preview_state ?? 'BELUM DIVALIDASI' }}
+              <td class="px-4 py-3 text-siris-muted">
+                {{ previewStateLabel(item.preview_state) }}
               </td>
-              <td class="px-3 py-3 font-mono text-xs">
-                {{ item.batch_id }}
+              <td
+                class="px-4 py-3 font-mono text-xs text-siris-ink"
+                :title="item.batch_id"
+              >
+                {{ shortId('BAT', item.batch_id) }}
               </td>
-              <td class="px-3 py-3">
+              <td class="px-4 py-3 text-right">
                 <button
                   type="button"
-                  class="min-h-9 rounded border border-siris-border px-3 text-xs font-semibold disabled:opacity-50"
+                  class="inline-flex min-h-9 items-center rounded border border-siris-border px-3 text-xs font-semibold text-siris-ink transition-colors hover:bg-siris-card disabled:opacity-50"
                   :disabled="isLoading || !['STAGED', 'PREVIEW_READY', 'INVALID'].includes(item.status)"
                   @click="openStagedBatch(item)"
                 >
@@ -713,43 +829,48 @@ function formatValue(value: unknown): string {
         <div>
           <h2 class="text-lg font-semibold text-siris-ink">
             Preview tersimpan
-          </h2><p class="mt-1 text-sm text-siris-muted">
-            Status validasi kontrak masih PROPOSED; preview bukan persetujuan untuk commit.
+          </h2>
+          <p class="mt-1 text-sm text-siris-muted">
+            Status kontrak masih belum final; preview bukan persetujuan untuk commit.
           </p>
         </div>
         <span
           class="rounded border px-3 py-1 text-sm font-bold"
           :class="preview.status === 'VALID' ? 'border-siris-success bg-siris-success-bg text-siris-success' : 'border-siris-danger bg-siris-danger-bg text-siris-danger'"
-        >{{ preview.status }}</span>
+        >{{ statusLabel(preview.status) }}</span>
       </header>
       <div class="grid gap-3 sm:grid-cols-4">
-        <div class="rounded bg-siris-canvas p-3 text-sm">
+        <div class="rounded bg-siris-canvas p-4 text-sm">
           <div class="text-xs text-siris-muted">
             Baris
-          </div><strong>{{ preview.row_count }}</strong>
+          </div>
+          <strong class="mt-1 block text-lg text-siris-ink">{{ preview.row_count }}</strong>
         </div>
-        <div class="rounded bg-siris-canvas p-3 text-sm">
+        <div class="rounded bg-siris-canvas p-4 text-sm">
           <div class="text-xs text-siris-muted">
             Error
-          </div><strong>{{ preview.error_count }}</strong>
+          </div>
+          <strong class="mt-1 block text-lg text-siris-ink">{{ preview.error_count }}</strong>
         </div>
-        <div class="rounded bg-siris-canvas p-3 text-sm">
+        <div class="rounded bg-siris-canvas p-4 text-sm">
           <div class="text-xs text-siris-muted">
             Warning
-          </div><strong>{{ preview.warning_count }}</strong>
+          </div>
+          <strong class="mt-1 block text-lg text-siris-ink">{{ preview.warning_count }}</strong>
         </div>
-        <div class="rounded bg-siris-canvas p-3 text-sm">
+        <div class="rounded bg-siris-canvas p-4 text-sm">
           <div class="text-xs text-siris-muted">
             Kedaluwarsa
-          </div><strong>{{ new Date(preview.preview_expires_at).toLocaleString('id-ID') }}</strong>
+          </div>
+          <strong class="mt-1 block text-sm text-siris-ink">{{ formatDateTime(preview.preview_expires_at) }}</strong>
         </div>
       </div>
       <div class="grid gap-2 sm:grid-cols-2">
         <p class="flex items-start gap-2 rounded border border-siris-warning bg-siris-warning-bg p-3 text-xs text-siris-warning">
-          <TriangleAlert class="h-4 w-4 shrink-0" />Revisi referensi: {{ preview.reference_revision_status }}.
+          <TriangleAlert class="h-4 w-4 shrink-0" />Revisi referensi: {{ readinessLabel(preview.reference_revision_status) }}.
         </p>
         <p class="flex items-start gap-2 rounded border border-siris-warning bg-siris-warning-bg p-3 text-xs text-siris-warning">
-          <CircleHelp class="h-4 w-4 shrink-0" />Audit event: {{ preview.audit_event_status }}. Commit dinonaktifkan oleh kontrak.
+          <CircleHelp class="h-4 w-4 shrink-0" />Audit event: {{ readinessLabel(preview.audit_event_status) }}.
         </p>
       </div>
       <div
@@ -760,26 +881,29 @@ function formatValue(value: unknown): string {
           <caption class="sr-only">
             Daftar error dan warning validasi
           </caption>
-          <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+          <thead class="bg-siris-canvas text-xs uppercase tracking-wide text-siris-muted">
             <tr>
               <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Tingkat
-              </th><th
+              </th>
+              <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Baris
-              </th><th
+              </th>
+              <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Kode
-              </th><th
+              </th>
+              <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Pesan
               </th>
@@ -791,13 +915,16 @@ function formatValue(value: unknown): string {
               :key="issue.id"
               class="border-t border-siris-border"
             >
-              <td class="px-3 py-2 font-semibold">
-                {{ issue.severity }}
-              </td><td class="px-3 py-2">
+              <td class="px-4 py-3 font-semibold text-siris-ink">
+                {{ issueSeverityLabel(issue.severity) }}
+              </td>
+              <td class="px-4 py-3 text-siris-ink">
                 {{ (issue.rowNumbers ?? issue.row_numbers ?? []).join(', ') || '—' }}
-              </td><td class="px-3 py-2 font-mono text-xs">
+              </td>
+              <td class="px-4 py-3 font-mono text-xs text-siris-ink">
                 {{ issue.code }}
-              </td><td class="px-3 py-2">
+              </td>
+              <td class="px-4 py-3 text-siris-ink">
                 {{ issue.message }}
               </td>
             </tr>
@@ -826,18 +953,19 @@ function formatValue(value: unknown): string {
           <caption class="sr-only">
             Baris data ternormalisasi
           </caption>
-          <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+          <thead class="bg-siris-canvas text-xs uppercase tracking-wide text-siris-muted">
             <tr>
               <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 Baris
-              </th><th
+              </th>
+              <th
                 v-for="key in normalizedColumns"
                 :key="key"
                 scope="col"
-                class="px-3 py-2"
+                class="px-4 py-3 font-semibold"
               >
                 {{ key }}
               </th>
@@ -849,12 +977,13 @@ function formatValue(value: unknown): string {
               :key="row.row_number"
               class="border-t border-siris-border"
             >
-              <td class="px-3 py-2">
+              <td class="px-4 py-3 text-siris-ink">
                 {{ row.row_number }}
-              </td><td
+              </td>
+              <td
                 v-for="key in normalizedColumns"
                 :key="key"
-                class="px-3 py-2"
+                class="px-4 py-3 text-siris-ink"
               >
                 {{ formatValue(row.normalized[key]) }}
               </td>
@@ -862,7 +991,11 @@ function formatValue(value: unknown): string {
           </tbody>
         </table>
       </div>
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-siris-border pt-4">
+        <p class="max-w-xl text-xs text-siris-muted">
+          Commit: {{ preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
+          mengubah status batch menjadi COMMITTED, dan mencatat audit append-only.
+        </p>
         <button
           v-if="canCommit"
           type="button"
@@ -880,10 +1013,6 @@ function formatValue(value: unknown): string {
           />
           Commit batch UJI
         </button>
-        <p class="text-xs text-siris-muted">
-          Commit: {{ preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
-          mengubah status batch menjadi COMMITTED, dan mencatat audit append-only.
-        </p>
       </div>
     </section>
   </div>

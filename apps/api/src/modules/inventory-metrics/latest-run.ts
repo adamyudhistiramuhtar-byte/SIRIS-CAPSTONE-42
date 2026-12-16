@@ -63,12 +63,15 @@ export function selectLatestCommitted(runs: readonly RunSummary[]): LatestRunSel
   const result: LatestRunGroup[] = [];
   for (const members of groups.values()) {
     const [first] = members;
-    const ordered = members.every((run) => typeof run.commit_order === 'bigint');
+    // Hanya run dengan commit_order otoritatif yang ikut menentukan latest. Run historis
+    // tanpa commit_order tetap dipertahankan di histori tetapi tidak dipilih otomatis.
+    const ordered = members.filter((run): run is RunSummary & { commit_order: bigint } =>
+      typeof run.commit_order === 'bigint');
     let latest: RunSummary | null = null;
-    let ambiguous = !ordered;
-    if (ordered) {
-      for (const run of members) {
-        if (latest === null || (run.commit_order as bigint) > (latest.commit_order as bigint)) {
+    let ambiguous = ordered.length === 0;
+    if (!ambiguous) {
+      for (const run of ordered) {
+        if (latest === null || run.commit_order > (latest.commit_order as bigint)) {
           latest = run;
           ambiguous = false;
         } else if (run.commit_order === latest.commit_order) {

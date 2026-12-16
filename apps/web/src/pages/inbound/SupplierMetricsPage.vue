@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
 import { AlertCircle, BarChart3, LoaderCircle, RefreshCw } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
+import { formatDateTime } from '../../shared/display/format';
 
 type MetricUnit = 'PERCENT' | 'DAYS' | 'COUNT';
 interface ExclusionSummary {
@@ -55,18 +57,24 @@ const primaryMetrics = computed(() => {
   if (!data.value) return [];
   const metrics = data.value.metrics;
   return [
-    { key: 'otd_r', label: 'OTD-R', result: metrics.otd_r },
-    { key: 'otd_c', label: 'OTD-C', result: metrics.otd_c },
-    { key: 'quantity_mismatch_rate', label: 'Quantity Mismatch Rate', result: metrics.quantity_mismatch_rate },
-    { key: 's_lead', label: 'S-LEAD', result: metrics.s_lead },
-    { key: 's_change', label: 'S-CHANGE', result: metrics.s_change },
+    { key: 'otd_r', label: 'OTD-R — Tepat waktu terhadap tanggal kebutuhan', result: metrics.otd_r },
+    { key: 'otd_c', label: 'OTD-C — Tepat waktu terhadap janji terakhir', result: metrics.otd_c },
+    { key: 'quantity_mismatch_rate', label: 'Tingkat selisih jumlah penerimaan', result: metrics.quantity_mismatch_rate },
+    { key: 's_lead', label: 'S-LEAD — Rata-rata hari siklus', result: metrics.s_lead },
+    { key: 's_change', label: 'S-CHANGE — Jumlah perubahan jadwal', result: metrics.s_change },
   ];
 });
 
+function sourceStatusLabel(status: string): string {
+  if (status === 'DB_DOMAIN') return 'Domain UJI tersimpan';
+  if (status === 'UJI_FIXTURE') return 'Fixture UJI';
+  return status;
+}
+
 function messageFor(errorValue: unknown): string {
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses metrik supplier ditolak untuk role atau gudang sesi ini.';
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat metrik supplier.';
-  return 'Metrik supplier UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
+  if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses kinerja supplier ditolak untuk role atau gudang sesi ini.';
+  if (errorValue instanceof ApiClientError && errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat kinerja supplier.';
+  return 'Kinerja supplier UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
 }
 
 function formatValue(result: MetricResult): string {
@@ -105,28 +113,17 @@ async function load() {
 
 watch(warehouseId, () => { void load(); });
 onMounted(() => { void load(); });
+
+useAutoRefresh(() => load());
 </script>
 
 <template>
   <div
-    class="mx-auto w-full max-w-6xl space-y-6"
+    class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="loading"
   >
     <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <header class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-08</span>
-            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">UJI — kandidat metrik</span>
-          </div>
-          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
-            Metrik Supplier
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Enam indikator keandalan inbound dihitung server-side dari tabel domain UJI tersimpan. Nilai
-            masih CANDIDATE karena keputusan eligibility (OD-06/CF-06) belum ditutup dan bukan data ACTUAL.
-          </p>
-        </div>
+      <div class="flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"
           class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
@@ -143,7 +140,7 @@ onMounted(() => { void load(); });
           />
           Muat ulang
         </button>
-      </header>
+      </div>
 
       <div
         class="rounded border border-siris-border bg-siris-canvas p-3 text-xs text-siris-muted"
@@ -151,7 +148,7 @@ onMounted(() => { void load(); });
       >
         <span class="font-semibold text-siris-ink">Filter:</span>
         gudang aktif dari konteks sesi. Filter periode belum tersedia pada API metrik
-        (SOURCE REQUIRED) sehingga tidak ditampilkan sebagai kontrol yang dapat dipakai.
+        (sumber data belum tersedia) sehingga tidak ditampilkan sebagai kontrol yang dapat dipakai.
       </div>
 
       <div
@@ -173,15 +170,15 @@ onMounted(() => { void load(); });
         <dl class="grid gap-3 text-sm sm:grid-cols-3">
           <div class="rounded bg-siris-canvas p-3">
             <dt class="text-xs text-siris-muted">
-              Fixture
+              Sumber data
             </dt>
             <dd class="mt-1 font-medium">
-              {{ data.fixture_version }} · {{ data.source_status }}
+              {{ sourceStatusLabel(data.source_status) }}
             </dd>
           </div>
           <div class="rounded bg-siris-canvas p-3">
             <dt class="text-xs text-siris-muted">
-              Oracle
+              Versi perhitungan
             </dt>
             <dd class="mt-1 font-medium">
               {{ data.oracle_version }}
@@ -192,7 +189,7 @@ onMounted(() => { void load(); });
               Dihitung pada
             </dt>
             <dd class="mt-1 font-medium">
-              {{ new Date(data.generated_at).toLocaleString('id-ID') }}
+              {{ formatDateTime(data.generated_at) }}
             </dd>
           </div>
         </dl>
@@ -236,7 +233,7 @@ onMounted(() => { void load(); });
           <article class="rounded-lg border border-siris-border p-4">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-semibold text-siris-ink">
-                S-FILL
+                S-FILL — Keterisian jumlah
               </h2>
               <BarChart3
                 class="h-4 w-4 text-siris-muted"
@@ -257,14 +254,14 @@ onMounted(() => { void load(); });
 
         <section class="space-y-3">
           <h2 class="text-lg font-semibold text-siris-ink">
-            S-FILL per supplier / material / UOM
+            S-FILL per supplier, material, dan satuan
           </h2>
           <div
             v-if="data.s_fill.length === 0"
             role="status"
             class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
-            Tidak ada grup S-FILL yang dapat dihitung dari fixture ini.
+            Tidak ada grup S-FILL yang dapat dihitung dari data UJI ini.
           </div>
           <div
             v-else
