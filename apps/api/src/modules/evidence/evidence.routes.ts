@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
 import { appendAuditEvent } from '../../audit/audit.repository.js';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
-import { checkEvidenceUploadAccess } from './evidence-policy.js';
+import { checkEvidenceUploadAccess, EVIDENCE_CLEANUP_MIN_AGE_MS } from './evidence-policy.js';
 import { preparePrivateEvidence } from './prepare-private-evidence.js';
 import type { PrivateEvidenceStorage } from './private-evidence-storage.js';
 
@@ -201,15 +201,17 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
       const pool = dependencies.getPool();
       const referenced = await pool.query<{ key: string }>('SELECT private_storage_key AS key FROM evidence');
       const used = new Set(referenced.rows.map((row) => row.key));
-      const orphans = (await dependencies.storage.listKeys()).filter((key) => !used.has(key));
-      for (const key of orphans) await dependencies.storage.remove(key);
+      const orphans = (await dependencies.storage.listObjects()).filter((object) => !used.has(object.key));
+      const now = Date.now();
+      const expired = orphans.filter((object) => now - object.modifiedAtMs > EVIDENCE_CLEANUP_MIN_AGE_MS);
+      for (const { key } of expired) await dependencies.storage.remove(key);
       const warehouseId = sessionActor.warehouses[0]?.id ?? '';
       await appendAuditEvent(pool as never, {
         actorId: sessionActor.accountId, warehouseId, mode: 'UJI', batchId: null,
         action: 'evidence.cleanup', outcome: 'SUCCESS', correlationId: req.correlationId,
-        contextSafe: { removed_objects: orphans.length },
+        contextSafe: { removed_objects: expired.length, skipped_recent: orphans.length - expired.length },
       });
-      res.json({ data: { status: 'CLEANED', removed_objects: orphans.length }, meta: { correlation_id: req.correlationId } });
+      res.json({ data: { status: 'CLEANED', removed_objects: expired.length }, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }
   });
 

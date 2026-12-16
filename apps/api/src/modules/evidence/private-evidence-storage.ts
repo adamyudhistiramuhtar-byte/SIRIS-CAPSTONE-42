@@ -109,6 +109,19 @@ export class PrivateEvidenceStorage {
       .map((entry) => entry.name);
   }
 
+  /** Kunci objek privat beserta waktu modifikasinya; berkas yang hilang saat dibaca dilewati. */
+  async listObjects(): Promise<Array<{ key: string; modifiedAtMs: number }>> {
+    const objects: Array<{ key: string; modifiedAtMs: number }> = [];
+    for (const key of await this.listKeys()) {
+      try {
+        objects.push({ key, modifiedAtMs: (await lstat(this.path(key))).mtimeMs });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('EVIDENCE_STORAGE_FAILED');
+      }
+    }
+    return objects;
+  }
+
   async remove(key: string): Promise<void> {
     await this.ensurePrivateRoot();
     const path = this.path(key);
