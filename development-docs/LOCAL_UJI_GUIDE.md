@@ -1,56 +1,44 @@
-# Panduan Menjalankan SIRIS UJI Lokal
+# Setup SIRIS UJI untuk anggota kelompok
 
-Panduan ini menjelaskan jalur lokal pada branch takeover. Akun UJI menggunakan session cookie dan identity PostgreSQL. Role header tidak digunakan sebagai autentikasi. UC-16 tetap internal. ACTUAL tidak diaktifkan.
+Jalur ini memakai seed dan fixture sintetis dari Git. Gunakan satu database PostgreSQL lokal baru per anggota. Folder demo yang berisi ekstrak sumber dan lampiran tetap terpisah.
 
-## Prasyarat
+## 1. Siapkan aplikasi dan database
 
-- Node.js 22 dan npm yang mendukung workspace.
-- PostgreSQL 15 atau lebih baru.
-- Database lokal UJI yang terisolasi; jangan memakai kredensial atau data operasional mitra.
-- Dependency repository telah dipasang dengan `npm install`.
+Dari root repository pada branch `feature/backend-logic-completion`, jalankan `npm ci` dan `npm run build:contracts`. Siapkan PostgreSQL lokal dan role runtime serta migrasi mengikuti [panduan database](../database/README.md). Database tujuan harus khusus UJI.
 
-Runtime mesin pelaksana saat implementasi: Node.js 24.21.0 dan npm 11.19.0. Repository belum mematok versi runtime; cocokkan kembali pada mesin lokal dengan `node --version`, `npm --version`, dan `psql --version`.
+Buat konfigurasi lokal dari [.env.example](../.env.example). Isi URL PostgreSQL lokal sendiri. Aktifkan `SIRIS_UJI_AUTH_ENABLED=true`, set `ALLOWED_ORIGIN=http://localhost:5173`, `SIRIS_SESSION_COOKIE_SECURE=false`, `SIRIS_SESSION_TTL_HOURS=8`, `SIRIS_UJI_IMPORT_MAX_BYTES=10485760`, dan `SIRIS_UJI_PREVIEW_TTL_SECONDS=3600`. Gunakan `PORT=3001`, `API_PREFIX=/api/v1`, dan path absolut privat untuk `PRIVATE_STORAGE_ROOT`. Hapus baris opsional yang ingin memakai nilai default. Buat direktori storage di mesin sendiri di luar folder publik.
 
-## Environment
+Gunakan URL role migrasi yang sudah dimuat pada terminal lokal. Jalankan urutan berikut.
 
-Salin `.env.example` menjadi `.env` lokal dan isi tanpa commit file tersebut:
+```sh
+npm run db:migrate
+psql -X "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 \
+  -f database/seeds/001_initial_seed.sql \
+  -f database/seeds/002_reference_masters_uji.sql \
+  -f database/seeds/003_work_order_materials_uji.sql \
+  -f database/seeds/004_reconciliation_demo_uji.sql
+```
 
-- `DATABASE_URL`: role runtime PostgreSQL yang tidak menjalankan DDL.
-- `DATABASE_MIGRATION_URL`: role migrasi untuk perintah DDL.
-- `ALLOWED_ORIGIN=http://localhost:5173` untuk frontend lokal.
-- `SIRIS_UJI_AUTH_ENABLED=true` hanya pada environment UJI non-production.
-- `SIRIS_SESSION_COOKIE_SECURE=false` hanya untuk HTTP localhost; gunakan HTTPS dan `true` di lingkungan TLS.
-- `SIRIS_SESSION_TTL_HOURS=8`.
-- Isi username dengan prefix `uji_` dan password minimal 12 karakter untuk keempat role. Gunakan password unik dan simpan di `.env` lokal.
-- `SIRIS_UJI_SEED_ENABLED=true` hanya saat membuat akun, lalu kembalikan ke `false`.
+Runner menerapkan 001–023, termasuk [017 urutan commit](../database/migrations/017_reconciliation_commit_order.sql) dan [018 hak runtime](../database/migrations/018_reconciliation_commit_order_grants.sql). Seed membuat gudang, master sintetis, referensi WO dan periode demo 12 Desember 2026. Impor dan run tetap kosong saat pertama dibuka.
 
-Konfigurasi UJI ditolak pada `NODE_ENV=production`. Jika auth tidak diaktifkan, login mengembalikan status nonaktif dan tidak membuat sesi.
+## 2. Buat akun UJI sendiri
 
-## Database, migration, dan akun UJI
+Isi empat pasang username dan password UJI di konfigurasi lokal. Username diawali `uji_` dan unik untuk setiap role. Buat password acak minimal 12 karakter melalui password manager lokal. Jika memakai satu instance UJI bersama, pengelola memberikan login lewat kanal privat yang telah disepakati.
 
-1. Buat database serta role runtime dan migrasi sesuai [panduan database](../database/README.md).
-2. Jalankan migration terurut memakai role migrasi: `npm run db:migrate`.
-3. Isi empat variabel username/password UJI di `.env`, lalu sementara set `SIRIS_UJI_SEED_ENABLED=true` dan `SIRIS_UJI_AUTH_ENABLED=true`.
-4. Jalankan `npm run db:seed:uji-users`. Skrip menetapkan role dari kode server dan menautkan akun ke gudang sintetis WH-01; role tidak dapat dipilih dari browser.
-5. Kembalikan `SIRIS_UJI_SEED_ENABLED=false`.
+Aktifkan `SIRIS_UJI_SEED_ENABLED=true` selama menjalankan `npm run db:seed:uji-users`, kemudian set kembali ke `false`. Seeder tidak mencetak password. Seeder berjalan dengan role database yang memiliki izin pada tabel akun dan assignment.
 
-Seeder tidak mencetak password dan tidak menerima username tanpa prefix `uji_`. Password hash memakai scrypt dengan salt acak. Kredensial tidak dicantumkan dalam dokumen atau Git.
+## 3. Jalankan dan uji alur manual
 
-## Menjalankan aplikasi
+Jalankan `npm run dev:api` dan `npm run dev:web` di dua terminal. Buka [web lokal](http://localhost:5173) dan pilih **Gudang Bahan Baku (UJI)**.
 
-Gunakan dua terminal dari root repository:
+| Akun dan menu | Berkas yang diunggah |
+|---|---|
+| Purchasing · Impor Pesanan Masuk | [expected.proposed-0.1.json](../database/fixtures/uji/expected.proposed-0.1.json) |
+| Purchasing · Impor Jadwal Pemasok | [commitment.proposed-0.1.json](../database/fixtures/uji/commitment.proposed-0.1.json) |
+| Warehouse · Impor Penerimaan | [receiving.proposed-0.1.json](../database/fixtures/uji/receiving.proposed-0.1.json) |
+| Warehouse · Impor Stok Sistem | [stock.team-uji.json](../database/fixtures/uji/stock.team-uji.json) |
+| Warehouse · Impor Hasil Opname | [count.team-uji.json](../database/fixtures/uji/count.team-uji.json) |
 
-1. API: `npm run dev:api` — URL `http://localhost:3001`; health `http://localhost:3001/health`.
-2. Web: `npm run dev:web` — URL `http://localhost:5173`.
+Pada setiap menu gunakan **Unggah untuk diperiksa → Periksa data → Simpan data UJI**. Tinjau warning yang muncul. Setelah STOCK dan COUNT tersimpan, buka **Rekonsiliasi Stok**, pilih **12 Des 2026**, lalu simpan pratinjau. `UJI-MAT-01` berselisih −5 KG, sedangkan `UJI-MAT-02` mempunyai status belum dihitung dan selisih NULL. Buka **Riwayat Rekonsiliasi** dan **Akurasi Stok** untuk membaca hasilnya.
 
-Vite meneruskan `/api` ke API lokal. Pastikan `ALLOWED_ORIGIN` sama persis dengan origin web.
-
-## Batas kemampuan saat ini
-
-- Login, logout, pemulihan sesi, cookie session, dan middleware role/gudang tersedia sebagai fondasi kode. Keberhasilan runtime memerlukan PostgreSQL, migration, akun UJI, dan env opt-in di atas.
-- Route bisnis UC-01 sampai UC-15 belum seluruhnya terintegrasi; halaman tanpa API menampilkan status integrasi belum tersedia. Halaman tersebut bukan simulasi alur bisnis.
-- UC-07 masih menampilkan fixture browser UJI yang terlabel; fixture bukan data backend.
-- UC-11 dan UC-12 tetap view-only.
-- UC-16 tidak memiliki route atau halaman publik.
-- UC-01 belum membuktikan upload, preview, commit, persistence, audit, dan history sebagai satu vertical flow.
-- Browser E2E, PostgreSQL integration, dan acceptance bisnis harus dilaporkan NOT RUN sebelum benar-benar dieksekusi.
+Untuk regresi otomatis, gunakan `bash scripts/test-backend-release.sh opt-in`. Runner memakai database disposable sendiri. ACTUAL tetap nonaktif.
