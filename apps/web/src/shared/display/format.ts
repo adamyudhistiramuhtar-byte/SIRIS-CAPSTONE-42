@@ -128,6 +128,12 @@ export function shortId(prefix: string, value: string | null | undefined): strin
   return `${prefix}-${compact.slice(-6)}`;
 }
 
+/** Pendekkan UUID dan hash teknis pada tampilan, termasuk di dalam teks. */
+export function compactTechnicalRefs(text: string): string {
+  return text.replace(/\b(?:[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}|[a-f\d]{64})\b/gi,
+    (value) => shortId('REF', value));
+}
+
 export const BATCH_STATUS_LABELS: Record<string, string> = {
   STAGED: 'Menunggu validasi',
   VALID: 'Valid',

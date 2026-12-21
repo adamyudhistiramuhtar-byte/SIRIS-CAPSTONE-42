@@ -4,7 +4,7 @@ import { canPerformAction, canViewPage } from '../../shared/access/access-matrix
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
 import { businessLabel, businessReadError, inboundHistoryLink } from '../../shared/display/business';
-import { actionLabel, formatDateTime, outcomeLabel, shortId } from '../../shared/display/format';
+import { actionLabel, compactTechnicalRefs, formatDateTime, outcomeLabel, shortId } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
 
 interface Target { key: 'batch_id' | 'run_id' | 'evidence_id'; id: string }
@@ -259,9 +259,9 @@ onMounted(() => { heading.value?.focus(); void load(); });
                       :to="inboundHistoryLink({ inbound_id: record.inbound_id }, sessionStore.state.activeWarehouseId)"
                       class="font-semibold text-siris-primary underline"
                     >
-                      {{ record.event_ref ?? shortId('REC', record.id) }}
+                      {{ record.event_ref ? compactTechnicalRefs(record.event_ref) : shortId('REC', record.id) }}
                     </RouterLink>
-                    <span v-else>{{ record.event_ref ?? shortId('REC', record.id) }}</span>
+                    <span v-else>{{ record.event_ref ? compactTechnicalRefs(record.event_ref) : shortId('REC', record.id) }}</span>
                     · {{ record.type }}<span v-if="record.is_closing"> · Penutupan</span><span
                       v-if="record.supersedes_id"
                       :title="record.supersedes_id"

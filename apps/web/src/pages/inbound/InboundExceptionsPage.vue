@@ -4,7 +4,7 @@ import { routeLocationKey } from 'vue-router';
 import { canViewPage } from '../../shared/access/access-matrix';
 import { useScopedCursorList } from '../../shared/composables/useScopedCursorList';
 import { businessLabel, businessReadError, inboundHistoryLink } from '../../shared/display/business';
-import { exceptionLabel, formatDate, formatQuantity, shortId } from '../../shared/display/format';
+import { compactTechnicalRefs, exceptionLabel, formatDate, formatQuantity, shortId } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
 
 interface ExceptionItem {
@@ -196,9 +196,9 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
                   :to="inboundHistoryLink(item, sessionStore.state.activeWarehouseId, data.as_of)"
                   class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
                 >
-                  {{ item.source_ref ?? shortId('INB', item.inbound_id) }}
+                  {{ item.source_ref ? compactTechnicalRefs(item.source_ref) : shortId('INB', item.inbound_id) }}
                 </RouterLink>
-                <strong v-else>{{ item.source_ref ?? shortId('INB', item.inbound_id) }}</strong>
+                <strong v-else>{{ item.source_ref ? compactTechnicalRefs(item.source_ref) : shortId('INB', item.inbound_id) }}</strong>
                 <p>{{ item.supplier_name ?? item.supplier_code ?? 'Supplier belum tersedia' }}</p>
                 <p
                   v-if="item.assessment?.material_id"

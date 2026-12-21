@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { canPerformAction } from '../../shared/access/access-matrix';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
-import { formatDate, formatDateTime, formatQuantity, shortId, statusLabel } from '../../shared/display/format';
+import { compactTechnicalRefs, formatDate, formatDateTime, formatQuantity, shortId, statusLabel } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
 
 interface HistoryEvent {
@@ -285,7 +285,7 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
         v-else-if="linkRequested && !events.some(isLinked) && !loading"
         class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
       >
-        Inbound {{ linkSource || shortId('INB', linkId) }} belum ditemukan pada halaman yang dimuat.
+        Inbound {{ linkSource ? compactTechnicalRefs(linkSource) : shortId('INB', linkId) }} belum ditemukan pada halaman yang dimuat.
       </p>
       <div
         v-if="events.length"
@@ -327,7 +327,7 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
     <template v-if="inbound">
       <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
         <h2 class="text-lg font-bold text-siris-ink">
-          Detail pesanan {{ inbound.source_ref }}
+          Detail pesanan {{ compactTechnicalRefs(inbound.source_ref) }}
         </h2>
         <dl class="grid gap-3 text-sm sm:grid-cols-3">
           <div><dt class="text-xs text-siris-muted">Material</dt><dd class="font-semibold">{{ inbound.material_code ?? 'Tidak tersedia' }}</dd></div>
@@ -467,7 +467,7 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
               >
                 <td class="p-3">
                   <strong>{{ eventLabel(event) }}</strong>
-                  <div>{{ event.event_ref ?? event.source_ref }}</div>
+                  <div>{{ compactTechnicalRefs(event.event_ref ?? event.source_ref) }}</div>
                 </td>
                 <td class="p-3">
                   <time :datetime="event.occurred_at_exact">{{ event.event_time_basis === 'REQUESTED_DATE' ? formatDate(event.requested_date) : formatDateTime(event.occurred_at_exact) }}</time>
@@ -486,10 +486,10 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
                     {{ receiptLabels[event.receipt_status] }}
                   </div>
                   <div v-if="event.supersedes_event_ref">
-                    Menggantikan {{ event.supersedes_event_ref }}
+                    Menggantikan {{ compactTechnicalRefs(event.supersedes_event_ref) }}
                   </div>
                   <div v-if="event.closing_reference">
-                    Penutup {{ event.closing_reference }}
+                    Penutup {{ compactTechnicalRefs(event.closing_reference) }}
                   </div>
                 </td>
                 <td class="p-3">

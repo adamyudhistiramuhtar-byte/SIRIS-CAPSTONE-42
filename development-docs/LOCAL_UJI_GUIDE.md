@@ -4,9 +4,9 @@ Jalur ini memakai seed dan fixture sintetis dari Git. Gunakan satu database Post
 
 ## 1. Siapkan aplikasi dan database
 
-Dari root repository pada branch `feature/backend-logic-completion`, jalankan `npm ci` dan `npm run build:contracts`. Siapkan PostgreSQL lokal dan role runtime serta migrasi mengikuti [panduan database](../database/README.md). Database tujuan harus khusus UJI.
+Dari root repository pada branch tim yang berisi perubahan UJI, jalankan `npm ci` dan `npm run build:contracts`. Siapkan PostgreSQL lokal dan role runtime serta migrasi mengikuti [panduan database](../database/README.md). Database tujuan harus khusus UJI.
 
-Buat konfigurasi lokal dari [.env.example](../.env.example). Isi URL PostgreSQL lokal sendiri. Aktifkan `SIRIS_UJI_AUTH_ENABLED=true`, set `ALLOWED_ORIGIN=http://localhost:5173`, `SIRIS_SESSION_COOKIE_SECURE=false`, `SIRIS_SESSION_TTL_HOURS=8`, `SIRIS_UJI_IMPORT_MAX_BYTES=10485760`, dan `SIRIS_UJI_PREVIEW_TTL_SECONDS=3600`. Gunakan `PORT=3001`, `API_PREFIX=/api/v1`, dan path absolut privat untuk `PRIVATE_STORAGE_ROOT`. Hapus baris opsional yang ingin memakai nilai default. Buat direktori storage di mesin sendiri di luar folder publik.
+Buat konfigurasi lokal dari [.env.example](../.env.example). Isi URL PostgreSQL lokal sendiri. Aktifkan `SIRIS_UJI_AUTH_ENABLED=true`, set `ALLOWED_ORIGIN=http://127.0.0.1:5181`, `SIRIS_SESSION_COOKIE_SECURE=false`, `SIRIS_SESSION_TTL_HOURS=8`, `SIRIS_UJI_IMPORT_MAX_BYTES=10485760`, dan `SIRIS_UJI_PREVIEW_TTL_SECONDS=3600`. Gunakan `PORT=3001`, `API_PREFIX=/api/v1`, dan path absolut privat untuk `PRIVATE_STORAGE_ROOT`. Hapus baris opsional yang ingin memakai nilai default. Buat direktori storage di mesin sendiri di luar folder publik.
 
 Gunakan URL role migrasi yang sudah dimuat pada terminal lokal. Jalankan urutan berikut.
 
@@ -29,7 +29,13 @@ Aktifkan `SIRIS_UJI_SEED_ENABLED=true` selama menjalankan `npm run db:seed:uji-u
 
 ## 3. Jalankan dan uji alur manual
 
-Jalankan `npm run dev:api` dan `npm run dev:web` di dua terminal. Buka [web lokal](http://localhost:5173) dan pilih **Gudang Bahan Baku (UJI)**.
+Jalankan `npm run dev:api` pada terminal pertama. Pada terminal kedua, jalankan perintah berikut.
+
+```sh
+npm run dev --workspace=@siris/web -- --host 127.0.0.1 --port 5181 --strictPort
+```
+
+Buka [SIRIS UJI lokal](http://127.0.0.1:5181) dan pilih **Gudang Bahan Baku (UJI)**. Alamat ini menunjuk ke mesin yang membuka browser. Setiap anggota menjalankan aplikasi dan PostgreSQL UJI pada mesinnya sendiri.
 
 | Akun dan menu | Berkas yang diunggah |
 |---|---|

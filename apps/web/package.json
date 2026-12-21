@@ -7,7 +7,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
-    "test": "vitest run"
+    "test": "npm --prefix ../.. run test:unit -- --project web"
   },
   "dependencies": {
     "@siris/contracts": "*",

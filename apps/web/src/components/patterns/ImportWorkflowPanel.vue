@@ -11,7 +11,7 @@ import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
 import StockBalancePreview from '../../components/patterns/StockBalancePreview.vue';
 import FileUploadField from '../../components/patterns/FileUploadField.vue';
 import { canPerformAction } from '../../shared/access/access-matrix';
-import { formatDateTime, formatQuantity, formatStockPeriod, shortId, statusLabel } from '../../shared/display/format';
+import { compactTechnicalRefs, formatDateTime, formatQuantity, formatStockPeriod, shortId, statusLabel } from '../../shared/display/format';
 import type { StockPreviewCutoff, StockPreviewRow } from '../../shared/import/stock-preview-types';
 
 type ImportKind = 'EXPECTED' | 'COMMITMENT' | 'RECEIVING' | 'STOCK' | 'COUNT';
@@ -382,7 +382,7 @@ function requestError(error: unknown): string {
     if (error.statusCode === 404) return 'Batch tidak ditemukan atau bukan milik sesi ini.';
     if (error.code === 'BATCH_STATE_INVALID') return 'Batch tidak dapat diproses pada status saat ini.';
     if (['PREVIEW_STALE', 'PREVIEW_CHANGED', 'PREVIEW_EXPIRED'].includes(error.code)) return 'Preview berubah atau kedaluwarsa. Jalankan validasi ulang jika batch masih tersedia.';
-    return `${error.message} (kode ${error.code})`;
+    return `${compactTechnicalRefs(error.message)} (kode ${error.code})`;
   }
   return 'Permintaan gagal. Periksa koneksi ke backend UJI.';
 }
@@ -717,8 +717,7 @@ async function loadHistory() {
 
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return 'Tidak tersedia';
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
+  return compactTechnicalRefs(typeof value === 'object' ? JSON.stringify(value) : String(value));
 }
 
 const kindCopy: Record<ImportKind, { title: string; description: string }> = {
@@ -964,7 +963,7 @@ useAutoRefresh(() => loadHistory());
             Referensi sumber
           </dt>
           <dd class="mt-1 font-semibold text-siris-ink">
-            {{ sourceMetadata.source_reference }}
+            {{ compactTechnicalRefs(sourceMetadata.source_reference ?? '') }}
           </dd>
         </div>
         <div>
@@ -1059,7 +1058,7 @@ useAutoRefresh(() => loadHistory());
             v-if="batch.source_reference"
             class="mt-1 text-xs text-siris-muted"
           >
-            Referensi {{ batch.source_reference }}
+            Referensi {{ compactTechnicalRefs(batch.source_reference) }}
           </p>
           <p class="mt-1 text-xs text-siris-muted">
             {{ batch.row_count }} baris
@@ -1220,7 +1219,7 @@ useAutoRefresh(() => loadHistory());
                 {{ formatDateTime(item.created_at) }}
               </td>
               <td class="px-4 py-3 text-siris-ink">
-                {{ item.source_reference }}
+                {{ compactTechnicalRefs(item.source_reference) }}
               </td>
               <td class="px-4 py-3 tabular-nums text-siris-ink">
                 {{ item.row_count }}
@@ -1329,7 +1328,7 @@ useAutoRefresh(() => loadHistory());
         v-if="preview.duplicate_of_batch_id"
         class="text-sm"
       >
-        Duplikat batch {{ preview.duplicate_of_batch_id }}.
+        Duplikat batch {{ shortId('BAT', preview.duplicate_of_batch_id) }}.
       </p>
       <details
         v-if="preview.warning_groups?.length"
@@ -1424,7 +1423,12 @@ useAutoRefresh(() => loadHistory());
         class="grid gap-2 rounded-lg bg-siris-canvas p-3 text-sm sm:grid-cols-3"
       >
         <div><dt>Gudang dan mode</dt><dd>{{ warehouse?.name ?? 'Tidak tersedia' }} · {{ preview.mode }}</dd></div>
-        <div><dt>Batch sumber</dt><dd>{{ preview.batch_id }}</dd></div>
+        <div>
+          <dt>Batch sumber</dt>
+          <dd :title="preview.batch_id">
+            {{ shortId('BAT', preview.batch_id) }}
+          </dd>
+        </div>
         <div><dt>Periode stok</dt><dd>{{ chosenPeriod ? formatStockPeriod(chosenPeriod.cutoff_date, chosenPeriod.cutoff_time) : 'Mengikuti berkas sumber' }}</dd></div>
         <div><dt>Revisi sumber</dt><dd>{{ reviewedInventoryBasis?.revision ?? 'Tidak tersedia pada layar ini' }}</dd></div>
         <div><dt>Waktu efektif sumber</dt><dd>{{ reviewedInventoryBasis?.effective_at ? formatDateTime(String(reviewedInventoryBasis.effective_at)) : 'Tidak tersedia' }}</dd></div>

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { canViewPage } from '../../shared/access/access-matrix';
 import { useScopedCursorList } from '../../shared/composables/useScopedCursorList';
 import { businessLabel, businessReadError, inboundHistoryLink } from '../../shared/display/business';
-import { categoryLabel, formatDate, shortId } from '../../shared/display/format';
+import { compactTechnicalRefs, categoryLabel, formatDate, shortId } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
 
 interface NoticeItem {
@@ -117,9 +117,9 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
             :to="inboundHistoryLink(item, sessionStore.state.activeWarehouseId, data.as_of)"
             class="inline-block font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
           >
-            Riwayat {{ item.source_ref ?? shortId('INB', item.inbound_id) }}
+            Riwayat {{ item.source_ref ? compactTechnicalRefs(item.source_ref) : shortId('INB', item.inbound_id) }}
           </RouterLink>
-          <span v-else>{{ item.source_ref ?? shortId('INB', item.inbound_id) }}</span>
+          <span v-else>{{ item.source_ref ? compactTechnicalRefs(item.source_ref) : shortId('INB', item.inbound_id) }}</span>
         </li>
       </ul>
       <button

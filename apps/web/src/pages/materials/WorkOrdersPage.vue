@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { useScopedCursorList } from '../../shared/composables/useScopedCursorList';
 import { businessReadError } from '../../shared/display/business';
-import { formatDateTime, formatQuantity } from '../../shared/display/format';
+import { compactTechnicalRefs, formatDateTime, formatQuantity, shortId } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
 
 interface WorkOrderItem {
@@ -121,7 +121,7 @@ const { data, error, loading, cursor, load } = useScopedCursorList<WorkOrderItem
                 scope="row"
                 class="p-3 font-semibold"
               >
-                {{ item.work_order_ref }}
+                {{ compactTechnicalRefs(item.work_order_ref) }}
               </th><td class="p-3">
                 {{ item.material_code }} · {{ item.material_name }}
               </td>
@@ -132,7 +132,11 @@ const { data, error, loading, cursor, load } = useScopedCursorList<WorkOrderItem
                 <details>
                   <summary class="cursor-pointer">
                     {{ formatDateTime(item.recorded_at) }}
-                  </summary><span class="break-all font-mono text-xs">{{ item.source_record_id }}</span>
+                  </summary>
+                  <span
+                    :title="item.source_record_id"
+                    class="font-mono text-xs"
+                  >{{ shortId('WO', item.source_record_id) }}</span>
                 </details>
               </td>
             </tr>

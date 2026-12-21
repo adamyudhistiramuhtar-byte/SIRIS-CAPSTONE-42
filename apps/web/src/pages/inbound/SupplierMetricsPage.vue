@@ -5,7 +5,7 @@ import { apiClient } from '../../shared/api/client';
 import { canViewPage } from '../../shared/access/access-matrix';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
 import { businessLabel, businessReadError, inboundHistoryLink } from '../../shared/display/business';
-import { formatDate, formatNumber, formatQuantity } from '../../shared/display/format';
+import { compactTechnicalRefs, formatDate, formatNumber, formatQuantity } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
 
 interface MetricResult {
@@ -383,9 +383,9 @@ onMounted(() => { void apply(); });
               :to="inboundHistoryLink(fact, sessionStore.state.activeWarehouseId, data.as_of)"
               class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
             >
-              {{ fact.source_ref }}
+              {{ compactTechnicalRefs(fact.source_ref) }}
             </RouterLink>
-            <strong v-else>{{ fact.source_ref }}</strong> · {{ businessLabel(fact.lifecycle) }} · Janji efektif {{ fact.effective_commitment ? formatDate(fact.effective_commitment.promised_date) : 'Belum tersedia' }}
+            <strong v-else>{{ compactTechnicalRefs(fact.source_ref) }}</strong> · {{ businessLabel(fact.lifecycle) }} · Janji efektif {{ fact.effective_commitment ? formatDate(fact.effective_commitment.promised_date) : 'Belum tersedia' }}
           </li>
         </ul>
       </details>

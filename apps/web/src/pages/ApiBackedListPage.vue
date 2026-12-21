@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { apiClient, ApiClientError } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
+import { compactTechnicalRefs } from '../shared/display/format';
 
 type Row = Record<string, unknown>;
 const route = useRoute();
@@ -16,8 +17,7 @@ const columns = computed(() => (items.value[0] ? Object.keys(items.value[0]) : [
 
 function cell(value: unknown): string {
   if (value === null || value === undefined) return '—';
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
+  return compactTechnicalRefs(typeof value === 'object' ? JSON.stringify(value) : String(value));
 }
 
 const scoped = useScopeRequests(() => {
