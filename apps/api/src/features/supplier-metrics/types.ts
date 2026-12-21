@@ -1,3 +1,5 @@
+import type { assessInbound } from '../../modules/inbound/inbound-assessment.js';
+
 /**
  * Tipe sumber dan hasil perhitungan enam metrik supplier (SRS-24 / SRS-90).
  *
@@ -29,6 +31,8 @@ export type MetricUnit = 'PERCENT' | 'DAYS' | 'COUNT';
 export type ExclusionReason =
   | 'OPEN_NOT_FINAL'
   | 'MISSING_FINAL_ARRIVAL'
+  | 'MISSING_PHYSICAL_COMPLETION'
+  | 'INVALID_DATE_ORDER'
   | 'MISSING_REQUESTED_DATE'
   | 'MISSING_RELEASE_DATE'
   | 'MISSING_COMPLETION'
@@ -99,6 +103,8 @@ export interface SupplierMetricSource {
   inbound: InboundRecord[];
   commitments: CommitmentEvent[];
   receipts: ReceivingEvent[];
+  /** Production source supplies one canonical fact per inbound. Fixture readers use raw source rows. */
+  canonical?: ReadonlyMap<string, ReturnType<typeof assessInbound>>;
 }
 
 export interface SupplierMetricsFixtureFile extends SupplierMetricSource {
@@ -136,6 +142,10 @@ export interface SupplierFillGroup {
 export interface SupplierFillResult extends MetricResult {
   metric: 'S_FILL';
   group: SupplierFillGroup;
+  numerator_exact?: string;
+  denominator_exact?: string;
+  eligible_count?: number;
+  overdelivery_count?: number;
 }
 
 export interface SupplierMetricsResult {

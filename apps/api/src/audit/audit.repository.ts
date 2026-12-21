@@ -14,6 +14,10 @@ export const CANONICAL_AUDIT_ACTIONS = [
   'reconciliation.create',
   'reconciliation.preview',
   'evidence.create',
+  'evidence.accept',
+  'evidence.upload',
+  'evidence.finalize',
+  'evidence.integrity',
 ] as const;
 export const LEGACY_AUDIT_ACTIONS = ['IMPORT_STAGED', 'IMPORT_VALIDATED', 'IMPORT_COMMITTED', 'IMPORT_CANCELLED'] as const;
 export const AUDIT_ACTIONS = [...CANONICAL_AUDIT_ACTIONS, ...LEGACY_AUDIT_ACTIONS] as const;
@@ -30,7 +34,7 @@ export function canonicalAuditAction(action: AuditAction): AuditAction {
   return CANONICAL_BY_LEGACY[action] ?? action;
 }
 
-export const AUDIT_OUTCOMES = ['SUCCESS', 'FAILURE', 'CANCELLED', 'DENIED'] as const;
+export const AUDIT_OUTCOMES = ['SUCCESS', 'FAILURE', 'CANCELLED', 'DENIED', 'PENDING', 'REPLAYED'] as const;
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
 
 /**
@@ -66,10 +70,14 @@ export const AUDIT_REASON_CODES = [...LEGACY_AUDIT_REASON_CODES, ...SRS52_DENIAL
 export type AuditReasonCode = (typeof AUDIT_REASON_CODES)[number];
 
 export interface AuditEventInput {
-  actorId: string;
-  warehouseId: string;
+  actorId: string | null;
+  warehouseId: string | null;
   mode: 'UJI';
   batchId: string | null;
+  batchIds?: readonly string[];
+  runId?: string;
+  evidenceId?: string;
+  rulesVersion?: string;
   action: AuditAction;
   outcome: AuditOutcome;
   correlationId: string;
@@ -77,18 +85,50 @@ export interface AuditEventInput {
   contextSafe: Record<string, string | number | boolean | null>;
 }
 
-/** Insert-only repository. Payload ini sengaja tidak menerima raw file atau secret. */
+const numericAuditFields = new Set(['row_count','error_count','warning_count','committed_count','evidence_count',
+  'line_count','notification_count','event_count','removed_objects','attempt_count','task_age_seconds']);
+const idAuditFields = new Set(['warehouse_id','batch_id','preview_revision_id','run_id','evidence_id','stock_line_id']);
+const codeAuditFields = new Set(['kind','failure_code','source_status','mode','outcome','previous_state','stage']);
+const versionAuditFields = new Set(['contract_version','source_adapter_version','validation_version','rules_version']);
+const uuidValue = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const versionValue = /^(?:proposed|uji|siris|candidate)[a-z0-9./-]{0,56}$/;
+
+export function sanitizeAuditContext(context: Record<string, unknown>) {
+  const sanitized: AuditEventInput['contextSafe'] = {};
+  for (const [key, value] of Object.entries(context ?? {})) {
+    if (numericAuditFields.has(key) && typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) sanitized[key] = value;
+    if (idAuditFields.has(key) && typeof value === 'string' && uuidValue.test(value)) sanitized[key] = value;
+    if (codeAuditFields.has(key) && typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,47}$/.test(value)) sanitized[key] = value;
+    if (versionAuditFields.has(key) && typeof value === 'string' && versionValue.test(value)) sanitized[key] = value;
+    if (key === 'action' && (value === 'REVALIDATE' || value === 'CANCEL')) sanitized[key] = value;
+  }
+  return sanitized;
+}
+
+/** Add only scoped source associations and append within the caller's transaction. */
 export async function appendAuditEvent(client: PoolClient, event: AuditEventInput): Promise<void> {
   if (event.reasonCode && !(AUDIT_REASON_CODES as readonly string[]).includes(event.reasonCode)) {
     throw new Error('INVALID_AUDIT_REASON_CODE');
   }
-  await client.query(
+  const { rows: [inserted] } = await client.query<{ id: string }>(
     `INSERT INTO audit_events
-      (actor_id, warehouse_id, mode, batch_id, action, outcome, correlation_id, reason_code, context_safe)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`,
+      (actor_id, warehouse_id, mode, batch_id, action, outcome, correlation_id, reason_code, context_safe,
+       actor_kind, run_id, evidence_id, rules_version)
+     VALUES ($1,$2,$3,(SELECT id FROM import_batches WHERE id=$4 AND warehouse_id=$2 AND mode=$3),
+       $5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13) RETURNING id::text`,
     [event.actorId, event.warehouseId, event.mode, event.batchId, event.action,
-      event.outcome, event.correlationId, event.reasonCode ?? null, JSON.stringify(event.contextSafe)],
+      event.outcome, event.correlationId, event.reasonCode ?? null, JSON.stringify(sanitizeAuditContext(event.contextSafe)),
+      event.actorId === null ? 'SYSTEM' : 'USER', event.runId ?? null, event.evidenceId ?? null,
+      event.rulesVersion && versionValue.test(event.rulesVersion) ? event.rulesVersion : null],
   );
+  const batches = [...new Set([...(event.batchId ? [event.batchId] : []), ...(event.batchIds ?? [])])];
+  if (inserted && batches.length > 0) {
+    await client.query(
+      `INSERT INTO audit_event_batches(event_id,batch_id)
+       SELECT $1,id FROM import_batches WHERE id=ANY($2::uuid[]) AND warehouse_id=$3 AND mode=$4`,
+      [inserted.id, batches, event.warehouseId, event.mode],
+    );
+  }
 }
 
 /**
@@ -103,6 +143,7 @@ export async function recordAuditEvent(pool: Pool, event: AuditEventInput): Prom
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
+    console.warn(JSON.stringify({ event: 'AUDIT_PERSISTENCE_FAILED', correlation_id: event.correlationId, action: event.action }));
     throw error;
   } finally {
     client.release();

@@ -182,20 +182,26 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       expect(secondAuditPage.status).toBe(200);
       expect(secondAuditPage.body.data.events).toHaveLength(1);
 
-      await getDbPool().query(
+      await expect(getDbPool().query(
         `UPDATE staging_rows SET normalized_payload=jsonb_set(normalized_payload,'{expected_quantity}','"11.000000"')
          WHERE batch_id=$1 AND row_number=1`, [batchId],
-      );
-      const stale = await request(app).get(`/api/v1/imports/${batchId}/preview`).set('Cookie', purchasing.cookie);
-      expect(stale.status).toBe(409);
-      expect(stale.body.error.code).toBe('PREVIEW_STALE');
+      )).rejects.toMatchObject({ code: '55000' });
+      const unchanged = await request(app).get(`/api/v1/imports/${batchId}/preview`).set('Cookie', purchasing.cookie);
+      expect(unchanged.status).toBe(200);
+      expect(unchanged.body.data.fingerprint).toBe(validation.body.data.fingerprint);
 
       const refreshed = await request(app).post(`/api/v1/imports/${batchId}/validation`)
         .set(csrfHeaders(purchasing)).send({});
       expect(refreshed.status).toBe(200);
       expect(refreshed.body.data.fingerprint).not.toBe(validation.body.data.fingerprint);
 
-      // PMD-06: validasi ulang mengganti hasil terbaru, bukan menumpuk; audit tetap utuh.
+      const revisions = await getDbPool().query(
+        'SELECT fingerprint FROM import_preview_revisions WHERE batch_id=$1 ORDER BY created_at', [batchId],
+      );
+      expect(revisions.rows.map((row) => row.fingerprint)).toEqual([
+        validation.body.data.fingerprint, refreshed.body.data.fingerprint,
+      ]);
+      // The current-issues projection follows the newest preview, with both immutable revisions retained.
       const retainedIssues = await getDbPool().query(
         'SELECT count(*)::int AS total FROM validation_issues WHERE batch_id=$1', [batchId],
       );
@@ -216,20 +222,25 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       await getDbPool().query("UPDATE import_batches SET preview_state='VALID' WHERE id=$1", [batchId]);
 
       // PMD-05: ACTUAL ditolak pada validate, preview, dan cancel dengan MODE_NOT_ENABLED.
-      await getDbPool().query("UPDATE import_batches SET mode='ACTUAL' WHERE id=$1", [batchId]);
-      const actualPreview = await request(app).get(`/api/v1/imports/${batchId}/preview`)
+      await expect(getDbPool().query("UPDATE import_batches SET mode='ACTUAL' WHERE id=$1", [batchId]))
+        .rejects.toMatchObject({ code: '55000' });
+      const { rows: [actual] } = await getDbPool().query<{ id: string }>(
+        `INSERT INTO import_batches(warehouse_id,kind,mode,status,file_name,file_size_bytes,row_count,created_by)
+         SELECT warehouse_id,kind,'ACTUAL','STAGED','scope-check.csv',1,0,created_by
+         FROM import_batches WHERE id=$1 RETURNING id::text`, [batchId],
+      );
+      const actualPreview = await request(app).get(`/api/v1/imports/${actual.id}/preview`)
         .set('Cookie', purchasing.cookie);
       expect(actualPreview.status).toBe(422);
       expect(actualPreview.body.error.code).toBe('MODE_NOT_ENABLED');
-      const actualValidation = await request(app).post(`/api/v1/imports/${batchId}/validation`)
+      const actualValidation = await request(app).post(`/api/v1/imports/${actual.id}/validation`)
         .set(csrfHeaders(purchasing)).send({});
       expect(actualValidation.status).toBe(422);
       expect(actualValidation.body.error.code).toBe('MODE_NOT_ENABLED');
-      const actualCancellation = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)
+      const actualCancellation = await request(app).post(`/api/v1/imports/${actual.id}/cancellation`)
         .set(csrfHeaders(purchasing)).send({ reason: 'uji mode guard' });
       expect(actualCancellation.status).toBe(422);
       expect(actualCancellation.body.error.code).toBe('MODE_NOT_ENABLED');
-      await getDbPool().query("UPDATE import_batches SET mode='UJI' WHERE id=$1", [batchId]);
 
       const wrongOwner = await request(app).get(`/api/v1/imports/${batchId}/preview`)
         .set('Cookie', management.cookie);
@@ -318,7 +329,11 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .set('Cookie', purchasing.cookie);
       expect(cancelledPreview.status).toBe(404);
     } finally {
-      if (batchId) await getDbPool().query('DELETE FROM import_batches WHERE id=$1', [batchId]);
+      // The test database is disposable. Retain the batch and both immutable revisions.
+      if (batchId) {
+        const retained = await getDbPool().query('SELECT 1 FROM import_batches WHERE id=$1', [batchId]);
+        expect(retained.rowCount).toBe(1);
+      }
     }
   });
 

@@ -1,391 +1,505 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
-import { AlertCircle, AlertTriangle, History, LoaderCircle, RefreshCw } from 'lucide-vue-next';
-import BaseSelect from '../../components/primitives/BaseSelect.vue';
-import StatusBadge from '../../components/primitives/StatusBadge.vue';
+import { useRoute } from 'vue-router';
 import { ApiClientError, apiClient } from '../../shared/api/client';
+import { canPerformAction } from '../../shared/access/access-matrix';
+import { useScopeRequests } from '../../shared/composables/useScopeRequests';
+import { formatDate, formatDateTime, formatQuantity, shortId, statusLabel } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
-import { compactDisplayId, formatDate, formatDateTime, formatQuantity } from '../../shared/display/format';
-import {
-  buildInboundHistory,
-  type CommitmentInput,
-  type ExpectedInput,
-  type InboundHistory,
-} from '../../shared/inbound/inbound-history';
 
-// SCR-07 /inbound/history (UC-07, SRS-67). Menampilkan histori janji supplier (INITIAL dan CHANGE)
-// per inbound, berdampingan dengan tanggal kebutuhan yang tidak pernah tertimpa janji.
-// Batas:
-// - Data dibaca dari API-09 mode UJI untuk gudang aktif, bukan fixture sisi klien.
-// - Halaman hanya baca. Tidak menghitung keterlambatan atau mismatch (OD-06 masih OPEN).
-// - Urutan event menurut event_at; aturan urutan resmi (CF-06) masih OPEN.
-// `history` dapat diinjeksi agar halaman dapat diuji tanpa layanan nyata.
-const props = defineProps<{ history?: InboundHistory }>();
-
-interface HistoryItem {
+interface HistoryEvent {
+  inbound_id: string;
   source_ref: string;
+  event_id: string;
   event_ref: string | null;
-  event_type: string;
-  promised_date: string | null;
-  occurred_at: string;
-  material_code: string;
-  supplier_code: string;
-  reference_uom: string;
+  event_type: 'EXPECTED' | 'INITIAL' | 'CHANGE' | 'RECEIVING';
+  event_time_basis: 'REQUESTED_DATE' | 'EVENT_TIME';
+  receipt_event_kind: 'RECEIPT' | 'CORRECTION' | null;
+  receipt_status: 'ACTIVE' | 'SUPERSEDED' | 'OUTSIDE_LIFECYCLE' | null;
+  occurred_at_exact: string;
+  recorded_at: string;
+  physical_occurrence_at: string | null;
+  correction_event_at: string | null;
+  supersedes_event_ref: string | null;
+  source_batch_id: string | null;
+  source_row_id: string | null;
+  material_code: string | null;
+  supplier_code: string | null;
   requested_date: string;
   expected_quantity: string;
+  reference_uom: string;
+  promised_date: string | null;
+  received_quantity: string | null;
+  uom: string | null;
+  is_closing: boolean | null;
+  closing_reference: string | null;
 }
 
-const remoteHistory = ref<InboundHistory | null>(null);
+interface Assessment {
+  lifecycle: 'OPEN' | 'FINAL';
+  requested_date: string;
+  original_commitment: { promised_date: string; event_ref: string } | null;
+  effective_commitment: { promised_date: string; event_ref: string } | null;
+  closing_at: string | null;
+  closing_reference: string | null;
+  time: { status: string; basis: string; physical_delivery_status: string; physical_delivery_at: string | null };
+  quantity: {
+    status: string; progress: string; expected_uom: string;
+    observed_received_quantity: string | null; remaining_quantity: string | null;
+    observed_by_uom: { uom: string | null; quantity: string }[];
+  };
+  source_coverage: string;
+  data_quality: string[];
+}
+
+const route = useRoute();
+const warehouse = computed(() => sessionStore.state.activeWarehouseId);
+const events = ref<HistoryEvent[]>([]);
+const asOf = ref('');
+const appliedDate = ref('');
+const effectiveDate = ref('');
+const nextCursor = ref<string | null>(null);
 const loading = ref(false);
 const error = ref('');
-const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
+const selected = ref('');
+const search = ref('');
+const assessment = ref<Assessment | null>(null);
+const assessmentLoading = ref(false);
+const assessmentError = ref('');
+const assessmentCursor = ref<string | null>(null);
+const linkScopeMatches = computed(() => !route?.query.warehouse_id || route.query.warehouse_id === warehouse.value);
+const linkSource = computed(() => linkScopeMatches.value && typeof route?.query.source_ref === 'string' ? route.query.source_ref : '');
+const linkId = computed(() => linkScopeMatches.value && typeof route?.query.inbound_id === 'string' ? route.query.inbound_id : '');
+const linkRequested = computed(() => Boolean(linkSource.value || linkId.value));
+const linkedDate = computed(() => linkScopeMatches.value && typeof route?.query.as_of === 'string' ? route.query.as_of : '');
 
-function messageFor(cause: unknown): string {
-  if (cause instanceof ApiClientError && cause.statusCode === 403) return 'Akses riwayat pesanan masuk ditolak untuk role atau gudang sesi ini.';
-  if (cause instanceof ApiClientError && cause.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat riwayat pesanan masuk.';
-  return 'Riwayat pesanan masuk UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
+function isLinked(event: HistoryEvent) {
+  return linkId.value ? event.inbound_id === linkId.value : event.source_ref === linkSource.value;
 }
 
-async function load() {
-  if (props.history) return;
-  if (!warehouseId.value) {
-    remoteHistory.value = null;
-    error.value = 'Sesi tidak memiliki gudang aktif.';
+const groups = computed(() => {
+  const result = new Map<string, HistoryEvent[]>();
+  for (const event of events.value) {
+    const timeline = result.get(event.inbound_id) ?? [];
+    timeline.push(event);
+    result.set(event.inbound_id, timeline);
+  }
+  return result;
+});
+const options = computed(() => [...groups.value].flatMap(([id, items]) => {
+  const event = items[0];
+  const text = `${event.source_ref} · ${event.material_code ?? 'Material tidak tercatat'}`;
+  return [text, event.supplier_code].some((value) => value?.toLowerCase().includes(search.value.trim().toLowerCase()))
+    ? [{ id, text }] : [];
+}));
+const timeline = computed(() => groups.value.get(selected.value) ?? []);
+const inbound = computed(() => timeline.value[0]);
+const canUploadReceipt = computed(() => canPerformAction(sessionStore.state.role, 'UC-03', 'import', sessionStore.state.mode));
+
+const scoped = useScopeRequests(() => {
+  selected.value = '';
+  search.value = '';
+  asOf.value = '';
+  assessment.value = null;
+  void load();
+});
+
+function message(cause: unknown) {
+  if (cause instanceof ApiClientError) {
+    if (cause.code === 'INVALID_CURSOR') return 'Posisi halaman kedaluwarsa. Muat ulang riwayat dari awal.';
+    if (cause.statusCode === 403) return 'Akses ditolak untuk gudang atau peran ini.';
+    if (cause.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melanjutkan.';
+    return cause.message;
+  }
+  return 'Riwayat belum dapat dimuat. Coba kembali.';
+}
+
+async function load(append = false) {
+  if (append && (loading.value || !nextCursor.value)) return;
+  if (!append) {
+    scoped.cancel('assessment');
+    assessment.value = null;
+    assessmentCursor.value = null;
+    assessmentError.value = '';
+    assessmentLoading.value = false;
+    events.value = [];
+    nextCursor.value = null;
+    effectiveDate.value = '';
+    appliedDate.value = asOf.value;
+  }
+  const warehouseId = warehouse.value;
+  if (!warehouseId) {
+    loading.value = false;
     return;
   }
+  const request = scoped.start('history');
   loading.value = true;
   error.value = '';
   try {
-    const items: HistoryItem[] = [];
-    let cursor: string | null = null;
-    do {
-      const response: { data: { items: HistoryItem[]; next_cursor: string | null } } = await apiClient.get<{ items: HistoryItem[]; next_cursor: string | null }>('/inbound/history', {
-        params: { warehouse_id: warehouseId.value, mode: 'UJI', limit: 100, cursor: cursor ?? undefined },
-        responseFormat: 'envelope',
-      });
-      items.push(...response.data.items);
-      cursor = response.data.next_cursor;
-    } while (cursor && items.length < 500);
-
-    const expectedByRef = new Map<string, ExpectedInput>();
-    for (const item of items) {
-      if (expectedByRef.has(item.source_ref)) continue;
-      expectedByRef.set(item.source_ref, {
-        source_ref: item.source_ref,
-        material_code: item.material_code,
-        supplier_code: item.supplier_code,
-        uom: item.reference_uom,
-        requested_date: item.requested_date,
-        expected_quantity: item.expected_quantity,
-      });
+    const response = await apiClient.get<{ items: HistoryEvent[]; next_cursor: string | null; as_of: string }>('/inbound/history', {
+      params: { warehouse_id: warehouseId, mode: sessionStore.state.mode, limit: 50,
+        as_of: appliedDate.value || undefined, cursor: append ? nextCursor.value ?? undefined : undefined },
+      responseFormat: 'envelope', signal: request.signal,
+    });
+    if (!request.current()) return;
+    const linkWasLoaded = linkRequested.value && events.value.some(isLinked);
+    events.value = append ? [...events.value, ...response.data.items] : response.data.items;
+    nextCursor.value = response.data.next_cursor;
+    effectiveDate.value = response.data.as_of;
+    const linked = linkRequested.value ? events.value.find(isLinked) : undefined;
+    if (!selected.value || !groups.value.has(selected.value)) {
+      selected.value = linked?.inbound_id ?? (linkRequested.value || !linkScopeMatches.value ? '' : events.value[0]?.inbound_id ?? '');
     }
-    const commitments: CommitmentInput[] = items
-      .filter((item) => (item.event_type === 'INITIAL' || item.event_type === 'CHANGE') && item.event_ref && item.promised_date)
-      .map((item) => ({
-        inbound_source_ref: item.source_ref,
-        event_ref: item.event_ref as string,
-        event_type: item.event_type as 'INITIAL' | 'CHANGE',
-        promised_date: item.promised_date as string,
-        event_at: item.occurred_at,
-      }));
-    remoteHistory.value = buildInboundHistory([...expectedByRef.values()], commitments);
+    if (append && linked && !linkWasLoaded) {
+      selected.value = linked.inbound_id;
+    }
   } catch (cause) {
-    remoteHistory.value = null;
-    error.value = messageFor(cause);
+    if (request.current()) {
+      error.value = message(cause);
+      if (cause instanceof ApiClientError && cause.code === 'INVALID_CURSOR') nextCursor.value = null;
+    }
   } finally {
-    loading.value = false;
+    if (request.current()) loading.value = false;
   }
 }
 
-watch(warehouseId, () => { void load(); });
-onMounted(() => { void load(); });
+async function readAssessment(append = false) {
+  if (!append) {
+    assessment.value = null;
+    assessmentError.value = '';
+    assessmentCursor.value = null;
+  }
+  const warehouseId = warehouse.value;
+  const id = selected.value;
+  if (!warehouseId || !id || !effectiveDate.value) return;
+  const request = scoped.start('assessment');
+  assessmentLoading.value = true;
+  assessmentError.value = '';
+  try {
+    const response = await apiClient.get<{ items: { inbound_id: string; assessment: Assessment }[]; next_cursor: string | null }>('/inbound/exceptions', {
+      params: { warehouse_id: warehouseId, mode: sessionStore.state.mode, as_of: effectiveDate.value,
+        limit: 100, cursor: append ? assessmentCursor.value ?? undefined : undefined },
+      responseFormat: 'envelope', signal: request.signal,
+    });
+    if (!request.current()) return;
+    assessment.value = response.data.items.find((item) => item.inbound_id === id)?.assessment ?? null;
+    assessmentCursor.value = assessment.value ? null : response.data.next_cursor;
+  } catch (cause) {
+    if (!request.current()) return;
+    assessmentError.value = message(cause);
+    if (cause instanceof ApiClientError && cause.code === 'INVALID_CURSOR') assessmentCursor.value = null;
+  } finally {
+    if (request.current()) assessmentLoading.value = false;
+  }
+}
 
-useAutoRefresh(() => load());
+watch([selected, effectiveDate], () => { void readAssessment(); });
+if (route) watch([() => route.query.source_ref, () => route.query.inbound_id, () => route.query.as_of, () => route.query.warehouse_id], () => {
+  selected.value = '';
+  asOf.value = linkedDate.value;
+  void load();
+});
+onMounted(() => {
+  asOf.value = linkedDate.value;
+  void load();
+});
 
-const history = computed(() => props.history ?? remoteHistory.value ?? { entries: [], orphanEvents: [] });
-const selected = ref('');
-const search = ref('');
+function eventLabel(event: HistoryEvent) {
+  if (event.event_type === 'EXPECTED') return 'Referensi pesanan';
+  if (event.event_type === 'INITIAL') return 'Janji awal';
+  if (event.event_type === 'CHANGE') return 'Perubahan janji';
+  if (event.is_closing) return 'Penutupan';
+  return event.receipt_event_kind === 'CORRECTION' ? 'Koreksi penerimaan' : 'Penerimaan';
+}
 
-const options = computed(() =>
-  history.value.entries
-    .filter((entry) => {
-      const term = search.value.trim().toLowerCase();
-      if (!term) return true;
-      return (
-        entry.sourceRef.toLowerCase().includes(term) ||
-        entry.supplierCode.toLowerCase().includes(term) ||
-        entry.materialCode.toLowerCase().includes(term)
-      );
-    })
-    .map((entry) => ({ value: entry.sourceRef, label: `${compactDisplayId(entry.sourceRef)} · ${compactDisplayId(entry.supplierCode)}` })),
-);
+const quantityLabels: Record<string, string> = {
+  MATCH: 'MATCH · Sesuai',
+  SHORT: 'SHORT · Kurang',
+  OVER: 'OVER · Lebih',
+  NOT_COMPARABLE: 'NOT_COMPARABLE · Tidak dapat dibandingkan',
+  UNKNOWN: 'Belum dapat dinilai',
+  NONE: 'Belum ada penerimaan teramati',
+  FULL: 'Kebutuhan terpenuhi dari penerimaan teramati',
+};
 
-const entry = computed(() => history.value.entries.find((item) => item.sourceRef === selected.value) ?? null);
-
-watch(
-  history,
-  (value) => {
-    if (!value.entries.some((entry) => entry.sourceRef === selected.value)) {
-      selected.value = value.entries[0]?.sourceRef ?? '';
-    }
-  },
-  { immediate: true },
-);
+const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string> = {
+  ACTIVE: 'Aktif pada tanggal evaluasi',
+  SUPERSEDED: 'Digantikan oleh koreksi',
+  OUTSIDE_LIFECYCLE: 'Di luar siklus yang berlaku',
+};
 </script>
 
 <template>
-  <div
-    class="mx-auto w-full max-w-7xl space-y-6"
-    :aria-busy="loading"
-  >
-    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <div class="flex flex-wrap items-center justify-end gap-3">
-        <button
-          type="button"
-          class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
-          :disabled="loading"
-          @click="load"
-        >
-          <LoaderCircle
-            v-if="loading"
-            class="h-4 w-4 animate-spin"
-          />
-          <RefreshCw
-            v-else
-            class="h-4 w-4"
-          />
-          {{ loading ? 'Memuat…' : 'Muat ulang' }}
-        </button>
-      </div>
-
-      <p class="text-sm text-siris-muted">
-        Data merupakan simulasi UJI dan halaman bersifat baca saja. Aturan keterlambatan dan selisih untuk ACTUAL belum disetujui.
-      </p>
-
-      <div class="flex flex-wrap items-end gap-3 rounded border border-siris-border bg-siris-canvas p-3">
-        <label class="flex w-full flex-col gap-1 text-xs text-siris-muted sm:w-64">
-          <span>Cari pesanan masuk</span>
+  <div class="mx-auto w-full max-w-7xl space-y-5">
+    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
+      <form
+        class="flex flex-wrap items-end gap-3"
+        @submit.prevent="load()"
+      >
+        <label class="grid gap-1 text-sm">
+          Evaluasi per tanggal (WIB)
           <input
-            id="inbound-history-search"
-            v-model="search"
-            type="text"
-            class="min-h-11 w-full rounded border border-siris-border bg-siris-card px-3 text-sm text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
-            placeholder="Contoh: UJI-IN-001"
+            v-model="asOf"
+            type="date"
+            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            @change="load()"
           >
         </label>
-        <label class="flex w-full flex-col gap-1 text-xs text-siris-muted sm:w-72">
-          <span>Pilih pesanan masuk</span>
-          <BaseSelect
-            v-model="selected"
-            :options="options"
-            placeholder="Pilih pesanan masuk"
-          />
-        </label>
-      </div>
-
-      <div
+        <button
+          type="submit"
+          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="loading"
+        >
+          Muat ulang
+        </button>
+      </form>
+      <p class="text-sm text-siris-muted">
+        Data UJI per {{ formatDate(effectiveDate) }} WIB · Riwayat mengikuti waktu kejadian.
+      </p>
+      <p
         v-if="loading"
-        class="flex items-center gap-2 text-sm text-siris-muted"
-        role="status"
+        role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
       >
-        <LoaderCircle class="h-4 w-4 animate-spin" /> Memuat riwayat pesanan masuk…
-      </div>
-
-      <div
+        Memuat riwayat pesanan masuk…
+      </p>
+      <p
         v-if="error"
         role="alert"
-        class="flex items-start gap-2 rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
+        class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
       >
-        <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />{{ error }}
-      </div>
-
+        {{ error }}
+      </p>
+      <p
+        v-if="!loading && !error && !events.length"
+        class="text-sm text-siris-muted"
+      >
+        Belum ada data pesanan masuk untuk tanggal ini.
+      </p>
+      <p
+        v-if="!linkScopeMatches"
+        class="rounded-lg border border-siris-warning bg-siris-warning-bg px-3 py-2.5 text-sm text-siris-warning"
+      >
+        Tautan inbound berasal dari gudang lain. Pilih gudang yang sesuai untuk membukanya.
+      </p>
+      <p
+        v-else-if="linkRequested && !events.some(isLinked) && !loading"
+        class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
+      >
+        Inbound {{ linkSource || shortId('INB', linkId) }} belum ditemukan pada halaman yang dimuat.
+      </p>
       <div
-        v-if="history.orphanEvents.length > 0"
-        role="alert"
-        class="flex items-start gap-2 rounded border border-siris-warning bg-siris-warning-bg p-3 text-sm text-siris-warning"
+        v-if="events.length"
+        class="flex flex-wrap gap-3"
       >
-        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" />
-        <span>
-          {{ history.orphanEvents.length }} event janji merujuk inbound yang tidak ada pada data EXPECTED (MISSING_REFERENCE) dan tidak ditampilkan pada riwayat: {{ history.orphanEvents.map((event) => event.event_ref).join(', ') }}.
-        </span>
+        <label class="grid gap-1 text-sm">
+          Cari pesanan atau material pada halaman yang dimuat
+          <input
+            v-model="search"
+            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          >
+        </label>
+        <label class="grid gap-1 text-sm">
+          Pilih pesanan masuk
+          <select
+            v-model="selected"
+            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          >
+            <option value="">Pilih pesanan</option>
+            <option
+              v-for="option in options"
+              :key="option.id"
+              :value="option.id"
+            >{{ option.text }}</option>
+          </select>
+        </label>
       </div>
-
-      <div
-        v-if="!loading && !error && history.entries.length === 0"
-        class="rounded border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
+      <button
+        v-if="nextCursor"
+        type="button"
+        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        :disabled="loading"
+        @click="load(true)"
       >
-        <History class="mx-auto mb-2 h-6 w-6 text-siris-muted" />
-        Belum ada data pesanan masuk untuk ditampilkan.
-      </div>
+        Muat halaman riwayat berikutnya
+      </button>
     </section>
 
-    <template v-if="entry">
-      <section
-        class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6"
-        aria-label="Detail pesanan masuk terpilih"
-      >
-        <div>
-          <h2 class="text-lg font-semibold text-siris-ink">
-            Detail pesanan masuk {{ compactDisplayId(entry.sourceRef) }}
-          </h2>
-          <p class="mt-1 text-sm text-siris-muted">
-            Rincian inbound dan janji kedatangan supplier. Tanggal kebutuhan tidak tertimpa oleh perubahan janji.
-          </p>
-        </div>
-
-        <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Nomor pesanan
-            </dt>
-            <dd class="mt-1 text-sm font-semibold text-siris-ink">
-              {{ compactDisplayId(entry.sourceRef) }}
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Supplier
-            </dt>
-            <dd class="mt-1 text-sm font-semibold text-siris-ink">
-              {{ compactDisplayId(entry.supplierCode) }}
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Material
-            </dt>
-            <dd class="mt-1 text-sm font-semibold text-siris-ink">
-              {{ compactDisplayId(entry.materialCode) }}
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Jumlah kebutuhan
-            </dt>
-            <dd class="mt-1 text-sm font-semibold text-siris-ink">
-              {{ formatQuantity(entry.expectedQuantity, entry.uom) }}
-              <span class="font-normal text-siris-muted">({{ entry.uom }})</span>
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Tanggal kebutuhan
-            </dt>
-            <dd
-              class="mt-1 text-sm font-semibold text-siris-ink"
-              data-testid="requested-date"
-            >
-              {{ formatDate(entry.requestedDate) }}
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Janji kedatangan saat ini
-            </dt>
-            <dd
-              class="mt-1 text-sm font-semibold text-siris-ink"
-              data-testid="current-promise"
-            >
-              {{ entry.currentPromisedDate ? formatDate(entry.currentPromisedDate) : 'Belum ada janji' }}
-            </dd>
-          </div>
+    <template v-if="inbound">
+      <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
+        <h2 class="text-lg font-bold text-siris-ink">
+          Detail pesanan {{ inbound.source_ref }}
+        </h2>
+        <dl class="grid gap-3 text-sm sm:grid-cols-3">
+          <div><dt class="text-xs text-siris-muted">Material</dt><dd class="font-semibold">{{ inbound.material_code ?? 'Tidak tersedia' }}</dd></div>
+          <div><dt class="text-xs text-siris-muted">Supplier</dt><dd class="font-semibold">{{ inbound.supplier_code ?? 'Tidak tersedia' }}</dd></div>
+          <div><dt class="text-xs text-siris-muted">Tanggal kebutuhan</dt><dd class="font-semibold">{{ formatDate(assessment?.requested_date ?? inbound.requested_date) }}</dd></div>
+          <div><dt class="text-xs text-siris-muted">Janji awal</dt><dd class="font-semibold">{{ assessment?.original_commitment ? formatDate(assessment.original_commitment.promised_date) : 'Tidak tersedia' }}</dd></div>
+          <div><dt class="text-xs text-siris-muted">Janji efektif</dt><dd class="font-semibold">{{ assessment?.effective_commitment ? formatDate(assessment.effective_commitment.promised_date) : 'Tidak tersedia' }}</dd></div>
+          <div><dt class="text-xs text-siris-muted">Jumlah kebutuhan</dt><dd class="font-semibold">{{ formatQuantity(inbound.expected_quantity, inbound.reference_uom) }}</dd></div>
         </dl>
-
-        <div
-          v-if="entry.sequenceIssue === 'CHANGE_WITHOUT_INITIAL'"
-          role="alert"
-          class="flex items-start gap-2 rounded border border-siris-warning bg-siris-warning-bg p-3 text-sm text-siris-warning"
+        <p
+          v-if="assessmentLoading"
+          role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
         >
-          <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" />
-          <span>Riwayat dimulai dari event CHANGE tanpa INITIAL sebelumnya. Event ditampilkan apa adanya dan perlu diperiksa pada sumber.</span>
-        </div>
+          Memuat assessment inbound…
+        </p>
+        <p
+          v-if="assessmentError"
+          role="alert" class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+        >
+          {{ assessmentError }}
+        </p>
+        <template v-if="assessment">
+          <dl class="grid gap-3 rounded-xl bg-siris-canvas p-4 text-sm sm:grid-cols-3">
+            <div><dt class="text-xs text-siris-muted">Siklus inbound</dt><dd class="font-semibold">{{ assessment.lifecycle === 'OPEN' ? 'OPEN · Masih terbuka' : 'FINAL · Sudah ditutup' }}</dd></div>
+            <div><dt class="text-xs text-siris-muted">Penerimaan aktif</dt><dd class="font-semibold">{{ formatQuantity(assessment.quantity.observed_received_quantity, assessment.quantity.expected_uom) }}</dd></div>
+            <div><dt class="text-xs text-siris-muted">Sisa sebanding</dt><dd class="font-semibold">{{ formatQuantity(assessment.quantity.remaining_quantity, assessment.quantity.expected_uom) }}</dd></div>
+            <div>
+              <dt class="text-xs text-siris-muted">{{ assessment.lifecycle === 'FINAL' ? 'Hasil jumlah akhir' : 'Progres penerimaan' }}</dt>
+              <dd class="font-semibold" v-if="assessment.lifecycle === 'OPEN' && assessment.quantity.progress === 'PARTIAL'">
+                Diterima sebagian
+              </dd>
+              <dd class="font-semibold" v-else>
+                {{ quantityLabels[assessment.lifecycle === 'FINAL' ? assessment.quantity.status : assessment.quantity.progress] ?? 'Belum dapat dinilai' }}
+              </dd>
+            </div>
+            <div><dt class="text-xs text-siris-muted">Penutupan administratif</dt><dd class="font-semibold">{{ assessment.closing_at ? formatDateTime(assessment.closing_at) : 'Belum ditutup' }}</dd></div>
+            <div><dt class="text-xs text-siris-muted">Kedatangan fisik</dt><dd class="font-semibold">{{ assessment.time.physical_delivery_status === 'UNKNOWN' ? 'Belum terverifikasi' : formatDateTime(assessment.time.physical_delivery_at) }}</dd></div>
+          </dl>
+          <ul
+            v-if="assessment.quantity.observed_received_quantity === null && assessment.quantity.observed_by_uom.length"
+            class="text-sm text-siris-muted"
+          >
+            <li
+              v-for="unit in assessment.quantity.observed_by_uom"
+              :key="unit.uom ?? ''"
+            >
+              Penerimaan teramati {{ formatQuantity(unit.quantity, unit.uom) }}<span v-if="!unit.uom"> · Satuan tidak tercatat</span>
+            </li>
+          </ul>
+          <p
+            v-if="assessment.time.basis === 'CLOSING_PROXY'"
+            class="text-sm text-siris-muted"
+          >
+            Status waktu {{ statusLabel(assessment.time.status) }} berdasarkan penutupan administratif.
+          </p>
+          <p
+            v-if="assessment.source_coverage === 'UNKNOWN'"
+            class="text-sm text-siris-muted"
+          >
+            Cakupan catatan sumber belum terverifikasi.
+          </p>
+          <p
+            v-if="assessment.data_quality.length"
+            class="text-sm text-siris-muted"
+          >
+            Keterbatasan data {{ assessment.data_quality.map(statusLabel).join(', ') }}.
+          </p>
+          <p
+            v-if="assessment.lifecycle === 'FINAL'"
+            class="text-sm text-siris-muted"
+          >
+            Inbound sudah ditutup. Penerimaan biasa untuk referensi ini ditolak.
+          </p>
+          <RouterLink
+            v-if="assessment.lifecycle === 'OPEN' && canUploadReceipt"
+            :to="{ name: 'inbound-import-receiving' }"
+            class="text-sm font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+          >
+            Buka impor penerimaan
+          </RouterLink>
+        </template>
+        <button
+          v-else-if="!assessmentLoading && (assessmentCursor || assessmentError)"
+          type="button"
+          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          @click="readAssessment(Boolean(assessmentCursor))"
+        >
+          {{ assessmentCursor ? 'Cari assessment pada halaman berikutnya' : 'Coba muat assessment lagi' }}
+        </button>
+        <p
+          v-else-if="!assessmentLoading && !assessment"
+          class="text-sm text-siris-muted"
+        >
+          Assessment belum tersedia untuk referensi dan tanggal ini.
+        </p>
       </section>
 
       <section
-        class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6"
-        aria-label="Riwayat perubahan jadwal"
+        class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6"
+        aria-label="Timeline inbound"
       >
-        <div>
-          <h2 class="text-lg font-semibold text-siris-ink">
-            Riwayat perubahan jadwal
-          </h2>
-          <p class="mt-1 text-sm text-siris-muted">
-            Urutan event mengikuti waktu kejadian. Aturan urutan resmi (CF-06) masih OPEN.
-          </p>
-        </div>
-
-        <div
-          v-if="entry.events.length === 0"
-          class="rounded border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
-        >
-          Belum ada janji supplier untuk inbound ini.
-        </div>
-
-        <div
-          v-else
-          class="overflow-x-auto rounded border border-siris-border"
-        >
-          <table class="min-w-full text-left text-sm">
-            <caption class="sr-only">
-              Riwayat perubahan jadwal janji supplier
-            </caption>
-            <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+        <h2 class="text-lg font-bold text-siris-ink">
+          Timeline inbound
+        </h2>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-max text-left text-sm">
+            <thead class="bg-siris-canvas">
               <tr>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="p-3 font-bold text-siris-ink"
                 >
-                  Jenis
-                </th>
-                <th
+                  Peristiwa
+                </th><th
                   scope="col"
-                  class="px-3 py-2"
+                  class="p-3 font-bold text-siris-ink"
                 >
-                  Referensi
-                </th>
-                <th
+                  Waktu
+                </th><th
                   scope="col"
-                  class="px-3 py-2"
+                  class="p-3 font-bold text-siris-ink"
                 >
-                  Waktu event
-                </th>
-                <th
+                  Data dan status
+                </th><th
                   scope="col"
-                  class="px-3 py-2"
+                  class="p-3 font-bold text-siris-ink"
                 >
-                  Tanggal janji
-                </th>
-                <th
-                  scope="col"
-                  class="px-3 py-2"
-                >
-                  Status
+                  Sumber
                 </th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-siris-border">
+            <tbody>
               <tr
-                v-for="event in entry.events"
-                :key="event.eventRef"
-                class="hover:bg-siris-canvas"
+                v-for="event in timeline"
+                :key="event.event_id"
+                class="border-t border-siris-border align-top transition-colors hover:bg-siris-canvas"
               >
-                <td class="px-3 py-2">
-                  {{ event.eventType === 'INITIAL' ? 'Janji awal' : 'Perubahan jadwal' }}
+                <td class="p-3">
+                  <strong>{{ eventLabel(event) }}</strong>
+                  <div>{{ event.event_ref ?? event.source_ref }}</div>
                 </td>
-                <td class="px-3 py-2 font-mono text-xs text-siris-muted">
-                  {{ compactDisplayId(event.eventRef) }}
+                <td class="p-3">
+                  <time :datetime="event.occurred_at_exact">{{ event.event_time_basis === 'REQUESTED_DATE' ? formatDate(event.requested_date) : formatDateTime(event.occurred_at_exact) }}</time>
+                  <div class="text-xs text-siris-muted">
+                    Dicatat {{ formatDateTime(event.recorded_at) }}
+                  </div>
                 </td>
-                <td class="px-3 py-2">
-                  {{ formatDateTime(event.eventAt) }}
+                <td class="p-3">
+                  <div v-if="event.promised_date">
+                    Janji {{ formatDate(event.promised_date) }}
+                  </div>
+                  <div v-if="event.received_quantity !== null">
+                    {{ formatQuantity(event.received_quantity, event.uom) }}
+                  </div>
+                  <div v-if="event.receipt_status">
+                    {{ receiptLabels[event.receipt_status] }}
+                  </div>
+                  <div v-if="event.supersedes_event_ref">
+                    Menggantikan {{ event.supersedes_event_ref }}
+                  </div>
+                  <div v-if="event.closing_reference">
+                    Penutup {{ event.closing_reference }}
+                  </div>
                 </td>
-                <td class="px-3 py-2">
-                  {{ formatDate(event.promisedDate) }}
-                </td>
-                <td class="px-3 py-2">
-                  <StatusBadge :variant="event.isCurrent ? 'info' : 'neutral'">
-                    {{ event.isCurrent ? 'Janji saat ini' : 'Riwayat' }}
-                  </StatusBadge>
+                <td class="p-3">
+                  <span :title="event.source_batch_id ?? undefined">{{ event.source_batch_id ? shortId('BAT', event.source_batch_id) : 'Batch tidak tercatat' }}</span>
+                  <div
+                    v-if="event.source_row_id"
+                    :title="event.source_row_id"
+                  >
+                    {{ shortId('ROW', event.source_row_id) }}
+                  </div>
                 </td>
               </tr>
             </tbody>

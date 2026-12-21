@@ -2,7 +2,7 @@
 import { computed, useId } from 'vue';
 import { AlertCircle } from 'lucide-vue-next';
 
-// Pembungkus bidang formulir (design.md §5.2, profil keadaan F).
+// Pembungkus bidang formulir (design.md §5.2, profil keadaan F), gaya label SAP Horizon.
 // Label selalu terlihat, hint dan error dikaitkan ke kontrol lewat aria-describedby.
 // Kontrol (BaseInput/BaseSelect/native) diberikan lewat slot beserta atribut yang perlu dipasang.
 const props = withDefaults(
@@ -78,10 +78,11 @@ const ariaDescribedby = computed(() => {
   min-inline-size: var(--layout-field-min);
 }
 
+/* Horizon: label formulir berbobot normal (tidak tebal) dan berwarna teks utama. */
 .siris-field__label {
   font-size: var(--type-label-size);
   line-height: var(--type-label-line-height);
-  font-weight: var(--type-label-weight);
+  font-weight: 400;
   color: var(--color-fg-default);
 }
 
@@ -97,6 +98,7 @@ const ariaDescribedby = computed(() => {
   color: var(--color-fg-muted);
 }
 
+/* Pesan value-state: semibold agar menonjol dibanding hint. */
 .siris-field__error {
   display: flex;
   align-items: flex-start;
@@ -104,6 +106,7 @@ const ariaDescribedby = computed(() => {
   margin: 0;
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line-height);
+  font-weight: 600;
   color: var(--control-error);
 }
 

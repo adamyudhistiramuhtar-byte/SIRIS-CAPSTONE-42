@@ -144,7 +144,7 @@ export const authRouter = createAuthRouter({
 });
 
 export function authMiddleware(): RequestHandler {
-  return (req, res, next) => createRequireAuth(postgresRepository())(req, res, next);
+  return createRequireAuth(postgresRepository);
 }
 
 export function authCsrfMiddleware(): RequestHandler {

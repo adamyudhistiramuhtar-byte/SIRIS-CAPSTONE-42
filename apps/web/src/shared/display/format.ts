@@ -36,6 +36,11 @@ export function formatDate(value: string | null | undefined): string {
   return `${Number(parts.day)} ${monthName(parts.month)} ${parts.year}`;
 }
 
+export function formatStockPeriod(date?: string | null, time?: string | null): string {
+  if (!date) return 'Periode belum tercatat';
+  return time ? `${formatDate(date)} · ${time} WIB` : formatDate(date);
+}
+
 /** Tanggal dan jam Indonesia, contoh: `14 Des 2026 · 09.30 WIB`. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
@@ -52,12 +57,16 @@ export function formatNumber(value: number | string | null | undefined, maximumF
   return new Intl.NumberFormat('id-ID', { maximumFractionDigits }).format(number);
 }
 
-/** Kuantitas dengan pemisah desimal Indonesia, maksimal 6 desimal. */
+/** Preserve persisted decimal digits through presentation, including values above MAX_SAFE_INTEGER. */
 export function formatQuantity(
   value: number | string | null | undefined,
   uom?: string | null,
 ): string {
-  const formatted = formatNumber(value, 6);
+  if (value === null || value === undefined || value === '') return '—';
+  const match = typeof value === 'string' ? /^(-?)(\d+)(?:\.(\d+))?$/.exec(value) : null;
+  const formatted = match
+    ? `${match[1]}${BigInt(match[2]).toLocaleString('id-ID')}${match[3]?.replace(/0+$/, '') ? `,${match[3].replace(/0+$/, '')}` : ''}`
+    : formatNumber(value, 6);
   return uom ? `${formatted} ${uom}` : formatted;
 }
 
@@ -66,12 +75,10 @@ export function formatSignedQuantity(
   uom?: string | null,
 ): string {
   if (value === null || value === undefined || value === '') return '—';
-  const number = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(number)) return String(value);
-  if (number === 0) return uom ? `0 ${uom}` : '0';
-  const formatted = formatQuantity(Math.abs(number));
-  const signed = `${number > 0 ? '+' : '−'}${formatted}`;
-  return uom ? `${signed} ${uom}` : signed;
+  const text = String(value);
+  if (/^-?0+(?:\.0+)?$/.test(text)) return formatQuantity('0', uom);
+  const negative = text.startsWith('-');
+  return `${negative ? '−' : '+'}${formatQuantity(negative ? text.slice(1) : value, uom)}`;
 }
 
 export function formatBytes(value: number | null | undefined): string {
@@ -156,6 +163,7 @@ export const RECONCILIATION_STATUS_LABELS: Record<string, string> = {
   COUNT_MISSING: 'Hasil hitung tidak tersedia',
   NOT_COUNTED: 'Belum dihitung',
   STOCK_MISSING: 'Data stok tidak tersedia',
+  OUTSIDE_COUNT_POPULATION: 'Di luar populasi hitung',
   UOM_MISMATCH: 'Satuan tidak sesuai',
 };
 
@@ -165,9 +173,15 @@ export const AUDIT_OUTCOME_LABELS: Record<string, string> = {
   CANCELLED: 'Dibatalkan',
   DENIED: 'Ditolak',
   PARTIAL: 'Sebagian',
+  PENDING: 'Menunggu proses',
+  REPLAYED: 'Permintaan diulang',
 };
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  IMPORT_STAGED: 'Staging impor (format lama)',
+  IMPORT_VALIDATED: 'Validasi impor (format lama)',
+  IMPORT_COMMITTED: 'Simpan impor (format lama)',
+  IMPORT_CANCELLED: 'Batalkan impor (format lama)',
   'import.stage': 'Simpan staging impor',
   'import.staged': 'Simpan staging impor',
   'import.validate': 'Validasi impor',

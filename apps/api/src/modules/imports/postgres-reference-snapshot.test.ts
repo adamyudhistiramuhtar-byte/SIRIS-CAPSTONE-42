@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { ImportDependencies } from './import-dependencies.js';
 import { normalizedContractForAdapter, readUjiReferenceSnapshot, referenceSnapshotHash } from './postgres-reference-snapshot.js';
 
 function fakeClient(referenceCodes: string[]) {
@@ -24,24 +25,23 @@ function fakeClient(referenceCodes: string[]) {
 describe('PostgreSQL UJI reference snapshot boundary', () => {
   it('hashes source rows deterministically without deriving a revision from timestamps', async () => {
     const scope = { batchId: 'batch-uji', kind: 'EXPECTED' as const, warehouseId: 'wh-uji', mode: 'UJI' as const };
-    const first = await readUjiReferenceSnapshot(fakeClient(['UJI-MAT-01']), scope);
-    const repeat = await readUjiReferenceSnapshot(fakeClient(['UJI-MAT-01']), scope);
-    const changed = await readUjiReferenceSnapshot(fakeClient(['UJI-MAT-01', 'UJI-MAT-02']), scope);
+    const deps: ImportDependencies = {
+      materialCodes: ['UJI-MAT-01', 'UJI-MAT-02'], supplierCodes: [], inboundRefs: ['UJI-IN-001'],
+      events: [], cutoffId: null, sourceHash: 'test-hash', sourceReference: null, sourceName: null,
+    };
+    const first = await readUjiReferenceSnapshot(fakeClient(['UJI-MAT-01']), scope, deps);
+    const repeat = await readUjiReferenceSnapshot(fakeClient(['UJI-MAT-01']), scope, deps);
+    const changed = await readUjiReferenceSnapshot(fakeClient(['UJI-MAT-01', 'UJI-MAT-02']), scope, deps);
 
     expect(first.version).toMatch(/^[0-9a-f]{64}$/);
     expect(first.version).toBe(repeat.version);
     expect(referenceSnapshotHash(first)).toBe(referenceSnapshotHash(repeat));
     expect(first.version).not.toBe(changed.version);
     expect(first.expected).toEqual([
-      { sourceRef: 'UJI-IN-001', committed: true, materialCode: 'UJI-MAT-01', uom: 'KG', mode: 'UJI', warehouseId: 'wh-uji' },
+      { sourceRef: 'UJI-IN-001', committed: true, uom: 'KG', mode: 'UJI', warehouseId: 'wh-uji' },
     ]);
-    expect(first.commitments).toEqual([
-      {
-        inboundSourceRef: 'UJI-IN-001', eventRef: 'UJI-COM-001', eventType: 'INITIAL',
-        eventAt: '2026-11-10T01:00:00.000Z', committed: true, mode: 'UJI', warehouseId: 'wh-uji',
-      },
-    ]);
-    expect(first.cutoffs[0]?.status).toBe('UNVERIFIED');
+    expect(first.commitments).toEqual([]);
+    expect(first.cutoffs).toEqual([]);
     expect(first.materials[0]?.uom).toBe('');
   });
 

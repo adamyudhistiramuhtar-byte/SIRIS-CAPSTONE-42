@@ -24,6 +24,12 @@ PRIVATE_SUFFIXES = {
     ".pdf", ".doc", ".docx", ".png", ".jpg", ".jpeg", ".webp", ".mp4",
     ".zip", ".tar", ".gz", ".log", ".tmp", ".pyc", ".pyo",
 }
+PREFLIGHT_SOURCES = {
+    "database/preflight/evidence_audit.sql",
+    "database/preflight/import_integrity.sql",
+    "database/preflight/inbound_lifecycle.sql",
+    "database/preflight/inventory_reconciliation.sql",
+}
 PATTERNS = {
     "private-key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     "github-token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})"),
@@ -42,11 +48,11 @@ def private_path(path):
         return True
     if path.name == ".env" or (path.name.startswith(".env.") and path.name != ".env.example"):
         return True
-    if path.name in {".npmrc", ".netrc", ".DS_Store", "Thumbs.db"}:
+    if path.name.lower() == "credential.md" or path.name in {".npmrc", ".netrc", ".DS_Store", "Thumbs.db"}:
         return True
     if path.suffix.lower() in PRIVATE_SUFFIXES:
         return True
-    if path.suffix.lower() == ".sql" and path.parts[:2] not in {
+    if path.suffix.lower() == ".sql" and path.as_posix() not in PREFLIGHT_SOURCES and path.parts[:2] not in {
         ("database", "migrations"), ("database", "seeds"),
     }:
         return True
@@ -54,24 +60,19 @@ def private_path(path):
 
 
 def collect(mode):
+    options = ["--cached"] if mode == "tracked" else ["--cached", "--others", "--exclude-standard"]
+    result = subprocess.run(
+        ["git", "ls-files", "-z", *options], cwd=ROOT, capture_output=True, check=False,
+    )
+    if result.returncode:
+        raise ValueError("Git index tidak tersedia; pemeriksaan repository tidak dijalankan.")
+    files = set(Path(p) for p in result.stdout.decode().split("\0") if p)
     if mode == "tracked":
-        result = subprocess.run(
-            ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True,
-            check=False,
-        )
-        if result.returncode:
-            raise ValueError("Git index tidak tersedia; pemeriksaan tracked tidak dijalankan.")
-        return [Path(p) for p in result.stdout.decode().split("\0") if p], 0
-    paths, excluded = [], 0
-    # Path.rglob tidak mengikuti directory symlink; file symlink ditolak di main.
-    for full in ROOT.rglob("*"):
-        rel = full.relative_to(ROOT)
-        if full.is_file() or full.is_symlink():
-            if private_path(rel):
-                excluded += 1
-            else:
-                paths.append(rel)
-    return paths, excluded
+        return files, 0
+    # Candidate memuat berkas non-ignored yang masih ada. Pertahankan symlink
+    # untuk ditolak oleh pemeriksaan, termasuk jika targetnya tidak tersedia.
+    present = {path for path in files if (ROOT / path).is_symlink() or (ROOT / path).exists()}
+    return present, len(files - present)
 
 
 def main():
@@ -122,7 +123,10 @@ def main():
     for relative in sorted(files):
         full = ROOT / relative
         if private_path(relative):
-            errors.append("Path berisiko sudah tracked: " + relative.as_posix())
+            errors.append("Path berisiko masuk set pemeriksaan: " + relative.as_posix())
+            continue
+        if not full.exists() and not full.is_symlink():
+            errors.append("Path tracked hilang di working tree: " + relative.as_posix())
             continue
         if full.is_symlink() or not full.resolve().is_relative_to(ROOT):
             errors.append("Symlink/path di luar root tidak dipublikasikan: " + relative.as_posix())
@@ -163,8 +167,8 @@ def main():
             dest_name = dest.relative_to(ROOT).as_posix()
             if dest_name in local_only:
                 notices.append("Tautan arsip lokal tidak dipublikasikan: " + dest_name)
-            elif not dest.exists() or (mode == "tracked" and dest_name not in names):
-                errors.append(f"Link lokal hilang/tidak tracked: {relative} → {dest_name}")
+            elif not dest.exists() or dest_name not in names:
+                errors.append(f"Link lokal hilang/di luar set {mode}: {relative} → {dest_name}")
 
     for number, date in [(1, "9–15 November 2026"), (2, "16–22 November 2026"), (3, "23–29 November 2026")]:
         path = ROOT / f"planning/sprints/SPRINT_{number:02d}.md"

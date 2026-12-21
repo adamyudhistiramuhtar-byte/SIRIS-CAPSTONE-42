@@ -55,13 +55,13 @@ describe('AppShell Component Smoke Test', () => {
     expect(text).toContain('PT Harina Chemicals Industry');
 
     // Verifikasi Context Strip (design.md signature)
-    expect(text).toContain('Konteks:');
+    expect(text).toContain('Sesi');
     expect(text).toContain('MODE UJI');
     expect(text).toContain('Gudang Bahan Baku');
 
     // Verifikasi Grup Navigasi
     expect(text).toContain('Utama');
-    expect(text).toContain('Supplier Inbound');
+    expect(text).toContain('Pesanan Masuk');
     expect(text).toContain('Referensi');
 
     // Konteks bawaan UJI adalah PURCHASING: grup yang bukan miliknya tidak tampil (SRS-36 §6.2)
@@ -84,7 +84,7 @@ describe('AppShell Component Smoke Test', () => {
     const wrapper = mountShell();
     const text = wrapper.text();
     expect(text).toContain('Persediaan');
-    expect(text).toContain('Audit Proses');
+    expect(text).toContain('Riwayat Aktivitas');
     expect(text).toContain('Impor Penerimaan');
     expect(text).not.toContain('Impor Janji Supplier');
     expect(text).not.toContain('Metrik Supplier');
@@ -94,7 +94,7 @@ describe('AppShell Component Smoke Test', () => {
     sessionStore.setRole('PRODUCTION');
     const wrapper = mountShell();
     const links = wrapper.findAll('nav a').map((a) => a.text());
-    expect(links).toEqual(['Beranda', 'Referensi Material WO']);
+    expect(links).toEqual(['Beranda', 'Kebutuhan Material WO']);
     expect(wrapper.findAll('nav [aria-disabled="true"]')).toHaveLength(0);
   });
 
@@ -108,7 +108,7 @@ describe('AppShell Component Smoke Test', () => {
   it('Context Strip selalu menampilkan peran, gudang, dan mode', async () => {
     sessionStore.setRole('MANAGEMENT');
     const text = mountShell().text();
-    expect(text).toContain('Peran:');
+    expect(text).toContain('Peran');
     expect(text).toContain('Management');
     expect(text).toContain('Gudang Bahan Baku (WH-01)');
     expect(text).toContain('MODE UJI');
@@ -195,6 +195,7 @@ describe('AppShell Component Smoke Test', () => {
     const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
 
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
     await flushPromises();
 
@@ -211,6 +212,7 @@ describe('AppShell Component Smoke Test', () => {
     const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
 
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
     await flushPromises();
 
@@ -230,6 +232,7 @@ describe('AppShell Component Smoke Test', () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: {} } as never);
     const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
     await flushPromises();
 
@@ -245,6 +248,7 @@ describe('AppShell Component Smoke Test', () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} } as never);
     vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     const button = wrapper.get('button[aria-label="Keluar dari sesi"]').element as HTMLButtonElement;
 
     button.click();
@@ -263,6 +267,7 @@ describe('AppShell Component Smoke Test', () => {
     const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
 
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
     await flushPromises();
 

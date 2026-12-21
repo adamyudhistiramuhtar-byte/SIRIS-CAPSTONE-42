@@ -51,6 +51,41 @@ describe.skipIf(!enabled)('SRS-49 audit lineage dari tabel domain (PostgreSQL)',
       [batch.rows[0].id],
     );
     expect(audit.rows[0]?.outcome).toBe('SUCCESS');
+    const periodCorrelation = randomUUID();
+    const safeFields = { row_count: 1, password: 'not-for-the-audit-view', signed_url: 'not-for-the-audit-view' };
+    await pool.query(
+      `INSERT INTO audit_events(actor_id,warehouse_id,mode,batch_id,action,outcome,correlation_id,context_safe,created_at)
+       SELECT $1,$2,'UJI',$3,'import.stage','SUCCESS',$4,$5::jsonb, time
+       FROM unnest(ARRAY['2026-12-11T17:00:00.000001Z'::timestamptz,'2026-12-12T16:59:59.999999Z',
+         '2026-12-12T17:00:00.000000Z']) AS time`,
+      [actor.rows[0].id, warehouseId, batch.rows[0].id, periodCorrelation, JSON.stringify(safeFields)],
+    );
+    const filter = { warehouse_id: warehouseId, correlation_id: periodCorrelation, from: '2026-12-12',
+      to: '2026-12-12', outcome: 'SUCCESS', limit: 1 };
+    const first = await request(app).get('/api/v1/audit/events').set('Cookie', cookie).query(filter);
+    expect(first.status).toBe(200);
+    expect(first.body.data.events[0]).toMatchObject({ time_exact: '2026-12-12T16:59:59.999999Z', context_safe: { row_count: 1 } });
+    expect(first.body.data.events[0].context_safe).not.toHaveProperty('password');
+    expect(first.body.data.events[0].context_safe).not.toHaveProperty('signed_url');
+    const cursor = first.body.data.next_cursor;
+    const second = await request(app).get('/api/v1/audit/events').set('Cookie', cookie).query({ ...filter, cursor });
+    expect(second.body.data.events[0].time_exact).toBe('2026-12-11T17:00:00.000001Z');
+    expect(second.body.data.next_cursor).toBeNull();
+    const mismatch = await request(app).get('/api/v1/audit/events').set('Cookie', cookie).query({ ...filter, cursor, outcome: 'FAILURE' });
+    expect(mismatch.body.error.code).toBe('INVALID_CURSOR');
+    const { rows: [foreign] } = await pool.query<{ id: string }>(
+      'INSERT INTO warehouses(code,name) VALUES($1,$1) RETURNING id::text', ['AUD-' + randomUUID().slice(0, 8)],
+    );
+    const foreignEvent = await pool.query<{ id: string }>(
+      `INSERT INTO audit_events(actor_id,warehouse_id,mode,action,outcome,correlation_id)
+       VALUES($1,$2,'UJI','evidence.read','SUCCESS',$3) RETURNING id::text`,
+      [actor.rows[0].id, foreign.id, randomUUID()],
+    );
+    const denied = await request(app).get('/api/v1/audit/events/' + foreignEvent.rows[0].id)
+      .set('Cookie', cookie).query({ warehouse_id: warehouseId });
+    expect(denied.status).toBe(404);
+    await expect(pool.query('UPDATE audit_events SET outcome=$2 WHERE correlation_id=$1', [periodCorrelation, 'FAILURE']))
+      .rejects.toMatchObject({ code: '55000' });
     await closeDbPool();
   }, 30_000);
 });

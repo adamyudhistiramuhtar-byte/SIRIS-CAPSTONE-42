@@ -1,3 +1,4 @@
+import { assertTransactionalWarehouseAccess } from '../../auth/data-scope.js';
 import { randomUUID, createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { ImportKind, StageActor, StageMetadata, StageResult, NormalizedSourceRow } from './staging-contract.js';
@@ -101,19 +102,7 @@ export class PostgresImportStagingRepository {
     actorId: string,
     warehouseId: string,
   ): Promise<void> {
-    const result = await client.query(
-      `SELECT 1
-       FROM users u
-       JOIN user_warehouses uw ON uw.user_id = u.id
-       JOIN warehouses w ON w.id = uw.warehouse_id
-       WHERE u.id = $1 AND u.is_active = TRUE
-         AND uw.warehouse_id = $2 AND w.is_active = TRUE
-       FOR SHARE OF u, uw, w`,
-      [actorId, warehouseId],
-    );
-    if (!result.rowCount) {
-      throw new ForbiddenError('Otorisasi akun atau gudang tidak lagi berlaku.');
-    }
+    await assertTransactionalWarehouseAccess(client, actorId, warehouseId);
   }
 
   async createBatch(input: {
@@ -178,7 +167,7 @@ export class PostgresImportStagingRepository {
               throw new ConflictError('Operasi ditolak; periksa izin atau kesamaan request.', 'IDEMPOTENCY_CONFLICT');
             }
             const replay = await PostgresImportStagingRepository.findBatchById(client, storedBatchId, input.actor);
-            if (!replay) {
+            if (!replay || replay.mode !== 'UJI' || replay.warehouse_id !== input.metadata.warehouse_id) {
               await client.query('ROLLBACK').catch(() => undefined);
               throw new NotFoundError('Batch UJI tidak ditemukan.');
             }
@@ -251,6 +240,7 @@ export class PostgresImportStagingRepository {
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
+      if (commitStarted) throw new StageError('OUTCOME_UNKNOWN', input.correlationId, batchId);
       if (error instanceof ForbiddenError || error instanceof NotFoundError) throw error;
       if (error instanceof ConflictError) {
         if (error.code === 'IDEMPOTENCY_CONFLICT') {
@@ -289,7 +279,7 @@ export class PostgresImportStagingRepository {
         },
       }).catch(() => undefined);
       if (error instanceof StageError) throw error;
-      throw new StageError(commitStarted ? 'OUTCOME_UNKNOWN' : 'STAGING_FAILED', input.correlationId, batchId);
+      throw new StageError('STAGING_FAILED', input.correlationId, batchId);
     } finally {
       client.release();
     }

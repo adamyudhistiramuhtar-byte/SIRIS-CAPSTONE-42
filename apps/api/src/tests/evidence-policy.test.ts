@@ -56,3 +56,9 @@ describe('Kebijakan awal evidence UJI', () => {
     expect(checkEvidenceUpload(actor, bothTargets, 'application/pdf', pdf, true)).toEqual({ ok: false, code: 'INVALID_TARGET' });
   });
 });
+
+it('mengubah nama tampilan menjadi basename aman dengan ekstensi hasil validasi', async () => {
+  const { safeEvidenceFilename } = await import('../modules/evidence/evidence-policy.js');
+  expect(safeEvidenceFilename('C:\\dokumen\\nota.pdf', 'image/png')).toBe('nota.png');
+  expect(safeEvidenceFilename('folder/bukti"x.gif', 'application/pdf')).toBe('bukti_x.pdf');
+});

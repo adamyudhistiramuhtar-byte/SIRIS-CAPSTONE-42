@@ -1,360 +1,432 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
-import { AlertCircle, BarChart3, LoaderCircle, RefreshCw } from 'lucide-vue-next';
-import { ApiClientError, apiClient } from '../../shared/api/client';
+import { computed, inject, onMounted, ref } from 'vue';
+import { routeLocationKey } from 'vue-router';
+import { apiClient } from '../../shared/api/client';
+import { canViewPage } from '../../shared/access/access-matrix';
+import { useScopeRequests } from '../../shared/composables/useScopeRequests';
+import { businessLabel, businessReadError, inboundHistoryLink } from '../../shared/display/business';
+import { formatDate, formatNumber, formatQuantity } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
-import { formatDateTime } from '../../shared/display/format';
 
-type MetricUnit = 'PERCENT' | 'DAYS' | 'COUNT';
-interface ExclusionSummary {
-  reason: string;
-  count: number;
-  source_refs: string[];
-}
 interface MetricResult {
-  metric: string;
-  unit: MetricUnit;
-  value: number | null;
-  numerator: number | null;
-  denominator: number | null;
-  excluded_count: number;
-  exclusions: ExclusionSummary[];
-  unavailable_reason: string | null;
-  eligibility: string;
-  source_refs: string[];
-  data_status: 'UJI' | 'ACTUAL';
-  decision_status: 'CANDIDATE_UJI';
+  metric: string; unit: 'PERCENT' | 'DAYS' | 'COUNT'; value: number | null; insufficient_data?: boolean;
+  numerator: number | null; denominator: number | null; eligible_count?: number; population_count?: number;
+  excluded_count: number; exclusions: { reason: string; count: number }[]; unavailable_reason: string | null;
+  eligibility: string; cohort_anchor?: string; time_basis?: string | null; rules_version?: string; data_status?: string;
+  period?: { from: string | null; to: string };
 }
-interface SupplierFillResult extends MetricResult {
+interface FillResult extends MetricResult {
   group: { supplier_code: string; material_code: string; uom: string };
+  numerator_exact?: string; denominator_exact?: string;
 }
 interface SupplierMetricsResponse {
-  contract_status: 'CANDIDATE';
-  data_status: 'UJI';
-  fixture_version: string;
-  oracle_version: string;
-  generated_at: string;
-  metrics: {
-    otd_r: MetricResult;
-    otd_c: MetricResult;
-    quantity_mismatch_rate: MetricResult;
-    s_lead: MetricResult;
-    s_change: MetricResult;
-  };
-  s_fill: SupplierFillResult[];
-  open_decisions: string[];
-  source_status: 'UJI_FIXTURE' | 'DB_DOMAIN';
-  fixture_warehouse_id?: string;
+  metrics: { otd_r: MetricResult; otd_c: MetricResult; quantity_mismatch_rate: MetricResult; s_lead: MetricResult; s_change: MetricResult };
+  s_fill: FillResult[]; open_decisions?: string[]; as_of?: string; rules_version?: string; oracle_version?: string;
+  source_status: string; completion_time_basis?: string; physical_delivery_status?: string;
+  filter?: { date_from?: string | null; date_to?: string | null; supplier_code?: string | null };
+  population?: { source_count: number; source_coverage: string; completion: { period_unknown_count: number };
+    backlog: { due_cohort_count: number; open_count: number; open_overdue_count: number } };
+  inbound_facts?: { inbound_id: string; source_ref: string; lifecycle: string; effective_commitment: { promised_date: string } | null }[];
+  pagination?: { page: number; limit: number; fill_group_total: number; inbound_fact_total: number };
 }
 
-const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
 const data = ref<SupplierMetricsResponse | null>(null);
 const loading = ref(false);
 const error = ref('');
-
-const primaryMetrics = computed(() => {
+const initialDate = inject(routeLocationKey, null)?.query.as_of;
+const filters = ref({ from: '', to: '', asOf: typeof initialDate === 'string' ? initialDate : '', supplier: '' });
+let applied: Record<string, string | undefined> = {};
+const results = computed(() => {
   if (!data.value) return [];
-  const metrics = data.value.metrics;
+  const { metrics } = data.value;
   return [
-    { key: 'otd_r', label: 'OTD-R — Tepat waktu terhadap tanggal kebutuhan', result: metrics.otd_r },
-    { key: 'otd_c', label: 'OTD-C — Tepat waktu terhadap janji terakhir', result: metrics.otd_c },
-    { key: 'quantity_mismatch_rate', label: 'Tingkat selisih jumlah penerimaan', result: metrics.quantity_mismatch_rate },
-    { key: 's_lead', label: 'S-LEAD — Rata-rata hari siklus', result: metrics.s_lead },
-    { key: 's_change', label: 'S-CHANGE — Jumlah perubahan jadwal', result: metrics.s_change },
+    { label: 'OTD-R · Tepat waktu terhadap kebutuhan', value: metrics.otd_r, physical: true },
+    { label: 'OTD-C · Tepat waktu terhadap janji efektif', value: metrics.otd_c, physical: true },
+    { label: 'Tingkat selisih jumlah penerimaan', value: metrics.quantity_mismatch_rate },
+    { label: 'S-LEAD · Rata-rata hari siklus', value: metrics.s_lead, physical: true },
+    { label: 'S-CHANGE · Jumlah perubahan janji', value: metrics.s_change },
   ];
 });
+const canTrace = computed(() => canViewPage(sessionStore.state.role, 'UC-07', sessionStore.state.mode));
+const totalPages = computed(() => {
+  const p = data.value?.pagination;
+  return p ? Math.max(1, Math.ceil(Math.max(p.fill_group_total, p.inbound_fact_total) / p.limit)) : 1;
+});
 
-function sourceStatusLabel(status: string): string {
-  if (status === 'DB_DOMAIN') return 'Domain UJI tersimpan';
-  if (status === 'UJI_FIXTURE') return 'Fixture UJI';
-  return status;
+function physicalUnavailable(physical?: boolean) {
+  return physical && data.value?.source_status === 'DB_DOMAIN' && data.value.physical_delivery_status === 'UNKNOWN';
+}
+function formatValue(result: MetricResult, physical?: boolean) {
+  if (physicalUnavailable(physical) || result.value == null || result.insufficient_data) return 'Belum tersedia';
+  if (result.unit === 'PERCENT') return `${formatNumber(result.value)}%`;
+  if (result.unit === 'DAYS') return `${formatNumber(result.value)} hari`;
+  return formatNumber(result.value);
+}
+function ratio(result: MetricResult) {
+  return result.numerator == null || result.denominator == null ? '—' : `${result.numerator} / ${result.denominator}`;
+}
+function fillRatio(result: FillResult) {
+  if (result.numerator_exact != null && result.denominator_exact != null) {
+    return `${formatQuantity(result.numerator_exact, result.group.uom)} / ${formatQuantity(result.denominator_exact, result.group.uom)}`;
+  }
+  return ratio(result);
 }
 
-function messageFor(errorValue: unknown): string {
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses kinerja supplier ditolak untuk role atau gudang sesi ini.';
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat kinerja supplier.';
-  return 'Kinerja supplier UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
-}
-
-function formatValue(result: MetricResult): string {
-  if (result.value === null) return result.unavailable_reason ?? 'Tidak tersedia';
-  if (result.unit === 'PERCENT') return `${result.value.toFixed(2)}%`;
-  if (result.unit === 'DAYS') return `${result.value.toFixed(2)} hari`;
-  return String(result.value);
-}
-
-function fraction(result: MetricResult): string {
-  if (result.numerator === null || result.denominator === null) return '—';
-  return `${result.numerator} / ${result.denominator}`;
-}
-
-async function load() {
-  if (!warehouseId.value) {
-    data.value = null;
+const scoped = useScopeRequests(() => {
+  filters.value = { from: '', to: '', asOf: '', supplier: '' };
+  void apply();
+});
+async function load(page: number) {
+  const request = scoped.start('metrics');
+  const warehouseId = sessionStore.state.activeWarehouseId;
+  data.value = null;
+  error.value = '';
+  if (!warehouseId) {
+    loading.value = false;
     error.value = 'Sesi tidak memiliki gudang aktif.';
     return;
   }
   loading.value = true;
-  error.value = '';
   try {
-    const response = await apiClient.get<SupplierMetricsResponse>('/inbound/metrics', {
-      params: { warehouse_id: warehouseId.value },
-      responseFormat: 'envelope',
+    const result = await apiClient.get<SupplierMetricsResponse>('/inbound/metrics', {
+      params: { warehouse_id: warehouseId, mode: sessionStore.state.mode, ...applied, page, limit: 20 },
+      responseFormat: 'envelope', signal: request.signal,
     });
-    data.value = response.data;
+    if (request.current()) {
+      data.value = result.data;
+      if (!applied.as_of && result.data.as_of) applied.as_of = result.data.as_of;
+    }
   } catch (cause) {
-    data.value = null;
-    error.value = messageFor(cause);
+    if (request.current()) error.value = businessReadError(cause, 'kinerja supplier');
   } finally {
-    loading.value = false;
+    if (request.current()) loading.value = false;
   }
 }
+function apply() {
+  applied = {
+    date_from: filters.value.from || undefined, date_to: filters.value.to || undefined,
+    as_of: filters.value.asOf || undefined, supplier_code: filters.value.supplier.trim() || undefined,
+  };
+  return load(1);
+}
 
-watch(warehouseId, () => { void load(); });
-onMounted(() => { void load(); });
-
-useAutoRefresh(() => load());
+onMounted(() => { void apply(); });
 </script>
 
 <template>
-  <div
-    class="mx-auto w-full max-w-7xl space-y-6"
+  <section
+    class="mx-auto w-full max-w-7xl space-y-5 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6"
     :aria-busy="loading"
   >
-    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <div class="flex flex-wrap items-center justify-end gap-3">
-        <button
-          type="button"
-          class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
-          :disabled="loading"
-          @click="load"
+    <p
+      data-testid="metrics-filter-status"
+      class="text-sm text-siris-muted"
+    >
+      Gudang aktif: {{ sessionStore.activeWarehouse.value?.name ?? 'Belum dipilih' }} · Mode {{ sessionStore.state.mode }}
+    </p>
+    <form
+      class="flex flex-wrap items-end gap-3 text-sm"
+      @submit.prevent="apply"
+    >
+      <label class="grid gap-1">Kode supplier<input
+        v-model="filters.supplier"
+        maxlength="128"
+        class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+      ></label>
+      <label class="grid gap-1">Dari tanggal<input
+        v-model="filters.from"
+        type="date"
+        class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+      ></label>
+      <label class="grid gap-1">Sampai tanggal<input
+        v-model="filters.to"
+        type="date"
+        class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+      ></label>
+      <label class="grid gap-1">Evaluasi per tanggal (WIB)<input
+        v-model="filters.asOf"
+        type="date"
+        class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+      ></label>
+      <button
+        type="submit"
+        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        :disabled="loading"
+      >
+        Terapkan filter
+      </button>
+    </form>
+    <p
+      v-if="loading"
+      role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
+    >
+      Memuat metrik supplier…
+    </p>
+    <p
+      v-if="error"
+      role="alert"
+      class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+    >
+      {{ error }}
+    </p>
+    <template v-if="data">
+      <p class="text-sm text-siris-muted">
+        {{ data.source_status === 'UJI_FIXTURE' ? 'Fixture sintetis UJI' : 'Metrik kandidat dari data UJI tersimpan' }} · Versi {{ data.rules_version ?? data.oracle_version ?? '—' }}
+        <span v-if="data.as_of"> · Evaluasi {{ formatDate(data.as_of) }} WIB</span>
+        <span v-if="data.filter?.date_from || data.filter?.date_to"> · Periode {{ formatDate(data.filter.date_from) }} s.d. {{ formatDate(data.filter.date_to ?? data.as_of) }}</span>
+      </p>
+      <section
+        v-if="data.population"
+        class="rounded-xl bg-siris-canvas p-4 text-sm"
+      >
+        <h2 class="font-bold text-siris-ink">
+          Backlog menurut tanggal kebutuhan
+        </h2>
+        <p>{{ data.population.backlog.open_overdue_count }} inbound terbuka melewati kebutuhan · {{ data.population.backlog.open_count }} masih terbuka dari {{ data.population.backlog.due_cohort_count }} inbound dalam cohort tanggal kebutuhan.</p>
+        <p
+          v-if="data.population.completion.period_unknown_count"
+          class="mt-1 text-siris-muted"
         >
-          <LoaderCircle
-            v-if="loading"
-            class="h-4 w-4 animate-spin"
-          />
-          <RefreshCw
-            v-else
-            class="h-4 w-4"
-          />
-          Muat ulang
-        </button>
-      </div>
-
-      <div
-        class="rounded border border-siris-border bg-siris-canvas p-3 text-xs text-siris-muted"
-        data-testid="metrics-filter-status"
-      >
-        <span class="font-semibold text-siris-ink">Filter:</span>
-        gudang aktif dari konteks sesi. Filter periode belum tersedia pada API metrik
-        (sumber data belum tersedia) sehingga tidak ditampilkan sebagai kontrol yang dapat dipakai.
-      </div>
-
-      <div
-        v-if="error"
-        role="alert"
-        class="flex items-start gap-2 rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
-      >
-        <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />{{ error }}
-      </div>
-      <div
-        v-else-if="loading && !data"
-        role="status"
-        class="flex items-center gap-2 rounded bg-siris-canvas p-4 text-sm text-siris-muted"
-      >
-        <LoaderCircle class="h-4 w-4 animate-spin" /> Menghitung metrik supplier UJI di server…
-      </div>
-
-      <template v-else-if="data">
-        <dl class="grid gap-3 text-sm sm:grid-cols-3">
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Sumber data
-            </dt>
-            <dd class="mt-1 font-medium">
-              {{ sourceStatusLabel(data.source_status) }}
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Versi perhitungan
-            </dt>
-            <dd class="mt-1 font-medium">
-              {{ data.oracle_version }}
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Dihitung pada
-            </dt>
-            <dd class="mt-1 font-medium">
-              {{ formatDateTime(data.generated_at) }}
-            </dd>
-          </div>
-        </dl>
-
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <article
-            v-for="item in primaryMetrics"
-            :key="item.key"
-            class="rounded-lg border border-siris-border p-4"
+          {{ data.population.completion.period_unknown_count }} inbound FINAL tanpa tanggal penyelesaian fisik yang dapat ditempatkan dalam periode.
+        </p>
+        <p
+          v-if="data.population.source_coverage === 'UNKNOWN'"
+          class="text-siris-muted"
+        >
+          Kelengkapan sumber belum diketahui.
+        </p>
+      </section>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <article
+          v-for="item in results"
+          :key="item.value.metric"
+          class="space-y-2 rounded-2xl border border-siris-border bg-siris-card p-4 shadow-sm"
+        >
+          <h2 class="font-bold text-siris-ink">
+            {{ item.label }}
+          </h2>
+          <p class="text-2xl font-bold tabular-nums">
+            {{ formatValue(item.value, item.physical) }}
+          </p>
+          <p
+            v-if="physicalUnavailable(item.physical) || item.value.value == null || item.value.insufficient_data"
+            class="text-sm text-siris-muted"
           >
-            <div class="flex items-center justify-between">
-              <h2 class="text-sm font-semibold text-siris-ink">
-                {{ item.label }}
-              </h2>
-              <BarChart3
-                class="h-4 w-4 text-siris-muted"
-                aria-hidden="true"
-              />
-            </div>
-            <p class="mt-2 text-2xl font-bold text-siris-ink">
-              {{ formatValue(item.result) }}
-            </p>
-            <p class="mt-1 text-xs text-siris-muted">
-              {{ fraction(item.result) }} · dikecualikan {{ item.result.excluded_count }}
-            </p>
-            <p class="mt-2 text-xs text-siris-muted">
-              {{ item.result.eligibility }}
-            </p>
+            {{ item.physical && data.physical_delivery_status === 'UNKNOWN' ? 'Data waktu pengiriman fisik belum terverifikasi.' : businessLabel(item.value.unavailable_reason) }}
+          </p>
+          <p class="text-sm">
+            {{ item.value.eligible_count ?? '—' }} memenuhi syarat · {{ item.value.excluded_count }} dikecualikan
+          </p>
+          <details class="text-sm">
+            <summary class="cursor-pointer font-semibold text-siris-primary">
+              Cakupan dan cara baca
+            </summary>
+            <dl class="mt-2 space-y-1 text-siris-muted">
+              <div v-if="item.value.numerator != null && item.value.denominator != null">
+                <dt class="inline">
+                  Pembilang / penyebut
+                </dt><dd class="inline">
+                  {{ ratio(item.value) }}
+                </dd>
+              </div>
+              <div v-if="item.value.population_count != null">
+                <dt class="inline">
+                  Populasi evaluasi
+                </dt><dd class="inline">
+                  {{ item.value.population_count }}
+                </dd>
+              </div>
+              <div v-if="item.value.cohort_anchor">
+                <dt class="inline">
+                  Dasar periode
+                </dt><dd class="inline">
+                  {{ businessLabel(item.value.cohort_anchor) }}
+                </dd>
+              </div>
+              <div v-if="item.value.period">
+                <dt class="inline">
+                  Periode
+                </dt><dd class="inline">
+                  {{ item.value.period.from ? formatDate(item.value.period.from) : 'Awal data tersedia' }} s.d. {{ formatDate(item.value.period.to) }} WIB
+                </dd>
+              </div>
+              <div v-if="item.value.time_basis">
+                <dt class="inline">
+                  Basis waktu
+                </dt><dd class="inline">
+                  {{ businessLabel(item.value.time_basis) }}
+                </dd>
+              </div>
+              <div v-if="item.value.rules_version">
+                <dt class="inline">
+                  Versi aturan
+                </dt><dd class="inline">
+                  {{ item.value.rules_version }}
+                </dd>
+              </div>
+            </dl>
             <ul
-              v-if="item.result.exclusions.length"
-              class="mt-2 space-y-1 text-xs text-siris-muted"
+              v-if="item.value.exclusions.length"
+              class="mt-2 list-inside list-disc text-siris-muted"
             >
               <li
-                v-for="exclusion in item.result.exclusions"
-                :key="exclusion.reason"
+                v-for="reason in item.value.exclusions"
+                :key="reason.reason"
               >
-                {{ exclusion.reason }}: {{ exclusion.count }}
+                {{ businessLabel(reason.reason) }} · {{ reason.count }}
               </li>
             </ul>
-          </article>
-          <article class="rounded-lg border border-siris-border p-4">
-            <div class="flex items-center justify-between">
-              <h2 class="text-sm font-semibold text-siris-ink">
-                S-FILL — Keterisian jumlah
-              </h2>
-              <BarChart3
-                class="h-4 w-4 text-siris-muted"
-                aria-hidden="true"
-              />
-            </div>
-            <p class="mt-2 text-2xl font-bold text-siris-ink">
-              {{ data.s_fill.length }}
-            </p>
-            <p class="mt-1 text-xs text-siris-muted">
-              grup supplier / material / UOM
-            </p>
-            <p class="mt-2 text-xs text-siris-muted">
-              Nilai S-FILL per grup ditampilkan pada tabel di bawah.
-            </p>
-          </article>
-        </div>
-
-        <section class="space-y-3">
-          <h2 class="text-lg font-semibold text-siris-ink">
-            S-FILL per supplier, material, dan satuan
-          </h2>
-          <div
-            v-if="data.s_fill.length === 0"
-            role="status"
-            class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
-          >
-            Tidak ada grup S-FILL yang dapat dihitung dari data UJI ini.
-          </div>
-          <div
-            v-else
-            class="overflow-x-auto rounded border border-siris-border"
-          >
-            <table class="min-w-full text-left text-sm">
-              <caption class="sr-only">
-                Nilai S-FILL per grup
-              </caption>
-              <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
-                <tr>
-                  <th
-                    scope="col"
-                    class="px-3 py-2"
-                  >
-                    Supplier
-                  </th>
-                  <th
-                    scope="col"
-                    class="px-3 py-2"
-                  >
-                    Material
-                  </th>
-                  <th
-                    scope="col"
-                    class="px-3 py-2"
-                  >
-                    UOM
-                  </th>
-                  <th
-                    scope="col"
-                    class="px-3 py-2"
-                  >
-                    Nilai
-                  </th>
-                  <th
-                    scope="col"
-                    class="px-3 py-2"
-                  >
-                    Terisi / Diharapkan
-                  </th>
-                  <th
-                    scope="col"
-                    class="px-3 py-2"
-                  >
-                    Dikecualikan
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="fill in data.s_fill"
-                  :key="`${fill.group.supplier_code}|${fill.group.material_code}|${fill.group.uom}`"
-                  class="border-t border-siris-border"
+          </details>
+        </article>
+      </div>
+      <section class="space-y-2">
+        <h2 class="font-bold text-siris-ink">
+          S-FILL per supplier, material, dan satuan
+        </h2>
+        <p
+          v-if="!data.s_fill.length"
+          class="text-sm text-siris-muted"
+        >
+          Belum ada kelompok S-FILL untuk halaman dan periode ini.
+        </p>
+        <div
+          v-else
+          class="overflow-x-auto rounded-lg border border-siris-border"
+        >
+          <table class="w-full min-w-[39rem] text-left text-sm">
+            <thead class="bg-siris-canvas">
+              <tr>
+                <th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
                 >
-                  <td class="px-3 py-3">
-                    {{ fill.group.supplier_code }}
-                  </td>
-                  <td class="px-3 py-3">
-                    {{ fill.group.material_code }}
-                  </td>
-                  <td class="px-3 py-3">
-                    {{ fill.group.uom }}
-                  </td>
-                  <td class="px-3 py-3 font-semibold">
-                    {{ formatValue(fill) }}
-                  </td>
-                  <td class="px-3 py-3">
-                    {{ fraction(fill) }}
-                  </td>
-                  <td class="px-3 py-3">
-                    {{ fill.excluded_count }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="space-y-2">
-          <h2 class="text-sm font-semibold text-siris-ink">
-            Keputusan yang masih terbuka
-          </h2>
-          <ul class="list-inside list-disc space-y-1 rounded border border-siris-warning bg-siris-warning-bg p-3 text-xs text-siris-warning">
-            <li
-              v-for="decision in data.open_decisions"
-              :key="decision"
+                  Supplier
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Material
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Satuan
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Nilai
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Terisi / kebutuhan
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Cakupan
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="fill in data.s_fill"
+                :key="JSON.stringify(fill.group)"
+                class="border-t border-siris-border transition-colors hover:bg-siris-canvas"
+              >
+                <td class="p-3">
+                  {{ fill.group.supplier_code }}
+                </td><td class="p-3">
+                  {{ fill.group.material_code }}
+                </td><td class="p-3">
+                  {{ fill.group.uom }}
+                </td>
+                <td class="p-3 font-semibold">
+                  {{ formatValue(fill) }}
+                </td><td class="p-3">
+                  {{ fillRatio(fill) }}
+                </td>
+                <td class="p-3">
+                  {{ fill.eligible_count ?? '—' }} memenuhi syarat · {{ fill.excluded_count }} dikecualikan
+                  <details v-if="fill.exclusions.length">
+                    <summary class="cursor-pointer">
+                      Alasan
+                    </summary><p
+                      v-for="reason in fill.exclusions"
+                      :key="reason.reason"
+                    >
+                      {{ businessLabel(reason.reason) }} · {{ reason.count }}
+                    </p>
+                  </details>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <details
+        v-if="data.inbound_facts?.length"
+        class="rounded-lg border border-siris-border p-3 text-sm"
+      >
+        <summary class="cursor-pointer font-semibold text-siris-primary">
+          Referensi inbound pada halaman ini
+        </summary>
+        <ul class="mt-2 divide-y divide-siris-border">
+          <li
+            v-for="fact in data.inbound_facts"
+            :key="fact.inbound_id"
+            class="py-2"
+          >
+            <RouterLink
+              v-if="canTrace"
+              :to="inboundHistoryLink(fact, sessionStore.state.activeWarehouseId, data.as_of)"
+              class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
             >
-              {{ decision }}
-            </li>
-          </ul>
-        </section>
-      </template>
-    </section>
-  </div>
+              {{ fact.source_ref }}
+            </RouterLink>
+            <strong v-else>{{ fact.source_ref }}</strong> · {{ businessLabel(fact.lifecycle) }} · Janji efektif {{ fact.effective_commitment ? formatDate(fact.effective_commitment.promised_date) : 'Belum tersedia' }}
+          </li>
+        </ul>
+      </details>
+      <nav
+        v-if="data.pagination && totalPages > 1"
+        aria-label="Halaman rincian supplier"
+        class="flex flex-wrap items-center gap-3 text-sm"
+      >
+        <button
+          type="button"
+          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="data.pagination.page <= 1"
+          @click="load(data.pagination.page - 1)"
+        >
+          Sebelumnya
+        </button>
+        <span>Halaman {{ data.pagination.page }} dari {{ totalPages }}</span>
+        <button
+          type="button"
+          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="data.pagination.page >= totalPages"
+          @click="load(data.pagination.page + 1)"
+        >
+          Berikutnya
+        </button>
+      </nav>
+      <details
+        v-if="data.open_decisions?.length"
+        class="text-sm text-siris-muted"
+      >
+        <summary class="cursor-pointer">
+          Keputusan yang masih terbuka
+        </summary><ul class="mt-2 list-inside list-disc">
+          <li
+            v-for="decision in data.open_decisions"
+            :key="decision"
+          >
+            {{ decision }}
+          </li>
+        </ul>
+      </details>
+    </template>
+  </section>
 </template>

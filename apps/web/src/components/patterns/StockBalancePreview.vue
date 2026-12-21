@@ -42,7 +42,7 @@ const partial = computed(
   () => props.rowCount !== undefined && props.rowCount !== props.rows.length,
 );
 const cells = computed(() =>
-  props.rows.map((row) => ({ row, quantity: formatQuantity(row.systemQuantity) })),
+  props.rows.map((row) => ({ row, quantity: formatQuantity(row.systemQuantity), available: formatQuantity(row.availableQuantity) })),
 );
 </script>
 
@@ -137,7 +137,13 @@ const cells = computed(() =>
                 scope="col"
                 class="siris-stock-preview__num"
               >
-                Saldo sistem
+                Saldo sistem (QTY AKHIR)
+              </th>
+              <th
+                scope="col"
+                class="siris-stock-preview__num"
+              >
+                Kuantitas tersedia (QTY TERSEDIA)
               </th>
             </tr>
           </thead>
@@ -162,6 +168,9 @@ const cells = computed(() =>
                   class="siris-stock-preview__invalid"
                 >Nilai tidak valid: {{ item.quantity.raw }}</span>
               </td>
+              <td class="siris-stock-preview__num">
+                {{ item.available.kind === 'value' ? item.available.text : item.available.kind === 'invalid' ? 'Nilai tidak valid' : 'Tidak tersedia' }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -182,7 +191,7 @@ const cells = computed(() =>
   margin: 0;
   font-size: var(--type-h4-size);
   line-height: var(--type-h4-line-height);
-  font-weight: var(--type-h4-weight);
+  font-weight: 700;
   color: var(--color-fg-default);
 }
 
@@ -203,6 +212,7 @@ const cells = computed(() =>
 
 .siris-stock-preview__meta dd {
   margin: 0;
+  font-weight: 600;
 }
 
 .siris-stock-preview__notice,
@@ -213,10 +223,11 @@ const cells = computed(() =>
   color: var(--color-fg-default);
 }
 
+/* Message Strip Horizon (warning). */
 .siris-stock-preview__notice {
   padding: var(--space-s8) var(--space-s12);
-  border: var(--border-default) solid var(--color-border-default);
-  border-radius: var(--radius-surface);
+  border: var(--border-default) solid var(--color-feedback-warning-fg);
+  border-radius: 0.5rem;
   background-color: var(--color-feedback-warning-bg);
   color: var(--color-feedback-warning-fg);
 }
@@ -224,9 +235,10 @@ const cells = computed(() =>
 .siris-stock-preview__scroll {
   overflow-x: auto;
   border: var(--border-default) solid var(--color-border-default);
-  border-radius: var(--radius-surface);
+  border-radius: 0.75rem;
 }
 
+/* Tabel Horizon: header tebal, hanya garis horizontal, baris menyorot saat hover, tinggi baris 2.75rem. */
 .siris-stock-preview__table {
   inline-size: 100%;
   border-collapse: collapse;
@@ -236,17 +248,28 @@ const cells = computed(() =>
 
 .siris-stock-preview__table th,
 .siris-stock-preview__table td {
+  block-size: 2.75rem;
   min-inline-size: var(--layout-table-cell-min);
   padding: var(--table-cell-padding);
   border-block-end: var(--border-default) solid var(--color-border-default);
   text-align: start;
-  vertical-align: top;
+  vertical-align: middle;
   overflow-wrap: anywhere;
+}
+
+.siris-stock-preview__table tbody tr:last-child td {
+  border-block-end: 0;
 }
 
 .siris-stock-preview__table th {
   background-color: var(--table-header);
-  font-weight: var(--type-label-weight);
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  .siris-stock-preview__table tbody tr:hover td {
+    background-color: var(--color-bg-hover);
+  }
 }
 
 .siris-stock-preview__table .siris-stock-preview__num {
@@ -260,6 +283,6 @@ const cells = computed(() =>
 
 .siris-stock-preview__invalid {
   color: var(--color-feedback-danger-fg);
-  font-weight: var(--type-label-weight);
+  font-weight: 700;
 }
 </style>

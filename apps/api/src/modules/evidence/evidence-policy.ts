@@ -62,3 +62,11 @@ export function checkEvidenceUploadAccess(
   }
   return { ok: true };
 }
+
+export function safeEvidenceFilename(name: string | null, media: EvidenceMime) {
+  const leaf = name?.split(/[\\/]/).at(-1) ?? '';
+  const stem = leaf.replace(/\.[^.]*$/, '').normalize('NFKC').replace(/[^a-zA-Z0-9 _.-]/g, '_')
+    .trim().replace(/^\.+|\.+$/g, '').slice(0, 140) || 'evidence-uji';
+  const extension = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' }[media];
+  return stem + extension;
+}

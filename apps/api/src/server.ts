@@ -1,38 +1,57 @@
 import http from 'node:http';
 import { app } from './app.js';
 import { env } from './config/env.js';
-import { closeDbPool } from './shared/db/pool.js';
+import { configuredEvidenceStorage, startEvidenceMaintenance } from './modules/evidence/evidence-runtime.js';
+import { closeDbPool, getDbPool } from './shared/db/pool.js';
 
 const server = http.createServer(app);
+let stopEvidenceMaintenance: (() => Promise<void>) | undefined;
+let shuttingDown = false;
 
-server.listen(env.PORT, () => {
-  console.log(`[SIRIS API] Server berjalan pada http://localhost:${env.PORT}`);
-  console.log(`[SIRIS API] Environment: ${env.NODE_ENV} | Timezone: ${env.APP_TIMEZONE}`);
-  console.log(`[SIRIS API] Health endpoint: http://localhost:${env.PORT}/health`);
-  console.log(`[SIRIS API] API v1 base: http://localhost:${env.PORT}${env.API_PREFIX}`);
-});
-
-// Graceful shutdown
-async function gracefulShutdown(signal: string): Promise<void> {
-  console.log(`\n[SIRIS API] Menerima sinyal ${signal}. Memulai graceful shutdown...`);
-
-  server.close(async () => {
-    console.log('[SIRIS API] Server HTTP telah ditutup.');
-    try {
-      await closeDbPool();
-      console.log('[SIRIS API] Koneksi database ditutup.');
-    } catch (err) {
-      console.error('[SIRIS API] Gagal menutup database pool:', err);
-    }
-    process.exit(0);
-  });
-
-  // Timeout paksa jika shutdown tertahan lebih dari 10 detik
-  setTimeout(() => {
-    console.error('[SIRIS API] Batas waktu graceful shutdown terlampaui. Memaksa keluar.');
+async function shutdown(reason: string, exitCode: number) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  app.locals.draining = true;
+  console.info(JSON.stringify({ event: 'API_SHUTDOWN', reason }));
+  const timeout = setTimeout(() => {
+    console.error(JSON.stringify({ event: 'API_SHUTDOWN_TIMEOUT' }));
+    server.closeAllConnections();
     process.exit(1);
-  }, 10000).unref();
+  }, 10_000).unref();
+  try {
+    const draining = server.listening ? new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+      server.closeIdleConnections();
+    }) : Promise.resolve();
+    const settled = await Promise.allSettled([draining, stopEvidenceMaintenance?.()]);
+    if (settled.some((result) => result.status === 'rejected')) exitCode = 1;
+    await closeDbPool();
+  } catch {
+    console.error(JSON.stringify({ event: 'API_SHUTDOWN_FAILED' }));
+    exitCode = 1;
+  } finally {
+    clearTimeout(timeout);
+    process.exitCode = exitCode;
+  }
 }
 
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+server.on('error', (error: NodeJS.ErrnoException) => {
+  const reason = error.code === 'EADDRINUSE' || error.code === 'EACCES' ? error.code : 'HTTP_SERVER_ERROR';
+  console.error(JSON.stringify({ event: 'API_LISTEN_FAILED', reason, port: env.PORT }));
+  void shutdown(reason, 1);
+});
+process.on('SIGTERM', () => { void shutdown('SIGTERM', 0); });
+process.on('SIGINT', () => { void shutdown('SIGINT', 0); });
+
+server.listen(env.PORT, () => {
+  console.info(JSON.stringify({ event: 'API_LISTENING', port: env.PORT, api_prefix: env.API_PREFIX }));
+  try {
+    const storage = configuredEvidenceStorage(env.PRIVATE_STORAGE_ROOT);
+    if (env.SIRIS_UJI_AUTH_ENABLED && env.DATABASE_URL && storage) {
+      stopEvidenceMaintenance = startEvidenceMaintenance(getDbPool(), storage);
+    }
+  } catch {
+    console.error(JSON.stringify({ event: 'EVIDENCE_MAINTENANCE_START_FAILED' }));
+    void shutdown('EVIDENCE_MAINTENANCE_START_FAILED', 1);
+  }
+});

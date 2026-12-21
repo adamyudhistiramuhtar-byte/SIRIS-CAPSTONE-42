@@ -48,6 +48,13 @@ dumps/
 *.sql
 !database/migrations/**/*.sql
 !database/seeds/**/*.sql
+!database/preflight/evidence_audit.sql
+!database/preflight/import_integrity.sql
+!database/preflight/inbound_lifecycle.sql
+!database/preflight/inventory_reconciliation.sql
+/credential.md
+# Paket demo lokal memuat ekstrak sumber dan lampiran di luar repositori.
+/SIRIS_PAKET_DEMO_UJI/
 # Berkas mitra/binary memerlukan review dan pengecualian spesifik sebelum tracking.
 *.csv
 *.tsv

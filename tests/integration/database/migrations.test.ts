@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
+import { readMigrations, runMigrations } from '../../../scripts/migration-runner.mjs';
 import { resolveDestructiveMigrationTarget, type MigrationTestTarget } from './migration-guard.js';
 
 /**
@@ -179,9 +180,18 @@ describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisola
   });
 
   describe('instalasi bersih', () => {
-    it('menerapkan seluruh migrasi dan seed, lalu reapply tanpa error dan tanpa duplikasi', async () => {
-      await isolated(async () => {
-        await applyAll(client);
+    it('menerapkan seluruh migrasi dan seed, lalu runner no-op tanpa duplikasi', async () => {
+      await committed(async () => {
+        const migrations = await readMigrations(`${databaseDir}migrations`);
+        const reports: string[] = [];
+        const run = () => runMigrations(client, migrations, (message: string) => reports.push(message));
+        await run();
+        for (const name of sqlFileNames('seeds')) await client.query(sql('seeds', name));
+        expect(reports).toEqual(migrations.map(({ filename }: { filename: string }) => `APPLIED ${filename}`));
+        const journal = () => client.query('SELECT * FROM siris_schema_migrations ORDER BY filename').then(({ rows }) => rows);
+        const recorded = await journal();
+        expect(recorded).toHaveLength(migrations.length);
+        expect(recorded.every(({ content_hash }) => /^[0-9a-f]{64}$/.test(content_hash))).toBe(true);
         const count = async () =>
           (
             await client.query<{ total: string }>(
@@ -189,15 +199,25 @@ describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisola
             )
           ).rows[0].total;
         const before = await count();
-        await applyAll(client);
+        reports.length = 0;
+        await run();
+        expect(reports).toEqual([]);
+        expect(await journal()).toEqual(recorded);
         expect(await count()).toBe(before);
 
         const batchColumns = await columns(client, 'import_batches');
         expect(batchColumns).toContain('kind');
         expect(batchColumns).not.toContain('import_type');
-        for (const table of ['users', 'warehouses', 'user_warehouses', 'materials', 'suppliers']) {
+        for (const table of ['users', 'warehouses', 'user_warehouses', 'materials', 'suppliers', 'evidence_upload_jobs', 'audit_event_batches']) {
           expect(await columns(client, table)).not.toHaveLength(0);
         }
+        const { rows: indexes } = await client.query(
+          'SELECT indexname FROM pg_indexes WHERE schemaname=current_schema()',
+        );
+        expect(indexes.map(({ indexname }) => indexname)).toEqual(expect.arrayContaining([
+          'uq_receiving_correction_target', 'uq_reconciliation_pair_rules',
+          'idx_evidence_jobs_runnable', 'idx_audit_event_batches_lookup',
+        ]));
       });
     });
 
@@ -258,8 +278,11 @@ describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisola
 
   describe('upgrade dari migrasi 001 lama (import_type)', () => {
     it('memetakan nilai lama, mempertahankan data dan FK, serta aman di-reapply', async () => {
-      await isolated(async () => {
-        await client.query(sql('migrations', '001_initial_schema.sql'));
+      await committed(async () => {
+        const migrations = await readMigrations(`${databaseDir}migrations`);
+        const reports: string[] = [];
+        const log = (message: string) => reports.push(message);
+        await runMigrations(client, migrations.slice(0, 1), log);
         await client.query(sql('seeds', '001_initial_seed.sql'));
         const legacy = await insertLegacyBatches();
         const firstBatch = [...legacy.keys()][0];
@@ -273,7 +296,9 @@ describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisola
           [firstBatch, stagingRows[0].id],
         );
 
-        await applyAll(client);
+        reports.length = 0;
+        await runMigrations(client, migrations, log);
+        expect(reports).toEqual(migrations.slice(1).map(({ filename }: { filename: string }) => `APPLIED ${filename}`));
 
         const batchColumns = await columns(client, 'import_batches');
         expect(batchColumns).toContain('kind');
@@ -290,25 +315,138 @@ describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisola
            JOIN import_batches b ON b.id = s.batch_id AND b.id = v.batch_id`,
         );
         expect(linked[0].total).toBe('1');
-        await expectSqlState(
-          client,
+        await expect(client.query(
           `INSERT INTO staging_rows (batch_id, row_number, raw_payload)
            VALUES ('49999999-0000-4000-8000-000000000000', 1, '{}')`,
-          '23503',
-        );
-        await expectSqlState(
-          client,
+        )).rejects.toMatchObject({ code: '23503' });
+        await expect(client.query(
           `INSERT INTO import_batches (warehouse_id, kind, mode, file_name, file_size_bytes)
            VALUES ('${UJI_WAREHOUSE}', 'INBOUND_REFERENCE', 'UJI', 'UJI-x.csv', 1)`,
-          '23514',
-        );
+        )).rejects.toMatchObject({ code: '23514' });
 
-        await applyAll(client);
+        reports.length = 0;
+        await runMigrations(client, migrations, log);
+        expect(reports).toEqual([]);
         const { rows: again } = await client.query<{ id: string; kind: string }>(
           'SELECT id, kind FROM import_batches ORDER BY id',
         );
         expect(again).toEqual(rows);
       });
+    });
+  });
+
+  it('menjaga fakta legacy saat upgrade 018 → 019 → 020 → 021 → 022 → 023', async () => {
+    await committed(async () => {
+      const migrations = await readMigrations(`${databaseDir}migrations`);
+      const advance = async (version: number, expected: string[]) => {
+        const reports: string[] = [];
+        await runMigrations(client, migrations.filter(({ filename }: { filename: string }) =>
+          Number(filename.slice(0, 3)) <= version), (message: string) => reports.push(message));
+        expect(reports.map((message) => message.slice(8, 11))).toEqual(expected);
+      };
+      await advance(18, Array.from({ length: 18 }, (_, index) => String(index + 1).padStart(3, '0')));
+      for (const name of sqlFileNames('seeds')) await client.query(sql('seeds', name));
+      await client.query(`
+        INSERT INTO users (username,password_hash,full_name,role) VALUES ('legacy-fixture','disabled-fixture','Legacy fixture','WAREHOUSE');
+        INSERT INTO idempotency_records (actor_id,idempotency_key,action_type,status,response_payload,expires_at)
+          SELECT id,'legacy-fixture','COMMIT','COMPLETED','{"retained":true}',CURRENT_TIMESTAMP+INTERVAL '1 day'
+          FROM users WHERE username='legacy-fixture';`);
+      const projection = async (table: string) => (await client.query(
+        `SELECT to_jsonb(t) AS fact FROM ${table} t ORDER BY id`,
+      )).rows.map(({ fact }) => fact);
+      const legacyKey = await projection('idempotency_records');
+      await advance(19, ['019']);
+      expect(await projection('idempotency_records')).toEqual(legacyKey.map((fact) => ({
+        ...fact, mode: null, warehouse_id: null, request_hash: null,
+      })));
+
+      await client.query(`
+        INSERT INTO cutoff_contexts (warehouse_id,cutoff_date,cutoff_time,mode,status)
+          VALUES ('${UJI_WAREHOUSE}','2026-10-01','23:59','UJI','SIMULATED');
+        INSERT INTO import_batches (warehouse_id,kind,mode,status,cutoff_id,file_name,file_size_bytes)
+          SELECT warehouse_id, k, mode, 'COMMITTED', id, k || '.csv', 1
+          FROM cutoff_contexts CROSS JOIN (VALUES ('STOCK'),('COUNT'),('EXPECTED'),('RECEIVING')) AS kinds(k);
+        INSERT INTO staging_rows (batch_id,row_number,raw_payload)
+          SELECT id,n,'{}' FROM import_batches CROSS JOIN (VALUES (1),(2)) AS row_ids(n);
+        INSERT INTO stock_snapshots (batch_id,cutoff_id) SELECT id,cutoff_id FROM import_batches WHERE kind='STOCK';
+        INSERT INTO count_sessions (batch_id,cutoff_id) SELECT id,cutoff_id FROM import_batches WHERE kind='COUNT';
+        INSERT INTO stock_lines (snapshot_id,material_id,uom,system_quantity,source_row_id)
+          SELECT s.id,m.id,'KG',10,r.id FROM stock_snapshots s JOIN staging_rows r ON r.batch_id=s.batch_id
+          CROSS JOIN materials m WHERE r.row_number=1 AND m.code='UJI-MAT-01';
+        INSERT INTO count_lines (session_id,material_id,uom,is_counted,physical_quantity,source_row_id)
+          SELECT s.id,m.id,CASE r.row_number WHEN 1 THEN 'KG' ELSE 'PCS' END,true,8,r.id
+          FROM count_sessions s JOIN staging_rows r ON r.batch_id=s.batch_id CROSS JOIN materials m
+          WHERE m.code='UJI-MAT-01';
+        INSERT INTO inbound_references (warehouse_id,mode,source_ref,material_id,supplier_id,uom,requested_date,expected_quantity,source_row_id)
+          SELECT b.warehouse_id,b.mode,'LEGACY-LINE',m.id,s.id,'KG','2026-10-01',10,r.id
+          FROM import_batches b JOIN staging_rows r ON r.batch_id=b.id CROSS JOIN materials m CROSS JOIN suppliers s
+          WHERE b.kind='EXPECTED' AND r.row_number=1 AND m.code='UJI-MAT-01' AND s.code='UJI-SUP-01';
+        INSERT INTO receiving_events (inbound_id,event_ref,received_quantity,uom,received_at,is_closing,closing_reference,source_row_id)
+          SELECT i.id,'LEGACY-RECEIPT-' || r.row_number,4,'KG',
+            '2026-10-01T10:00:00Z'::timestamptz + r.row_number * interval '1 hour',
+            r.row_number=1,CASE r.row_number WHEN 1 THEN 'LEGACY-CLOSE' END,r.id
+          FROM inbound_references i CROSS JOIN import_batches b JOIN staging_rows r ON r.batch_id=b.id WHERE b.kind='RECEIVING';
+        INSERT INTO reconciliation_runs (stock_snapshot_id,count_session_id,created_by,rule_version)
+          SELECT s.id,c.id,u.id,'LEGACY' FROM stock_snapshots s CROSS JOIN count_sessions c CROSS JOIN users u;
+        INSERT INTO reconciliation_lines (run_id,material_id,stock_line_id,count_line_id,status,variance)
+          SELECT r.id,s.material_id,s.id,c.id,'DISCREPANCY',-2
+          FROM reconciliation_runs r CROSS JOIN stock_lines s CROSS JOIN count_lines c WHERE c.uom='KG';
+        INSERT INTO evidence (stock_line_id,file_name,media_type,size_bytes,file_hash,private_storage_key,created_by)
+          SELECT s.id,'legacy.pdf','application/pdf',1,repeat('a',64),uuid_generate_v4(),u.id
+          FROM stock_lines s CROSS JOIN users u;
+        INSERT INTO audit_events(warehouse_id,mode,batch_id,action,outcome,correlation_id)
+          VALUES ('${UJI_WAREHOUSE}','UJI',uuid_generate_v4(),'import.commit','SUCCESS',uuid_generate_v4());`);
+      const counts = await projection('count_lines');
+      const receipts = await projection('receiving_events');
+      const runs = await projection('reconciliation_runs');
+      const lines = await projection('reconciliation_lines');
+      const evidence = await projection('evidence');
+      const audit = await projection('audit_events');
+      expect(counts).toHaveLength(2);
+      expect(receipts).toHaveLength(2);
+      for (const facts of [legacyKey, runs, lines, evidence, audit]) expect(facts).toHaveLength(1);
+
+      await advance(20, ['020']);
+      await advance(21, ['021']);
+      expect(await projection('receiving_events')).toEqual(receipts.map((fact) => ({
+        ...fact, supersedes_receiving_id: null, correction_event_at: null,
+      })));
+      await advance(22, ['022']);
+      expect(await projection('count_lines')).toEqual(counts);
+      expect(await projection('reconciliation_runs')).toEqual(runs.map((fact) => ({
+        ...fact, pair_fingerprint: null, pair_context: null, result_summary: null, writer_xid: null,
+      })));
+      expect(await projection('reconciliation_lines')).toEqual(lines.map((fact) => ({ ...fact, reason: null })));
+      await advance(23, ['023']);
+      expect(await projection('evidence')).toEqual(evidence.map((fact) => ({
+        ...fact, storage_state: 'LEGACY_UNVERIFIED', verified_at: null,
+      })));
+      expect(await projection('audit_events')).toEqual(audit.map((fact) => ({
+        ...fact, actor_kind: null, rules_version: null,
+      })));
+      expect((await client.query('SELECT event_id FROM audit_event_batches')).rows).toEqual([]);
+      await advance(23, []);
+    });
+  });
+
+  it('rolls back DDL plus journal on failure, retries, and rejects checksum drift', async () => {
+    await committed(async () => {
+      const filename = '001_failure_fixture.sql';
+      const migration = { filename, sql: 'CREATE TABLE migration_probe (id int PRIMARY KEY); SELECT 1 / 0;' };
+      const reports: string[] = [];
+      const log = (message: string) => reports.push(message);
+      await expect(runMigrations(client, [migration], log)).rejects.toMatchObject({
+        cause: { code: '22012' },
+      });
+      expect(reports).toEqual([]);
+      expect(await columns(client, 'migration_probe')).toEqual([]);
+      expect((await client.query('SELECT filename FROM siris_schema_migrations')).rows).toEqual([]);
+      const repaired = { ...migration, sql: 'CREATE TABLE migration_probe (id int PRIMARY KEY);' };
+      await runMigrations(client, [repaired], log);
+      expect(reports).toEqual([`APPLIED ${filename}`]);
+      expect(await columns(client, 'migration_probe')).toEqual(['id']);
+      await expect(runMigrations(client, [migration], log)).rejects.toThrow('Migration content drift detected');
+      expect((await client.query('SELECT filename FROM siris_schema_migrations')).rows).toEqual([{ filename }]);
     });
   });
 
@@ -493,6 +631,13 @@ describe.skipIf(!runtimeUrl)('SRS-44 role runtime database bukan superuser', () 
   it('tidak dapat membuat objek pada schema public', async () => {
     const { rows } = await client.query<{ allowed: boolean }>(
       "SELECT has_schema_privilege(current_user, 'public', 'CREATE') AS allowed",
+    );
+    expect(rows[0].allowed).toBe(false);
+  });
+
+  it('tidak dapat membaca atau menulis migration journal sebagai role aplikasi', async () => {
+    const { rows } = await client.query<{ allowed: boolean }>(
+      "SELECT has_table_privilege(current_user, 'public.siris_schema_migrations', 'SELECT,INSERT,UPDATE,DELETE') AS allowed",
     );
     expect(rows[0].allowed).toBe(false);
   });

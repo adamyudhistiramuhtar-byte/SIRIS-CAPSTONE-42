@@ -1,4 +1,6 @@
+import { readInventoryBasis } from '../inventory/inventory-basis.js';
 import type { PoolClient } from 'pg';
+import { parseQuantity } from '../../shared/quantity.js';
 import { AppError, ConflictError } from '../../errors/app-error.js';
 import type { DomainCommitContext, DomainCommitWriter } from './domain-commit.js';
 import type { ImportKind } from './staging-contract.js';
@@ -23,14 +25,14 @@ function requiredString(value: unknown, field: string): string {
 }
 
 function requiredDecimal(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !/^-?(?:0|[1-9]\d{0,13})(?:\.\d{1,6})?$/.test(value)) {
+  if (typeof value !== 'string' || /^-?0[0-9]/.test(value) || parseQuantity(value) === null) {
     throw invalidMetadata(`Field ${field} wajib berupa desimal yang valid.`);
   }
   return value;
 }
 
 async function readRows(client: PoolClient, context: DomainCommitContext): Promise<StoredValidationRow[]> {
-  return PostgresImportStagingRepository.readRows(client, context.batch.batch_id);
+  return [...(context.rows ?? await PostgresImportStagingRepository.readRows(client, context.batch.batch_id))];
 }
 
 async function resolveMaterialId(client: PoolClient, code: string, mode: 'UJI'): Promise<string> {
@@ -43,14 +45,14 @@ async function resolveMaterialId(client: PoolClient, code: string, mode: 'UJI'):
   return material.id;
 }
 
-async function resolveSupplierId(client: PoolClient, code: string, mode: 'UJI'): Promise<string> {
-  const result = await client.query<{ id: string }>(
-    'SELECT id::text AS id FROM suppliers WHERE code = $1 AND mode = $2',
+async function resolveSupplier(client: PoolClient, code: string, mode: 'UJI'): Promise<{ id: string; name: string }> {
+  const result = await client.query<{ id: string; name: string }>(
+    'SELECT id::text AS id, name FROM suppliers WHERE code = $1 AND mode = $2',
     [code, mode],
   );
   const supplier = result.rows[0];
   if (!supplier) throw invalidMetadata(`Supplier ${code} tidak ditemukan pada master UJI.`);
-  return supplier.id;
+  return supplier;
 }
 
 async function resolveInboundId(
@@ -82,15 +84,17 @@ async function writeExpected(client: PoolClient, context: DomainCommitContext): 
       throw stateConflict(`Kuantitas EXPECTED ${sourceRef} tidak boleh negatif.`);
     }
     const materialId = await resolveMaterialId(client, materialCode, 'UJI');
-    const supplierId = await resolveSupplierId(client, supplierCode, 'UJI');
+    const supplier = await resolveSupplier(client, supplierCode, 'UJI');
     try {
       await client.query(
         `INSERT INTO inbound_references
            (warehouse_id, mode, source_ref, material_id, supplier_id, uom,
-            requested_date, expected_quantity, source_row_id)
-         VALUES ($1, 'UJI', $2, $3, $4, $5, $6, $7, $8)`,
-        [context.batch.warehouse_id, sourceRef, materialId, supplierId, uom,
-          requestedDate, expectedQuantity, row.id],
+            requested_date, expected_quantity, source_row_id, material_code_at_import,
+            supplier_code_at_import, supplier_name_at_import, release_date)
+         VALUES ($1, 'UJI', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [context.batch.warehouse_id, sourceRef, materialId, supplier.id, uom,
+          requestedDate, expectedQuantity, row.id, materialCode, supplierCode, supplier.name ?? null,
+          normalized.release_date ?? null],
       );
     } catch (error) {
       if ((error as { code?: string }).code === '23505') {
@@ -134,6 +138,7 @@ async function writeCommitment(client: PoolClient, context: DomainCommitContext)
       if ((error as { code?: string }).code === '23505') {
         throw stateConflict(`Event komitmen ${eventRef} duplikat atau INITIAL ganda.`);
       }
+      if ((error as { code?: string }).code === '23514') throw stateConflict('Lifecycle inbound menolak event komitmen.');
       throw error;
     }
     if (eventType === 'INITIAL') seenInitial.add(inboundId);
@@ -169,18 +174,30 @@ async function writeReceiving(client: PoolClient, context: DomainCommitContext):
     if (closing.rowCount) {
       throw stateConflict(`Inbound ${inboundSourceRef} sudah ditutup; koreksi belum diizinkan (OD-06).`);
     }
+    let supersedesId: string | null = null;
+    if (normalized.supersedes_event_ref) {
+      const target = await client.query<{ id: string }>(
+        'SELECT id::text FROM receiving_events WHERE inbound_id=$1 AND event_ref=$2',
+        [inboundId, normalized.supersedes_event_ref],
+      );
+      if (!target.rows[0]) throw stateConflict('Target koreksi tidak ditemukan pada inbound ini.');
+      supersedesId = target.rows[0].id;
+    }
     try {
       await client.query(
         `INSERT INTO receiving_events
            (inbound_id, event_ref, received_quantity, uom, received_at, is_closing,
-            closing_reference, source_row_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            closing_reference, source_row_id, supersedes_receiving_id, correction_event_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
         [inboundId, eventRef, receivedQuantity, uom, receivedAt, isClosing,
-          isClosing ? closingReference : null, row.id],
+          isClosing ? closingReference : null, row.id, supersedesId, normalized.correction_event_at ?? null],
       );
     } catch (error) {
       if ((error as { code?: string }).code === '23505') {
         throw stateConflict(`Event penerimaan ${eventRef} duplikat atau closing ganda.`);
+      }
+      if (['23514', '23503'].includes((error as { code?: string }).code ?? '')) {
+        throw stateConflict('Lifecycle inbound menolak receipt, koreksi, atau closing.');
       }
       throw error;
     }
@@ -204,35 +221,26 @@ async function writeStock(client: PoolClient, context: DomainCommitContext): Pro
     const uom = requiredString(normalized.uom, 'uom');
     const systemQuantity = requiredDecimal(normalized.system_quantity, 'system_quantity');
     const materialId = await resolveMaterialId(client, materialCode, 'UJI');
-    const key = `${materialId}|${uom}`;
-    if (seen.has(key)) throw stateConflict(`Baris stok ${materialCode}/${uom} duplikat.`);
-    seen.add(key);
+    if (seen.has(materialId)) throw stateConflict(`Baris stok ${materialCode}/${uom} duplikat.`);
+    seen.add(materialId);
+    const availableQuantity = normalized.available_quantity == null ? null
+      : requiredDecimal(normalized.available_quantity, 'available_quantity');
     await client.query(
-      `INSERT INTO stock_lines (snapshot_id, material_id, uom, system_quantity, source_row_id)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [snapshotId, materialId, uom, systemQuantity, row.id],
+      `INSERT INTO stock_lines (snapshot_id, material_id, uom, system_quantity, source_row_id, available_quantity)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [snapshotId, materialId, uom, systemQuantity, row.id, availableQuantity],
     );
-    const storedRaw = (row.raw && typeof row.raw === 'object' ? row.raw : {}) as Record<string, unknown>;
-    const raw = (storedRaw.raw && typeof storedRaw.raw === 'object' ? storedRaw.raw : storedRaw) as Record<string, unknown>;
-    const ignored = new Set(['row_number', 'component', 'normalized', 'QTY AKHIR']);
-    for (const [component, value] of Object.entries(raw)) {
-      if (ignored.has(component) || value === null || value === undefined) continue;
-      if (component.length === 0 || component.length > 64) continue;
-      await client.query(
-        `INSERT INTO stock_support_rows (snapshot_id, component, payload, source_row_id)
-         VALUES ($1, $2, $3::jsonb, $4)`,
-        [snapshotId, component, JSON.stringify({ value }), row.id],
-      );
-    }
   }
 }
 
 async function writeCount(client: PoolClient, context: DomainCommitContext): Promise<void> {
   const cutoffId = context.batch.cutoff_id;
   if (!cutoffId) throw stateConflict('Batch COUNT tidak memiliki cutoff UJI.');
+  const plannedCodes = readInventoryBasis(context.batch.metadata, 'COUNT')?.planned_material_codes;
+  const plannedIds = plannedCodes ? await Promise.all(plannedCodes.map((code) => resolveMaterialId(client, code, 'UJI'))) : null;
   const session = await client.query<{ id: string }>(
-    'INSERT INTO count_sessions (batch_id, cutoff_id) VALUES ($1, $2) RETURNING id::text AS id',
-    [context.batch.batch_id, cutoffId],
+    'INSERT INTO count_sessions (batch_id, cutoff_id, planned_material_ids) VALUES ($1, $2, $3) RETURNING id::text AS id',
+    [context.batch.batch_id, cutoffId, plannedIds],
   );
   const sessionId = session.rows[0]?.id;
   if (!sessionId) throw invalidMetadata('Sesi hitung gagal dibuat.');
@@ -253,9 +261,8 @@ async function writeCount(client: PoolClient, context: DomainCommitContext): Pro
       throw invalidMetadata('physical_quantity wajib null bila is_counted=false.');
     }
     const materialId = await resolveMaterialId(client, materialCode, 'UJI');
-    const key = `${materialId}|${uom}`;
-    if (seen.has(key)) throw stateConflict(`Baris hitung ${materialCode}/${uom} duplikat.`);
-    seen.add(key);
+    if (seen.has(materialId)) throw stateConflict(`Baris hitung ${materialCode}/${uom} duplikat.`);
+    seen.add(materialId);
     await client.query(
       `INSERT INTO count_lines (session_id, material_id, uom, is_counted, physical_quantity, source_row_id)
        VALUES ($1, $2, $3, $4, $5, $6)`,

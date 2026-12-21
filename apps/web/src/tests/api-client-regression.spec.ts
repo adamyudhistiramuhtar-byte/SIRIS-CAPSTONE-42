@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiClient, ApiClientError, validateApiBaseUrl } from '../shared/api/client.js';
+import { ApiClient, ApiClientError, invalidateApiSession, setUnauthorizedHandler, validateApiBaseUrl } from '../shared/api/client.js';
 
 // Fixture dan response berikut hanya untuk UJI. Tidak memanggil server atau database.
 function jsonResponse(payload: unknown, status = 200, correlationId = 'uji-correlation') {
@@ -190,7 +190,9 @@ describe('ApiClient: respons dan kegagalan', () => {
     const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(new Headers(options.headers).get('X-Correlation-ID')).toBe('uji-client');
     expect(new Headers(options.headers).get('Idempotency-Key')).toBe('uji-key');
-    expect(options.signal).toBe(controller.signal);
+    expect(options.signal?.aborted).toBe(false);
+    controller.abort();
+    expect(options.signal?.aborted).toBe(true);
   });
 
   it('menolak fragmen agar filter scope tidak tersembunyi setelah tanda pagar', async () => {
@@ -240,4 +242,48 @@ describe('ApiClient: respons dan kegagalan', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('Kontrak transport v1 pada operasi asinkron', () => {
+  it('mempertahankan HTTP 202 dan status pending dari envelope evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      data: { evidence_id: 'uji-evidence', status: 'PENDING_FINALIZE' },
+    }, 202)));
+    const response = await new ApiClient().post('/evidence', new FormData(), { responseFormat: 'envelope' });
+    expect(response).toMatchObject({ status: 202, data: { status: 'PENDING_FINALIZE' } });
+  });
+
+  it('mengabaikan 401 yang baru selesai setelah identitas sesi diganti', async () => {
+    let reply!: (response: ReturnType<typeof jsonResponse>) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { reply = resolve; })));
+    const expire = vi.fn();
+    setUnauthorizedHandler(expire);
+    try {
+      const result = new ApiClient().get('/inventory/snapshots');
+      invalidateApiSession();
+      reply(jsonResponse({ error: { code: 'UNAUTHORIZED', message: 'Expired', correlation_id: 'uji' } }, 401));
+      await expect(result).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+      expect(expire).not.toHaveBeenCalled();
+    } finally {
+      setUnauthorizedHandler(null);
+    }
+  });
+
+  it('memakai error terstruktur yang sama pada unduhan privat', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      error: { code: 'EVIDENCE_NOT_READY', message: 'Pending', correlation_id: 'uji' },
+    }, 409)));
+    await expect(new ApiClient().getBlob('/evidence/uji/content')).rejects.toMatchObject({
+      statusCode: 409, code: 'EVIDENCE_NOT_READY', correlationId: 'uji',
+    });
+  });
+
+  it('membedakan timeout baca dan hasil mutasi yang belum diketahui', async () => {
+    vi.stubGlobal('fetch', vi.fn((_url: string, options: RequestInit) => new Promise((_resolve, reject) => {
+      options.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    })));
+    const client = new ApiClient('/api/v1');
+    await expect(client.get('/uji', { timeoutMs: 1 })).rejects.toMatchObject({ code: 'REQUEST_TIMEOUT' });
+    await expect(client.post('/uji', {}, { timeoutMs: 1 })).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME', outcome: 'unknown' });
+  });
 });

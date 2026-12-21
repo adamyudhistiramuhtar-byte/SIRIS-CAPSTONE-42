@@ -11,7 +11,7 @@ onMounted(() => {
 
 <template>
   <section
-    class="mx-auto max-w-2xl rounded-lg border border-siris-border bg-siris-card p-6"
+    class="mx-auto max-w-2xl rounded-2xl border border-siris-border bg-siris-card p-6 shadow-sm"
     aria-labelledby="not-found-title"
   >
     <div class="flex items-start gap-3">
@@ -24,7 +24,7 @@ onMounted(() => {
           id="not-found-title"
           ref="heading"
           tabindex="-1"
-          class="text-lg font-semibold text-siris-ink focus:outline-none"
+          class="text-lg font-bold text-siris-ink focus:outline-none"
         >
           Halaman tidak ditemukan
         </h2>
@@ -34,7 +34,7 @@ onMounted(() => {
         </p>
         <router-link
           to="/"
-          class="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-siris-primary hover:underline"
+          class="mt-4 inline-flex min-h-9 items-center rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary hover:bg-siris-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2"
         >
           Kembali ke Beranda
         </router-link>

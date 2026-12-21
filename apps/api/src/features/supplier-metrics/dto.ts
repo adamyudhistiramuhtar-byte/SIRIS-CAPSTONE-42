@@ -23,10 +23,9 @@ export interface SupplierMetricsFilterCandidate {
 }
 
 export const SUPPLIER_METRICS_OPEN_DECISIONS: readonly string[] = [
-  'OD-06: eligibility final, bukti completion/release, kebijakan interval tanggal, koreksi event, dan tie-break latest run belum ditutup; seluruh nilai tetap kandidat UJI.',
-  'API-10 GET /inbound/metrics belum disetujui; DTO ini kandidat internal dan belum menjadi kontrak bersama.',
-  'CF-06: aturan expected_quantity nol atau batas presisi belum diputuskan; record terkait dikecualikan dengan alasan eksplisit, bukan dihitung sebagai nol.',
-  'Layar metrik belum diimplementasikan karena kontrak DTO/API belum disetujui.',
+  'OD-06: waktu completion fisik dan otoritas koreksi setelah FINAL masih membutuhkan keputusan.',
+  'Definisi SRC-09 digunakan dalam evaluasi UJI. Populasi, periode baku dan penerapan ACTUAL masih membutuhkan pengesahan.',
+  'CF-06: batas expected_quantity nol tetap memakai aturan kandidat UJI dan dilaporkan sebagai eksklusi.',
 ];
 
 export interface SupplierMetricsDtoCandidate {

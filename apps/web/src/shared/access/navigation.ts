@@ -44,33 +44,33 @@ export const NAVIGATION_GROUPS: readonly NavGroup[] = [
   {
     title: 'Pesanan Masuk',
     items: [
-      { name: 'Impor Referensi Pesanan Masuk', path: '/inbound/import-reference', icon: FileSpreadsheet, ucId: 'UC-01', status: 'available' },
-      { name: 'Impor Jadwal Kedatangan Supplier', path: '/inbound/import-commitment', icon: CalendarCheck, ucId: 'UC-02', status: 'available' },
-      { name: 'Impor Penerimaan Barang', path: '/inbound/import-receiving', icon: PackageCheck, ucId: 'UC-03', status: 'available' },
-      { name: 'Keterlambatan dan Selisih Penerimaan', path: '/inbound/exceptions', icon: AlertTriangle, ucId: 'UC-04', status: 'available' },
-      { name: 'Pemberitahuan Pesanan Masuk', path: '/inbound/notices', icon: Bell, ucId: 'UC-05', status: 'available' },
+      { name: 'Impor Pesanan Masuk', path: '/inbound/import-reference', icon: FileSpreadsheet, ucId: 'UC-01', status: 'available' },
+      { name: 'Impor Jadwal Pemasok', path: '/inbound/import-commitment', icon: CalendarCheck, ucId: 'UC-02', status: 'available' },
+      { name: 'Impor Penerimaan', path: '/inbound/import-receiving', icon: PackageCheck, ucId: 'UC-03', status: 'available' },
+      { name: 'Pemantauan Penerimaan', path: '/inbound/exceptions', icon: AlertTriangle, ucId: 'UC-04', status: 'available' },
+      { name: 'Notifikasi Pesanan Masuk', path: '/inbound/notices', icon: Bell, ucId: 'UC-05', status: 'available' },
       { name: 'Riwayat Pesanan Masuk', path: '/inbound/history', icon: History, ucId: 'UC-07', status: 'available' },
-      { name: 'Kinerja Supplier', path: '/inbound/metrics', icon: BarChart3, ucId: 'UC-08', status: 'available' },
+      { name: 'Kinerja Pemasok', path: '/inbound/metrics', icon: BarChart3, ucId: 'UC-08', status: 'available' },
     ],
   },
   {
     title: 'Persediaan',
     items: [
-      { name: 'Impor Saldo Stok', path: '/inventory/import-stock', icon: Boxes, ucId: 'UC-09', status: 'available' },
-      { name: 'Impor Hasil Stok Opname', path: '/inventory/import-count', icon: ClipboardList, ucId: 'UC-10', status: 'available' },
+      { name: 'Impor Stok Sistem', path: '/inventory/import-stock', icon: Boxes, ucId: 'UC-09', status: 'available' },
+      { name: 'Impor Hasil Opname', path: '/inventory/import-count', icon: ClipboardList, ucId: 'UC-10', status: 'available' },
       { name: 'Bukti Kartu Stok', path: '/inventory/evidence', icon: FileText, ucId: 'UC-11', status: 'available' },
       { name: 'Rekonsiliasi Stok', path: '/inventory/reconcile', icon: GitCompare, ucId: 'UC-12', status: 'available' },
       { name: 'Riwayat Rekonsiliasi', path: '/inventory/history', icon: History, ucId: 'UC-13', status: 'available' },
-      { name: 'Akurasi Persediaan', path: '/inventory/metrics', icon: TrendingUp, ucId: 'UC-14', status: 'available' },
+      { name: 'Akurasi Stok', path: '/inventory/metrics', icon: TrendingUp, ucId: 'UC-14', status: 'available' },
     ],
   },
   {
     title: 'Referensi',
-    items: [{ name: 'Kebutuhan Material Work Order', path: '/materials/work-orders', icon: Boxes, ucId: 'UC-06', status: 'available' }],
+    items: [{ name: 'Kebutuhan Material WO', path: '/materials/work-orders', icon: Boxes, ucId: 'UC-06', status: 'available' }],
   },
   {
     title: 'Pengawasan',
-    items: [{ name: 'Riwayat Aktivitas Sistem', path: '/audit', icon: ShieldCheck, ucId: 'UC-15', status: 'available' }],
+    items: [{ name: 'Riwayat Aktivitas', path: '/audit', icon: ShieldCheck, ucId: 'UC-15', status: 'available' }],
   },
 ];
 

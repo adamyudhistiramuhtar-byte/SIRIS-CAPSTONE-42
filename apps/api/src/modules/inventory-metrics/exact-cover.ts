@@ -43,7 +43,7 @@ export type ExactCoverOutcome =
   | { ok: true; metric_version: string; result: ExactCoverResult }
   | { ok: false; code: 'INCONSISTENT_RUN_LINE'; material_id?: string };
 
-const STATUSES = new Set<ReconciliationStatus>(['MATCHED', 'DISCREPANCY', 'COUNT_MISSING', 'NOT_COUNTED', 'STOCK_MISSING', 'UOM_MISMATCH']);
+const STATUSES = new Set<ReconciliationStatus>(['MATCHED', 'DISCREPANCY', 'COUNT_MISSING', 'NOT_COUNTED', 'STOCK_MISSING', 'UOM_MISMATCH', 'OUTSIDE_COUNT_POPULATION']);
 
 function ratio(numerator: number, denominator: number): RatioMetric {
   return denominator === 0
@@ -57,7 +57,7 @@ export function computeExactCover(lines: readonly MetricLineInput[]): ExactCover
   let matched = 0;
   let discrepancy = 0;
   let nonvalid = 0;
-  let stockMissing = 0;
+  let outsideStockPopulation = 0;
   for (const line of lines) {
     if (typeof line?.material_id !== 'string' || line.material_id.length === 0 || !STATUSES.has(line.status)) {
       return { ok: false, code: 'INCONSISTENT_RUN_LINE' };
@@ -67,10 +67,10 @@ export function computeExactCover(lines: readonly MetricLineInput[]): ExactCover
     if (line.status === 'MATCHED') matched += 1;
     else if (line.status === 'DISCREPANCY') discrepancy += 1;
     else nonvalid += 1;
-    if (line.status === 'STOCK_MISSING') stockMissing += 1;
+    if (line.status === 'STOCK_MISSING' || line.status === 'OUTSIDE_COUNT_POPULATION') outsideStockPopulation += 1;
   }
   const valid = matched + discrepancy;
-  const snapshotItems = lines.length - stockMissing;
+  const snapshotItems = lines.length - outsideStockPopulation;
   return {
     ok: true,
     metric_version: EXACT_COVER_RULE_VERSION,

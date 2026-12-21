@@ -25,6 +25,9 @@ export function validateApiBaseUrl(value: string): string {
   }
 }
 
+let sessionGeneration = 0;
+export function invalidateApiSession(): void { sessionGeneration++; }
+
 let unauthorizedHandler: (() => void) | null = null;
 
 /**
@@ -59,7 +62,10 @@ export interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
   /** Bentuk respons harus dipilih berdasarkan kontrak endpoint, bukan ditebak dari isi DTO. */
   responseFormat?: 'dto' | 'envelope';
+  timeoutMs?: number;
 }
+
+export type HttpApiResponse<T> = ApiResponse<T> & { status: number };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -82,7 +88,11 @@ function readCookie(name: string): string | undefined {
   if (typeof document === 'undefined') return undefined;
   const prefix = `${name}=`;
   const item = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix));
-  return item ? decodeURIComponent(item.slice(prefix.length)) : undefined;
+  try {
+    return item ? decodeURIComponent(item.slice(prefix.length)) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export class ApiClient {
@@ -92,11 +102,11 @@ export class ApiClient {
     this.baseUrl = baseUrl;
   }
 
-  public async get<T>(path: string, options?: RequestOptions): Promise<ApiResponse<T>> {
+  public async get<T>(path: string, options?: RequestOptions): Promise<HttpApiResponse<T>> {
     return this.request<T>(path, { ...options, method: 'GET' });
   }
 
-  public async post<T>(path: string, body?: unknown, options?: RequestOptions): Promise<ApiResponse<T>> {
+  public async post<T>(path: string, body?: unknown, options?: RequestOptions): Promise<HttpApiResponse<T>> {
     const headers = new Headers(options?.headers);
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
     if (body !== undefined && !isFormData && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
@@ -108,29 +118,15 @@ export class ApiClient {
     });
   }
 
-  public async getBlob(path: string): Promise<Blob> {
-    let baseUrl: string;
-    try {
-      baseUrl = validateApiBaseUrl(this.baseUrl);
-    } catch {
-      throw clientError(0, 'INVALID_API_CONFIG', 'VITE_API_BASE_URL tidak valid.');
-    }
-    let decodedPath: string;
-    try {
-      decodedPath = decodeURIComponent(path.split(/[?#]/, 1)[0]);
-    } catch {
-      throw clientError(0, 'INVALID_PATH', 'Alamat permintaan tidak valid');
-    }
-    if (path.includes('#') || /%(?:2f|5c|25)/i.test(path) || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(decodedPath) || decodedPath.includes('\\') || decodedPath.split('/').some((part) => part === '..' || part === '.')) {
-      throw clientError(0, 'INVALID_PATH', 'Alamat permintaan tidak valid');
-    }
-    const suffix = path.startsWith('/') ? path : `/${path}`;
-    const response = await fetch(`${baseUrl === '/' ? '' : baseUrl}${suffix}`, { credentials: 'include' });
-    if (!response.ok) throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, response.headers.get('x-correlation-id') ?? 'unknown');
-    return response.blob();
+  public async getBlob(path: string, options?: RequestOptions): Promise<Blob> {
+    return this.send(path, { ...options, method: 'GET' }, (response) => response.blob());
   }
 
-  private async request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+  private async send<T>(
+    path: string,
+    options: RequestOptions,
+    parse: (response: Response, correlationId: string | undefined) => Promise<T>,
+  ): Promise<T> {
     let baseUrl: string;
     try {
       baseUrl = validateApiBaseUrl(this.baseUrl);
@@ -146,7 +142,8 @@ export class ApiClient {
     if (path.includes('#') || /%(?:2f|5c|25)/i.test(path) || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(decodedPath) || decodedPath.includes('\\') || decodedPath.split('/').some((part) => part === '..' || part === '.')) {
       throw clientError(0, 'INVALID_PATH', 'Alamat permintaan tidak valid');
     }
-    const { params, responseFormat = 'dto', ...requestOptions } = options;
+    const { params, responseFormat: _format, timeoutMs = 30_000, ...requestOptions } = options;
+    void _format;
     const suffix = path.startsWith('/') ? path : `/${path}`;
     let url = `${baseUrl === '/' ? '' : baseUrl}${suffix}`;
     if (params) {
@@ -162,61 +159,65 @@ export class ApiClient {
     const headers = new Headers(requestOptions.headers);
     const csrf = mutation && !path.endsWith('/auth/login') ? readCookie('siris_csrf') : undefined;
     if (csrf && !headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrf);
-    let response: Response;
+    const generation = sessionGeneration;
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), timeoutMs);
+    const signal = requestOptions.signal
+      ? AbortSignal.any([requestOptions.signal, timeout.signal])
+      : timeout.signal;
+    let response: Response | undefined;
     try {
-      response = await fetch(url, { ...requestOptions, headers, credentials: 'include' });
-    } catch (error) {
-      const cancelled = requestOptions.signal?.aborted || (isRecord(error) && error.name === 'AbortError');
-      if (mutation) throw clientError(0, 'UNKNOWN_OUTCOME', 'Hasil mutasi tidak diketahui. Periksa status sebelum mencoba kembali.');
-      if (cancelled) throw clientError(0, 'REQUEST_CANCELLED', 'Permintaan dibatalkan.');
-      throw clientError(0, 'NETWORK_ERROR', 'Jaringan tidak tersedia. Coba kembali.');
-    }
-
-    const correlationHeader = response.headers?.get('x-correlation-id');
-    const correlationId = correlationHeader ?? 'unknown';
-    const uncertainHttpOutcome = mutation && (response.status === 408 || response.status >= 500);
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      const cancelled = requestOptions.signal?.aborted || (isRecord(error) && error.name === 'AbortError');
-      if (cancelled) {
-        throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'REQUEST_CANCELLED', mutation ? 'Hasil mutasi tidak diketahui. Periksa status sebelum mencoba kembali.' : 'Permintaan dibatalkan.', correlationId);
+      response = await fetch(url, { ...requestOptions, signal, headers, credentials: 'include' });
+      const correlationId = response.headers?.get('x-correlation-id') ?? undefined;
+      if (!response.ok) {
+        if (response.status === 401 && !path.startsWith('/auth/') && !signal.aborted && generation === sessionGeneration) {
+          try { unauthorizedHandler?.(); } catch { /* Preserve the API error. */ }
+        }
+        const outcome = mutation && (response.status === 408 || response.status >= 500) ? 'unknown' : 'failed';
+        const payload: unknown = await response.json().catch(() => null);
+        if (isRecord(payload) && isErrorPayload(payload.error)) throw new ApiClientError(response.status, payload.error, outcome);
+        throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, correlationId, outcome);
       }
-      if (!response.ok) throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, correlationId, uncertainHttpOutcome ? 'unknown' : 'failed');
-      if (response.status !== 204 && response.headers?.get('content-length') !== '0') {
+      return await parse(response, correlationId);
+    } catch (error) {
+      if (error instanceof ApiClientError) throw error;
+      const correlationId = response?.headers?.get('x-correlation-id') ?? undefined;
+      if (mutation) throw clientError(response?.status ?? 0, 'UNKNOWN_OUTCOME', 'Hasil mutasi tidak diketahui. Periksa status sebelum mencoba kembali.', correlationId);
+      if (timeout.signal.aborted) throw clientError(0, 'REQUEST_TIMEOUT', 'Batas waktu permintaan terlampaui.', correlationId);
+      if (signal.aborted || (isRecord(error) && error.name === 'AbortError')) {
+        throw clientError(response?.status ?? 0, 'REQUEST_CANCELLED', 'Permintaan dibatalkan.', correlationId);
+      }
+      if (response) throw clientError(response.status, 'INVALID_RESPONSE', 'Respons API tidak sesuai kontrak.', correlationId);
+      throw clientError(0, 'NETWORK_ERROR', 'Jaringan tidak tersedia. Coba kembali.');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async request<T>(path: string, options: RequestOptions = {}): Promise<HttpApiResponse<T>> {
+    const mutation = !['GET', 'HEAD'].includes((options.method ?? 'GET').toUpperCase());
+    const responseFormat = options.responseFormat ?? 'dto';
+    return this.send(path, options, async (response, correlationHeader) => {
+      const correlationId = correlationHeader ?? 'unknown';
+      if (response.status === 204 || response.headers?.get('content-length') === '0') {
+        return { data: undefined as T, status: response.status };
+      }
+      const payload: unknown = await response.json();
+      if (!isRecord(payload) || 'error' in payload) {
         throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'INVALID_RESPONSE', 'Respons API tidak sesuai kontrak.', correlationId);
       }
-      // 2xx tanpa body (mis. 204 No Content untuk mutasi) adalah kontrak yang sah.
-      return { data: undefined as T };
-    }
-
-    if (!response.ok) {
-      const outcome = uncertainHttpOutcome ? 'unknown' : 'failed';
-      if (response.status === 401 && !path.startsWith('/auth/')) {
-        try {
-          unauthorizedHandler?.();
-        } catch {
-          // Penanganan global tidak boleh menutupi error API yang sebenarnya.
+      // Format respons ditetapkan per endpoint; field `data` dapat menjadi bagian DTO domain.
+      if (responseFormat === 'envelope') {
+        if (!('data' in payload)) {
+          throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'INVALID_RESPONSE', 'Envelope respons tidak valid.', correlationId);
         }
+        if ('meta' in payload && (!isRecord(payload.meta) || typeof payload.meta.correlation_id !== 'string')) {
+          throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'INVALID_RESPONSE', 'Metadata respons tidak valid.', correlationId);
+        }
+        return { status: response.status, data: payload.data as T, ...(payload.meta ? { meta: payload.meta as unknown as ApiMeta } : correlationHeader ? { meta: { correlation_id: correlationHeader } } : {}) };
       }
-      if (isRecord(payload) && isErrorPayload(payload.error)) throw new ApiClientError(response.status, payload.error, outcome);
-      throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, correlationId, outcome);
-    }
-    if (!isRecord(payload) || 'error' in payload) {
-      throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'INVALID_RESPONSE', 'Respons API tidak sesuai kontrak.', correlationId);
-    }
-    // Format respons ditetapkan per endpoint; field `data` dapat menjadi bagian DTO domain.
-    if (responseFormat === 'envelope') {
-      if (!('data' in payload)) {
-        throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'INVALID_RESPONSE', 'Envelope respons tidak valid.', correlationId);
-      }
-      if ('meta' in payload && (!isRecord(payload.meta) || typeof payload.meta.correlation_id !== 'string')) {
-        throw clientError(response.status, mutation ? 'UNKNOWN_OUTCOME' : 'INVALID_RESPONSE', 'Metadata respons tidak valid.', correlationId);
-      }
-      return { data: payload.data as T, ...(payload.meta ? { meta: payload.meta as unknown as ApiMeta } : correlationHeader ? { meta: { correlation_id: correlationHeader } } : {}) };
-    }
-    return { data: payload as T, ...(correlationHeader ? { meta: { correlation_id: correlationHeader } } : {}) };
+      return { status: response.status, data: payload as T, ...(correlationHeader ? { meta: { correlation_id: correlationHeader } } : {}) };
+    });
   }
 }
 

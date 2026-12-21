@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import sharp from 'sharp';
 import { validateEvidenceStructure } from '../modules/evidence/evidence-structure.js';
 import { MAX_EVIDENCE_BYTES } from '../modules/evidence/evidence-policy.js';
@@ -12,6 +12,13 @@ describe('Validasi struktur evidence sintetis', () => {
     expect(await validateEvidenceStructure(bytes, 'application/pdf')).toBe(true);
     expect(await validateEvidenceStructure(Buffer.from('%PDF-1.7\nrusak'), 'application/pdf')).toBe(false);
     expect(await validateEvidenceStructure(bytes.subarray(0, 16), 'application/pdf')).toBe(false);
+  });
+
+  it('menolak deklarasi fitur PDF aktif tanpa mengeksekusi konten', async () => {
+    const document = await PDFDocument.create();
+    document.addPage([72, 72]);
+    document.catalog.set(PDFName.of('AA'), document.context.obj({}));
+    expect(await validateEvidenceStructure(await document.save(), 'application/pdf')).toBe(false);
   });
 
   it.each(['jpeg', 'png'] as const)('memeriksa decode %s dan menolak data terpotong', async (format) => {

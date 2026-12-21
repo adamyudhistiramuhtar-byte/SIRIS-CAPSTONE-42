@@ -60,6 +60,30 @@ describe.skipIf(!enabled)('SRS-21 GET /inbound/notifications dari evaluasi excep
     expect(response.body.data.items).toHaveLength(2);
     expect(response.body.data.items.map((item: { category: string }) => item.category).sort())
       .toEqual(['delivery_delay', 'quantity_mismatch']);
+    const exceptions = await request(app).get('/api/v1/inbound/exceptions')
+      .set('Cookie', cookie).query({ warehouse_id: warehouseId, as_of: '2026-11-20' });
+    expect(exceptions.status, JSON.stringify(exceptions.body)).toBe(200);
+    const canonical = exceptions.body.data.items[0].assessment;
+    expect(exceptions.body.data.summary).toMatchObject({ operational_exception_count: 1, time_exception_count: 1,
+      quantity_exception_count: 1 });
+    for (const notification of response.body.data.items) {
+      expect(notification).toMatchObject({ inbound_id: canonical.inbound_id, time: canonical.time,
+        quantity: canonical.quantity, rules_version: canonical.rules_version, lifecycle: canonical.lifecycle });
+    }
+    const later = await request(app).get('/api/v1/inbound/notifications')
+      .set('Cookie', cookie).query({ warehouse_id: warehouseId, as_of: '2026-11-21' });
+    expect(later.body.data.items.map((item: { notification_id: string }) => item.notification_id))
+      .toEqual(response.body.data.items.map((item: { notification_id: string }) => item.notification_id));
+    const firstPage = await request(app).get('/api/v1/inbound/notifications')
+      .set('Cookie', cookie).query({ warehouse_id: warehouseId, as_of: '2026-11-20', limit: 1 });
+    const cursor = firstPage.body.data.next_cursor;
+    expect(cursor).toEqual(expect.any(String));
+    const secondPage = await request(app).get('/api/v1/inbound/notifications')
+      .set('Cookie', cookie).query({ warehouse_id: warehouseId, as_of: '2026-11-20', limit: 1, cursor });
+    expect(secondPage.body.data.items[0].notification_id).not.toBe(firstPage.body.data.items[0].notification_id);
+    const earlier = await request(app).get('/api/v1/inbound/notifications')
+      .set('Cookie', cookie).query({ warehouse_id: warehouseId, as_of: '2026-11-10' });
+    expect(earlier.body.data.items).toEqual([]);
     const audit = await pool.query(
       "SELECT outcome FROM audit_events WHERE action='notification.read' AND warehouse_id=$1 ORDER BY created_at DESC LIMIT 1",
       [warehouseId],

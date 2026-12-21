@@ -1,26 +1,10 @@
 import { z } from 'zod';
 import { StageError, type ImportKind, type SourceAdapter, type NormalizedSourceRow } from './staging-contract.js';
 
-const text = z.string().min(1).max(128);
-// Representasi desimal persis; tidak melewati Number, tidak menebak locale/UOM.
-const decimal = z.string().regex(/^-?(?:0|[1-9]\d{0,13})(?:\.\d{1,6})?$/);
-const nonnegative = decimal.refine((v) => !v.startsWith('-'));
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
-  const time = Date.parse(v); return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === v;
-});
-const instant = z.string().datetime({ offset: true });
-export const normalizedRowSchemas = {
-  EXPECTED: z.object({ source_ref: text, material_code: text, supplier_code: text, uom: text,
-    requested_date: date, expected_quantity: nonnegative }).strict(),
-  COMMITMENT: z.object({ inbound_source_ref: text, event_ref: text, event_type: z.enum(['INITIAL', 'CHANGE']),
-    promised_date: date, event_at: instant }).strict(),
-  RECEIVING: z.object({ inbound_source_ref: text, event_ref: text, received_quantity: nonnegative, uom: text,
-    received_at: instant, is_closing: z.boolean(), closing_reference: text.nullable() }).strict()
-    .refine((v) => !v.is_closing || !!v.closing_reference),
-  STOCK: z.object({ material_code: text, uom: text, system_quantity: decimal }).strict(),
-  COUNT: z.object({ material_code: text, uom: text, is_counted: z.boolean(), physical_quantity: nonnegative.nullable() }).strict()
-    .refine((v) => v.is_counted ? v.physical_quantity !== null : v.physical_quantity === null),
-};
+import { readInventoryBasis } from '../inventory/inventory-basis.js';
+import { normalizedRowSchemas } from '../import-validation/normalized-row-schemas.js';
+export { normalizedRowSchemas } from '../import-validation/normalized-row-schemas.js';
+
 const rowSchema = z.object({ row_number: z.number().int().positive().safe(),
   component: z.string().optional(), normalized: z.unknown() }).passthrough();
 const fixtureMetadata = z.object({
@@ -57,11 +41,20 @@ export class FixtureSourceAdapter implements SourceAdapter {
     try {
       const file = fixturePackage(this.kind).parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
       if (file.metadata.kind !== file.kind || file.metadata.contract_version !== file.contract_version) throw new Error();
+      if (file.metadata.inventory_basis && !readInventoryBasis(file.metadata, this.kind)) throw new Error();
       const seen = new Set<number>();
       const rows = file.rows.map((row) => {
         if (seen.has(row.row_number) || (row.component && row.component !== component)) throw new Error();
         seen.add(row.row_number);
-        return { row_number: row.row_number, component, raw: row, normalized: normalizedRowSchemas[this.kind].parse(row.normalized) };
+        const normalized = normalizedRowSchemas[this.kind].parse(row.normalized);
+        const raw = row.raw as Record<string, unknown> | undefined;
+        if (this.kind === 'STOCK' && raw && Object.hasOwn(raw, 'QTY TERSEDIA')) {
+          const stock = normalizedRowSchemas.STOCK.parse(normalized);
+          const mapped = normalizedRowSchemas.STOCK.parse({ ...stock, available_quantity: raw['QTY TERSEDIA'] });
+          if (stock.available_quantity !== undefined && stock.available_quantity !== mapped.available_quantity) throw new Error();
+          return { row_number: row.row_number, component, raw: row, normalized: mapped };
+        }
+        return { row_number: row.row_number, component, raw: row, normalized };
       });
       return {
         kind: file.kind,

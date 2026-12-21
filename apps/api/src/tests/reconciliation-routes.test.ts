@@ -36,34 +36,43 @@ const COUNT_ID = '00000000-0000-4000-8000-000000000022';
 const CUTOFF_ID = '00000000-0000-4000-8000-000000000002';
 
 function fakePool(withDomainRows = true) {
-  return {
+  const basis = { type: 'UJI_ALIGNED_ON_HAND', scenario_ref: 'scenario', population_ref: 'materials',
+    effective_at: '2026-12-12T12:00:00Z' };
+  const client = {
+    release: () => undefined,
     query: async (sql: string) => {
-      if (sql.includes('FROM stock_snapshots')) {
-        return { rows: withDomainRows ? [{ id: SNAPSHOT_ID, cutoff_id: CUTOFF_ID }] : [] };
+      if (sql.includes('UNION ALL')) {
+        const source = { cutoff_id: CUTOFF_ID, created_by: 'test-account', ambiguous_grain: false };
+        return { rows: withDomainRows ? [
+          { ...source, id: SNAPSHOT_ID, batch_id: SNAPSHOT_ID, kind: 'STOCK',
+            metadata: { inventory_basis: { ...basis, revision: 'stock' } } },
+          { ...source, id: COUNT_ID, batch_id: COUNT_ID, kind: 'COUNT',
+            metadata: { inventory_basis: { ...basis, revision: 'count', stock_revision: 'stock' } } },
+        ] : [] };
       }
-      if (sql.includes('FROM count_sessions')) {
-        return { rows: withDomainRows ? [{ id: COUNT_ID, cutoff_id: CUTOFF_ID }] : [] };
+      if (sql.includes('FROM cutoff_contexts')) {
+        return { rows: [{ cutoff_id: CUTOFF_ID, cutoff_date: '2026-12-12', cutoff_time: '19:00:00', cutoff_status: 'SIMULATED' }] };
       }
       if (sql.includes('FROM stock_lines')) {
-        return { rows: withDomainRows ? [
+        return { rows: [
           { id: 'stock-line-1', material_id: MATERIALS.get('UJI-MAT-01'), uom: 'KG', system_quantity: '10.000000' },
           { id: 'stock-line-2', material_id: MATERIALS.get('UJI-MAT-02'), uom: 'L', system_quantity: '7.250000' },
-        ] : [] };
+        ] };
       }
       if (sql.includes('FROM count_lines')) {
-        return { rows: withDomainRows ? [
+        return { rows: [
           { id: 'count-line-1', material_id: MATERIALS.get('UJI-MAT-01'), uom: 'KG', is_counted: true, physical_quantity: '0.000000' },
           { id: 'count-line-2', material_id: MATERIALS.get('UJI-MAT-02'), uom: 'L', is_counted: false, physical_quantity: null },
-        ] : [] };
+        ] };
       }
       return { rows: [] };
     },
   };
+  return { query: client.query, connect: async () => client };
 }
 
 function buildApp(
   role: UserRole,
-  _resolveMaterialIds: (codes: readonly string[]) => Promise<Map<string, string>> = async () => MATERIALS,
   warehouseIds: readonly string[] = [WAREHOUSE],
   withDomainRows = true,
 ): Application {
@@ -73,7 +82,6 @@ function buildApp(
   app.use('/api/v1', createReconciliationRouter({
     authenticate: authenticateAs(role, warehouseIds),
     csrf: (_req, _res, next) => next(),
-    resolveMaterialIds: _resolveMaterialIds,
     getPool: () => fakePool(withDomainRows) as never,
   }));
   app.use(errorHandler);
@@ -93,7 +101,7 @@ describe('UC-12 GET /api/v1/inventory/reconciliation', () => {
       data_status: 'UJI',
       contract_status: 'CANDIDATE',
       source_status: 'UJI_DOMAIN',
-      rule_version: 'uji-engine/proposed-0.1',
+      rule_version: 'uji-engine/4',
     });
     expect(data.lines).toHaveLength(2);
     expect(data.lines[0]).toMatchObject({
@@ -109,13 +117,13 @@ describe('UC-12 GET /api/v1/inventory/reconciliation', () => {
   });
 
   it('fail-closed: tidak menyajikan data fixture ketika belum ada baris domain', async () => {
-    const response = await request(buildApp('WAREHOUSE', undefined, [WAREHOUSE], false))
+    const response = await request(buildApp('WAREHOUSE', [WAREHOUSE], false))
       .get('/api/v1/inventory/reconciliation')
       .query({ warehouse_id: WAREHOUSE });
 
     expect(response.status, JSON.stringify(response.body)).toBe(200);
     expect(response.body.data).toMatchObject({
-      ok: true, source_status: 'UJI_DOMAIN', contract_status: 'CANDIDATE', lines: [],
+      ok: false, code: 'NO_COMPLETE_PAIR', source_status: 'UJI_DOMAIN', contract_status: 'CANDIDATE', lines: [],
     });
     expect(response.body.data.cutoff_id).toBeNull();
   });
@@ -128,7 +136,7 @@ describe('UC-12 GET /api/v1/inventory/reconciliation', () => {
   });
 
   it('menolak gudang di luar assignment sesi', async () => {
-    const response = await request(buildApp('WAREHOUSE', async () => MATERIALS, ['00000000-0000-4000-8000-0000000000ff']))
+    const response = await request(buildApp('WAREHOUSE', ['00000000-0000-4000-8000-0000000000ff']))
       .get('/api/v1/inventory/reconciliation')
       .query({ warehouse_id: WAREHOUSE });
     expect(response.status).toBe(403);

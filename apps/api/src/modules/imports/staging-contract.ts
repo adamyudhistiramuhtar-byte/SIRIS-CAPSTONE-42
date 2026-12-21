@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { inventoryBasisSchema, readInventoryBasis } from '../inventory/inventory-basis.js';
 
 export const importKinds = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'] as const;
 export type ImportKind = typeof importKinds[number];
@@ -9,7 +10,9 @@ export const stageMetadata = z.object({
   source_reference: z.string().min(1).max(128),
   source_timezone: z.string().min(1).max(64).optional(),
   cutoff_id: z.string().uuid().optional(),
-}).strict().refine((v) => !['STOCK', 'COUNT'].includes(v.kind) || !!v.cutoff_id);
+  inventory_basis: inventoryBasisSchema.optional(),
+}).strict().refine((v) => (!['STOCK', 'COUNT'].includes(v.kind) || !!v.cutoff_id) &&
+  (!v.inventory_basis || readInventoryBasis(v, v.kind) !== null));
 export type StageMetadata = z.infer<typeof stageMetadata>;
 
 /** Hanya provider SRS-47/48 boleh membentuk konteks ini; bukan body/header actor. */

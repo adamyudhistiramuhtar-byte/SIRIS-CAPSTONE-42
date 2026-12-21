@@ -12,6 +12,7 @@ export interface ExpectedRow {
   uom: string;
   requested_date: string;
   expected_quantity: string;
+  release_date?: string | null;
 }
 
 export interface CommitmentRow {
@@ -30,6 +31,8 @@ export interface ReceivingRow {
   received_at: string;
   is_closing: boolean;
   closing_reference: string | null;
+  supersedes_event_ref?: string | null;
+  correction_event_at?: string | null;
 }
 
 export interface StockRow {
@@ -91,6 +94,7 @@ export interface CommitmentReference extends ValidationScope {
 export interface CutoffReference extends ValidationScope {
   id: string;
   status: 'SIMULATED' | 'VERIFIED' | 'UNVERIFIED';
+  businessDate?: string;
 }
 
 /** Snapshot UJI only; repository implementation is supplied by the integration layer. */
@@ -101,6 +105,13 @@ export interface ReferenceSnapshot {
   expected: readonly ExpectedReference[];
   commitments: readonly CommitmentReference[];
   cutoffs: readonly CutoffReference[];
+  receipts?: readonly (ValidationScope & {
+    inboundSourceRef: string; eventRef: string; isClosing: boolean;
+    receivedAt?: string; correctionAt?: string | null; supersedesRef?: string | null; uom?: string;
+  })[];
+  existingSource?: 'DUPLICATE' | 'CONFLICT';
+  inventoryReplacement?: 'ACTIVE' | 'NOT_FOUND' | 'SUPERSEDED';
+  matchingInventoryBatchId?: string;
 }
 
 export type LookupResult<T> =
@@ -188,4 +199,5 @@ export interface ImportValidationResult {
   fingerprint: string;
   fingerprintStatus: 'PROPOSED';
   batchContext: ValidationBatchContext;
+  duplicateOfBatchId?: string;
 }

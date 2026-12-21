@@ -2,7 +2,8 @@
 import { computed, useId } from 'vue';
 import { Loader2 } from 'lucide-vue-next';
 
-// Tombol dasar SIRIS (design.md §5.1, profil keadaan A).
+// Tombol dasar SIRIS (design.md §5.1, profil keadaan A) dengan bentuk SAP Horizon.
+// Pemetaan varian: primary = Emphasized, secondary = Default, tertiary = Transparent, danger = Negative.
 // - `type` selalu eksplisit (default "button") agar tidak mengirim form secara tidak sengaja.
 // - Keadaan nonaktif memakai aria-disabled, bukan atribut disabled, sehingga tombol tetap
 //   dapat difokuskan dan alasan nonaktifnya dapat dibacakan.
@@ -88,21 +89,23 @@ function onClick(event: MouseEvent) {
 </template>
 
 <style scoped>
+/* Bentuk Horizon: tinggi 2.25rem (sm 1.625rem, lg 2.75rem), sudut membulat penuh 1rem, padding 1rem,
+   label semibold tanpa letter-spacing. Warna tetap dari token SIRIS. */
 .siris-button {
   display: inline-grid;
   align-items: center;
   justify-items: center;
   box-sizing: border-box;
-  min-block-size: var(--button-height);
+  min-block-size: 2.25rem;
   padding-block: 0;
-  padding-inline: var(--button-padding);
+  padding-inline: 1rem;
   border: var(--border-default) solid transparent;
-  border-radius: var(--button-radius);
+  border-radius: 1rem;
   font-family: var(--font-body);
   font-size: var(--type-label-size);
   line-height: var(--type-label-line-height);
-  letter-spacing: var(--type-label-tracking);
-  font-weight: var(--type-label-weight);
+  letter-spacing: normal;
+  font-weight: 600;
   cursor: pointer;
   transition:
     background-color var(--motion-fast) var(--motion-easing),
@@ -110,12 +113,12 @@ function onClick(event: MouseEvent) {
 }
 
 .siris-button--sm {
-  min-block-size: var(--control-sm);
-  padding-inline: var(--space-s12);
+  min-block-size: 1.625rem;
+  padding-inline: 0.75rem;
 }
 
 .siris-button--lg {
-  min-block-size: var(--control-lg);
+  min-block-size: 2.75rem;
 }
 
 /* Dua lapisan ditumpuk pada sel grid yang sama agar lebar tidak berubah saat loading. */

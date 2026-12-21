@@ -62,7 +62,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-import-reference',
         component: ExpectedImportPage,
         meta: {
-          title: 'Impor Referensi Pesanan Masuk',
+          title: 'Impor Pesanan Masuk',
           description: 'Impor referensi pesanan masuk (EXPECTED) dari Erasoft',
           ucId: 'UC-01',
           sprint: 'Sprint 1 (S1-06)',
@@ -74,7 +74,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-import-commitment',
         component: CommitmentImportPage,
         meta: {
-          title: 'Impor Jadwal Kedatangan Supplier',
+          title: 'Impor Jadwal Pemasok',
           description: 'Impor jadwal kedatangan dan komitmen jumlah supplier (INITIAL / CHANGE)',
           ucId: 'UC-02',
           sprint: 'Sprint 2',
@@ -86,7 +86,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-import-receiving',
         component: ReceivingImportPage,
         meta: {
-          title: 'Impor Penerimaan Barang',
+          title: 'Impor Penerimaan',
           description: 'Impor data penerimaan barang fisik (RECEIVING) dari gudang',
           ucId: 'UC-03',
           sprint: 'Sprint 2',
@@ -98,7 +98,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-exceptions',
         component: InboundExceptionsPage,
         meta: {
-          title: 'Keterlambatan dan Selisih Penerimaan',
+          title: 'Pemantauan Penerimaan',
           description: 'Pemeriksaan keterlambatan pengiriman dan selisih jumlah penerimaan supplier',
           ucId: 'UC-04',
           sprint: 'Sprint 2',
@@ -110,7 +110,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-notices',
         component: InboundNoticesPage,
         meta: {
-          title: 'Pemberitahuan Pesanan Masuk',
+          title: 'Notifikasi Pesanan Masuk',
           description: 'Prioritas pemantauan pesanan masuk dan peringatan keterlambatan',
           ucId: 'UC-05',
           sprint: 'Sprint 2',
@@ -122,7 +122,7 @@ const routes: RouteRecordRaw[] = [
         name: 'materials-work-orders',
         component: WorkOrdersPage,
         meta: {
-          title: 'Kebutuhan Material Work Order',
+          title: 'Kebutuhan Material WO',
           description: 'Pembacaan referensi kebutuhan material work order',
           ucId: 'UC-06',
           sprint: 'Sprint 2',
@@ -146,7 +146,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-metrics',
         component: SupplierMetricsPage,
         meta: {
-          title: 'Kinerja Supplier',
+          title: 'Kinerja Pemasok',
           description: 'Pemantauan indikator keandalan pesanan masuk pemasok',
           ucId: 'UC-08',
           sprint: 'Sprint 2',
@@ -159,7 +159,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-import-stock',
         component: StockImportPage,
         meta: {
-          title: 'Impor Saldo Stok',
+          title: 'Impor Stok Sistem',
           description: 'Impor snapshot saldo akhir stok (QTY AKHIR) gudang',
           ucId: 'UC-09',
           sprint: 'Sprint 1 (S1-07)',
@@ -171,7 +171,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-import-count',
         component: CountImportPage,
         meta: {
-          title: 'Impor Hasil Stok Opname',
+          title: 'Impor Hasil Opname',
           description: 'Impor hasil stok opname fisik gudang',
           ucId: 'UC-10',
           sprint: 'Sprint 2',
@@ -220,7 +220,7 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-metrics',
         component: InventoryMetricsPage,
         meta: {
-          title: 'Akurasi Persediaan',
+          title: 'Akurasi Stok',
           description: 'Pemantauan akurasi persediaan dan tingkat selisih stok',
           ucId: 'UC-14',
           sprint: 'Sprint 3',
@@ -233,7 +233,7 @@ const routes: RouteRecordRaw[] = [
         name: 'audit',
         component: AuditEventsPage,
         meta: {
-          title: 'Riwayat Aktivitas Sistem',
+          title: 'Riwayat Aktivitas',
           description: 'Catatan aktivitas penelusuran proses impor dan rekonsiliasi',
           ucId: 'UC-15',
           sprint: 'Sprint 3',

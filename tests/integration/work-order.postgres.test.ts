@@ -28,6 +28,11 @@ describe.skipIf(!enabled)('SRS-22 GET /materials/work-orders dari tabel dan seed
        VALUES ($1,'UJI-WO-001',$2,'4.000000','KG','UJI') ON CONFLICT DO NOTHING`,
       [warehouse.rows[0].id, material.rows[0].id],
     );
+    await pool.query(
+      `INSERT INTO work_order_materials(warehouse_id,work_order_ref,material_id,required_quantity,uom,data_status)
+       VALUES ($1,'UJI-WO-001',$2,'30','PCS','UJI'), ($1,'UJI-WO-002',$2,'12','KG','ACTUAL')`,
+      [warehouse.rows[0].id, material.rows[0].id],
+    );
     const login = await request(app).post('/api/v1/auth/login').set('Origin', env.ALLOWED_ORIGIN)
       .send({ username: process.env.SIRIS_UJI_PURCHASING_USERNAME, password: process.env.SIRIS_UJI_PURCHASING_PASSWORD });
     expect(login.status, JSON.stringify(login.body)).toBe(200);
@@ -36,11 +41,32 @@ describe.skipIf(!enabled)('SRS-22 GET /materials/work-orders dari tabel dan seed
       .set('Cookie', cookie).query({ warehouse_id: warehouse.rows[0].id, mode: 'UJI' });
     expect(response.status, JSON.stringify(response.body)).toBe(200);
     expect(response.body.data).toMatchObject({
-      warehouse_id: warehouse.rows[0].id, data_status: 'CANDIDATE', contract_status: 'CANDIDATE', source_status: 'DB_DOMAIN',
+      warehouse_id: warehouse.rows[0].id, data_status: 'UJI', contract_status: 'CANDIDATE', source_status: 'DB_DOMAIN',
     });
     expect(response.body.data.items).toEqual(expect.arrayContaining([
       expect.objectContaining({ work_order_ref: 'UJI-WO-001', material_code: 'UJI-MAT-01', required_quantity: '4.000000', uom: 'KG' }),
     ]));
+    expect(response.body.data.items).toHaveLength(2);
+    const filter = { warehouse_id: warehouse.rows[0].id, mode: 'UJI', work_order_ref: 'UJI-WO-001',
+      material_code: 'UJI-MAT-01', limit: 1 };
+    const page = await request(app).get('/api/v1/materials/work-orders').set('Cookie', cookie).query(filter);
+    const cursor = page.body.data.next_cursor;
+    expect(cursor).toEqual(expect.any(String));
+    const second = await request(app).get('/api/v1/materials/work-orders').set('Cookie', cookie).query({ ...filter, cursor });
+    expect(second.body.data.items[0]).toMatchObject({ required_quantity: '30.000000', uom: 'PCS', data_status: 'UJI' });
+    expect(second.body.data.items[0]).not.toHaveProperty('available_quantity');
+    expect(second.body.data.items[0]).not.toHaveProperty('ready_for_production');
+    expect(second.body.data.next_cursor).toBeNull();
+    const altered = await request(app).get('/api/v1/materials/work-orders').set('Cookie', cookie)
+      .query({ ...filter, cursor, material_code: 'UJI-MAT-02' });
+    expect(altered.body.error.code).toBe('INVALID_CURSOR');
+    const filtered = await request(app).get('/api/v1/materials/work-orders').set('Cookie', cookie)
+      .query({ ...filter, material_code: 'UNKNOWN' });
+    expect(filtered.body.data.items).toEqual([]);
+    const actual = await request(app).get('/api/v1/materials/work-orders').set('Cookie', cookie)
+      .query({ ...filter, mode: 'ACTUAL' });
+    expect(actual.status).toBe(422);
+    expect(actual.body.error.code).toBe('SOURCE_NOT_AVAILABLE');
     const audit = await pool.query(
       "SELECT outcome FROM audit_events WHERE action='work_order.read' AND warehouse_id=$1 ORDER BY created_at DESC LIMIT 1",
       [warehouse.rows[0].id],

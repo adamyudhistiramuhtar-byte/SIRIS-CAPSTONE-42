@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
+import { useScopeRequests } from '../../shared/composables/useScopeRequests';
+import { computed, inject, onMounted, ref } from 'vue';
+import { routeLocationKey } from 'vue-router';
+import { canViewPage } from '../../shared/access/access-matrix';
+import { businessLabel } from '../../shared/display/business';
 import { AlertCircle, ChevronLeft, ChevronRight, ChevronDown, LoaderCircle, RefreshCw, Search } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
@@ -18,23 +21,31 @@ import {
 interface RatioMetric {
   numerator: number;
   denominator: number;
+  value: number | null;
   percent: number | null;
+  unknown_population_cutoff_count?: number;
   insufficient_data: boolean;
   eligible_cutoffs: number;
 }
 interface RepeatMetric {
-  count: number;
+  count: number | null;
   items: { material_id: string; cutoff_ids: string[] }[];
   insufficient_data: boolean;
   eligible_cutoffs: number;
   selected_cutoff_ids: string[];
 }
+interface VarianceGroup {
+  uom: string; signed_net: string | null; absolute: string | null; positive: string | null; negative: string | null;
+  variance_count: number; comparable_material_count: number;
+}
 interface MetricsSummary {
+  i_var?: { by_uom: VarianceGroup[]; insufficient_data: boolean; eligible_count: number; excluded_count: number };
   i_exact: RatioMetric;
   i_cover: RatioMetric;
   i_repeat: RepeatMetric;
 }
 interface VarianceItem {
+  run_id?: string;
   material_id: string;
   material_code: string;
   material_name: string | null;
@@ -63,7 +74,8 @@ interface ExactCoverCounts {
 interface CutoffGroup {
   cutoff_id: string;
   rule_version: string;
-  status: 'OK' | 'AMBIGUOUS_ORDER';
+  status: string;
+  source_revisions?: { stock: string; count: string } | null;
   latest_run_id: string | null;
   history_run_ids: string[];
   exact_cover?: { i_exact: RatioMetric; i_cover: RatioMetric; counts: ExactCoverCounts } | null;
@@ -81,6 +93,7 @@ interface RunHistoryItem {
   state: string;
   commit_order: string | null;
   valid_pairs: number | null;
+  selected_for_metrics?: boolean;
 }
 interface MetricsResponse {
   data_status: string;
@@ -90,16 +103,27 @@ interface MetricsResponse {
   mode: string;
   filters: { warehouse_id: string; mode: string; rule_version: string; cutoff_ids: string[] };
   metric_version: string;
+  as_of?: string;
+  period?: { from: string | null; to: string };
+  cutoff_population?: { considered_count: number; selected_count: number; excluded_count: number; exclusion_reasons: Record<string, number> };
+  run_history_total?: number;
   summary: MetricsSummary;
   cutoffs: CutoffInfo[];
   cutoff_groups: CutoffGroup[];
   variance_items: VarianceItem[];
   excluded_items: ExcludedItem[];
   run_history: RunHistoryItem[];
-  pagination: { page: number; limit: number; total: number };
+  pagination: { page: number; limit: number; total: number; excluded_total?: number };
   open_decisions: string[];
 }
 
+const route = inject(routeLocationKey, null);
+const initialAsOf = route?.query.as_of;
+const asOf = ref(typeof initialAsOf === 'string' ? initialAsOf : '');
+const from = ref('');
+const to = ref('');
+const canTraceRun = computed(() => canViewPage(sessionStore.state.role, 'UC-13', sessionStore.state.mode));
+let applied: Record<string, string> = {};
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
 const data = ref<MetricsResponse | null>(null);
 const loading = ref(false);
@@ -121,7 +145,7 @@ const cutoffMap = computed(() => {
 
 const totalPages = computed(() => {
   if (!data.value) return 1;
-  return Math.max(1, Math.ceil(data.value.pagination.total / data.value.pagination.limit));
+  return Math.max(1, Math.ceil(Math.max(data.value.pagination.total, data.value.pagination.excluded_total ?? 0) / data.value.pagination.limit));
 });
 
 function cutoffDate(cutoffId: string): string {
@@ -130,15 +154,31 @@ function cutoffDate(cutoffId: string): string {
 }
 
 function percentLabel(metric: RatioMetric): string {
-  if (metric.insufficient_data || metric.percent === null) return 'Data belum cukup dihitung';
-  return `${formatNumber(metric.percent, 1)}%`;
+  if (metric.insufficient_data || metric.value === null) return 'Data belum cukup dihitung';
+  return `${formatNumber(metric.value, 1)}%`;
 }
 
 function messageFor(errorValue: unknown): string {
+  if (errorValue instanceof ApiClientError && ['SOURCE_NOT_AVAILABLE', 'MODE_NOT_ENABLED'].includes(errorValue.code)) return errorValue.message;
   if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses akurasi persediaan ditolak untuk role atau gudang sesi ini.';
   if (errorValue instanceof ApiClientError && errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat akurasi persediaan.';
   return 'Akurasi persediaan UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
 }
+
+const scoped = useScopeRequests(() => {
+  data.value = null;
+  allCutoffs.value = [];
+  selectedCutoff.value = '';
+  asOf.value = '';
+  from.value = '';
+  to.value = '';
+  search.value = '';
+  statusFilter.value = '';
+  excludedOpen.value = false;
+  page.value = 1;
+  loading.value = false;
+  applyFilters();
+});
 
 async function load() {
   if (!warehouseId.value) {
@@ -146,36 +186,45 @@ async function load() {
     error.value = 'Sesi tidak memiliki gudang aktif.';
     return;
   }
+  const request = scoped.start('read');
   loading.value = true;
   error.value = '';
   try {
     const params: Record<string, string | number> = {
       warehouse_id: warehouseId.value,
-      mode: 'UJI',
+      mode: sessionStore.state.mode,
       page: page.value,
       limit: limit.value,
+      ...applied,
     };
-    if (selectedCutoff.value) params.cutoff_ids = selectedCutoff.value;
-    if (search.value.trim()) params.search = search.value.trim();
-    if (statusFilter.value) params.status = statusFilter.value;
     const response = await apiClient.get<MetricsResponse>('/inventory/metrics', {
       params,
-      responseFormat: 'envelope',
+      responseFormat: 'envelope', signal: request.signal,
     });
+    if (!request.current()) return;
     data.value = response.data;
-    if (!selectedCutoff.value && response.data.cutoffs.length > 0) {
+    if (!applied.as_of && response.data.as_of) applied.as_of = response.data.as_of;
+    if (!applied.cutoff_ids) {
       allCutoffs.value = response.data.cutoffs;
     }
   } catch (cause) {
+    if (!request.current()) return;
     data.value = null;
     error.value = messageFor(cause);
   } finally {
-    loading.value = false;
+    if (request.current()) loading.value = false;
   }
 }
 
 function applyFilters() {
   page.value = 1;
+  applied = {};
+  if (selectedCutoff.value) applied.cutoff_ids = selectedCutoff.value;
+  if (search.value.trim()) applied.search = search.value.trim();
+  if (statusFilter.value) applied.status = statusFilter.value;
+  if (asOf.value) applied.as_of = asOf.value;
+  if (from.value) applied.date_from = from.value;
+  if (to.value) applied.date_to = to.value;
   void load();
 }
 
@@ -183,8 +232,10 @@ function resetFilters() {
   search.value = '';
   statusFilter.value = '';
   selectedCutoff.value = '';
-  page.value = 1;
-  void load();
+  asOf.value = '';
+  from.value = '';
+  to.value = '';
+  applyFilters();
 }
 
 function changePage(delta: number) {
@@ -194,15 +245,10 @@ function changePage(delta: number) {
   void load();
 }
 
-watch(warehouseId, () => {
-  allCutoffs.value = [];
-  selectedCutoff.value = '';
-  page.value = 1;
-  void load();
-});
-onMounted(() => { void load(); });
-
-useAutoRefresh(() => load());
+function runLink(runId: string) {
+  return { path: '/inventory/history', query: { run_id: runId, warehouse_id: warehouseId.value ?? undefined } };
+}
+onMounted(applyFilters);
 </script>
 
 <template>
@@ -211,40 +257,45 @@ useAutoRefresh(() => load());
     :aria-busy="loading"
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <span class="inline-flex rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">
-        Data UJI
-      </span>
+      <p class="text-sm text-siris-muted">
+        Mode {{ sessionStore.state.mode }}
+      </p>
       <button
         type="button"
-        class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="loading"
-        @click="load"
+        @click="applyFilters"
       >
         <LoaderCircle
           v-if="loading"
           class="h-4 w-4 animate-spin"
+          aria-hidden="true"
         />
         <RefreshCw
           v-else
           class="h-4 w-4"
+          aria-hidden="true"
         />
         Muat ulang
       </button>
     </div>
 
-    <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-4 sm:p-5">
-      <div class="flex flex-wrap items-end gap-3">
+    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-4 sm:p-5">
+      <form
+        class="flex flex-wrap items-end gap-3"
+        @submit.prevent="applyFilters"
+      >
         <label class="block text-sm">
-          <span class="font-medium text-siris-ink">Gudang aktif</span>
-          <p class="mt-1 min-h-11 rounded border border-siris-border bg-siris-canvas px-3 py-2 text-sm text-siris-muted">
+          <span class="text-siris-ink">Gudang aktif</span>
+          <p class="mt-1 min-h-9 rounded-lg border border-siris-border bg-siris-canvas px-3 py-1.5 text-sm text-siris-muted">
             {{ sessionStore.activeWarehouse.value?.name ?? sessionStore.activeWarehouse.value?.code ?? '—' }}
           </p>
         </label>
         <label class="block text-sm">
-          <span class="font-medium text-siris-ink">Tanggal acuan</span>
+          <span class="text-siris-ink">Tanggal acuan</span>
           <select
             v-model="selectedCutoff"
-            class="mt-1 min-h-11 rounded border border-siris-border bg-siris-canvas px-3 text-sm"
+            class="mt-1 min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             @change="applyFilters"
           >
             <option value="">
@@ -260,10 +311,10 @@ useAutoRefresh(() => load());
           </select>
         </label>
         <label class="block text-sm">
-          <span class="font-medium text-siris-ink">Status</span>
+          <span class="text-siris-ink">Status</span>
           <select
             v-model="statusFilter"
-            class="mt-1 min-h-11 rounded border border-siris-border bg-siris-canvas px-3 text-sm"
+            class="mt-1 min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             @change="applyFilters"
           >
             <option value="">
@@ -278,66 +329,110 @@ useAutoRefresh(() => load());
           </select>
         </label>
         <label class="block text-sm">
-          <span class="font-medium text-siris-ink">Cari material</span>
+          <span class="text-siris-ink">Cari material</span>
           <div class="relative mt-1">
-            <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-siris-muted" />
+            <Search
+              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-siris-muted"
+              aria-hidden="true"
+            />
             <input
               v-model="search"
               type="search"
               placeholder="Kode atau nama material"
-              class="min-h-11 w-56 rounded border border-siris-border bg-siris-canvas pl-9 pr-3 text-sm"
-              @keyup.enter="applyFilters"
+              class="min-h-9 w-56 rounded-lg border border-siris-border bg-siris-card pl-9 pr-3 text-sm text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             >
           </div>
         </label>
+        <label class="grid gap-1 text-sm">Dari cutoff<input
+          v-model="from"
+          type="date"
+          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        ></label>
+        <label class="grid gap-1 text-sm">Sampai cutoff<input
+          v-model="to"
+          type="date"
+          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        ></label>
+        <label class="grid gap-1 text-sm">Evaluasi per tanggal (WIB)<input
+          v-model="asOf"
+          type="date"
+          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        ></label>
         <div class="flex items-center gap-2">
           <button
-            type="button"
-            class="inline-flex min-h-11 items-center rounded bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)]"
-            @click="applyFilters"
+            type="submit"
+            class="inline-flex min-h-9 items-center gap-2 rounded-2xl bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             Terapkan
           </button>
           <button
             type="button"
-            class="inline-flex min-h-11 items-center rounded border border-siris-border px-4 text-sm font-semibold"
+            class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
             @click="resetFilters"
           >
             Reset
           </button>
         </div>
-      </div>
+      </form>
     </section>
 
     <div
       v-if="error"
       role="alert"
-      class="flex items-start gap-2 rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
+      class="flex items-start gap-2 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
     >
-      <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />{{ error }}
+      <AlertCircle
+        class="mt-0.5 h-4 w-4 shrink-0"
+        aria-hidden="true"
+      />{{ error }}
     </div>
     <div
       v-else-if="loading && !data"
       role="status"
-      class="flex items-center gap-2 rounded bg-siris-canvas p-4 text-sm text-siris-muted"
+      class="flex items-center gap-2 rounded-lg bg-siris-canvas p-4 text-sm text-siris-muted"
     >
-      <LoaderCircle class="h-4 w-4 animate-spin" /> Menghitung akurasi persediaan UJI di server…
+      <LoaderCircle
+        class="h-4 w-4 animate-spin"
+        aria-hidden="true"
+      /> Menghitung akurasi persediaan UJI di server…
     </div>
 
     <template v-else-if="data">
+      <p
+        v-if="data.period"
+        class="text-sm text-siris-muted"
+      >
+        Cutoff {{ data.period.from ? formatDate(data.period.from) : 'sejak awal data' }} s.d. {{ formatDate(data.period.to) }} WIB · Versi {{ data.metric_version }}
+      </p>
+      <details
+        v-if="data.cutoff_population"
+        class="rounded-lg border border-siris-border p-3 text-sm"
+      >
+        <summary class="cursor-pointer">
+          {{ data.cutoff_population.selected_count }} dari {{ data.cutoff_population.considered_count }} cutoff memakai run kanonik
+        </summary>
+        <ul class="mt-2 list-inside list-disc">
+          <li
+            v-for="(count, reason) in data.cutoff_population.exclusion_reasons"
+            :key="reason"
+          >
+            {{ businessLabel(reason) }} · {{ count }}
+          </li>
+        </ul>
+      </details>
       <div class="grid gap-4 lg:grid-cols-3">
-        <article class="flex h-full flex-col rounded-lg border border-siris-border bg-siris-card p-5">
-          <h2 class="text-sm font-semibold text-siris-ink">
+        <article class="flex h-full flex-col rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5">
+          <h2 class="text-sm font-bold text-siris-ink">
             Kecocokan Stok
           </h2>
           <p class="mt-1 text-xs text-siris-muted">
             Pasangan yang jumlah fisik dan sistemnya sama dari seluruh pasangan valid.
           </p>
-          <p class="mt-4 text-3xl font-semibold text-siris-ink">
+          <p class="mt-4 text-3xl font-bold text-siris-ink">
             {{ percentLabel(data.summary.i_exact) }}
           </p>
           <p class="mt-2 text-xs text-siris-muted">
-            {{ data.summary.i_exact.numerator }} dari {{ data.summary.i_exact.denominator }} pasangan
+            <span v-if="data.summary.i_exact.denominator > 0">{{ data.summary.i_exact.numerator }} dari {{ data.summary.i_exact.denominator }} pasangan</span>
             <span v-if="data.summary.i_exact.eligible_cutoffs"> · {{ data.summary.i_exact.eligible_cutoffs }} tanggal acuan</span>
           </p>
           <p
@@ -347,18 +442,21 @@ useAutoRefresh(() => load());
             Belum ada pasangan valid untuk dihitung.
           </p>
         </article>
-        <article class="flex h-full flex-col rounded-lg border border-siris-border bg-siris-card p-5">
-          <h2 class="text-sm font-semibold text-siris-ink">
+        <article class="flex h-full flex-col rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5">
+          <h2 class="text-sm font-bold text-siris-ink">
             Cakupan Data
           </h2>
           <p class="mt-1 text-xs text-siris-muted">
-            Pasangan valid terhadap seluruh item yang memiliki data stok.
+            I-COVER · Pasangan valid terhadap item STOCK dalam populasi COUNT yang dideklarasikan.
           </p>
-          <p class="mt-4 text-3xl font-semibold text-siris-ink">
+          <p class="mt-4 text-3xl font-bold text-siris-ink">
             {{ percentLabel(data.summary.i_cover) }}
           </p>
           <p class="mt-2 text-xs text-siris-muted">
-            {{ data.summary.i_cover.numerator }} dari {{ data.summary.i_cover.denominator }} item
+            <template v-if="data.summary.i_cover.denominator > 0">
+              {{ data.summary.i_cover.numerator }} dari {{ data.summary.i_cover.denominator }} item
+            </template>
+            <span v-if="data.summary.i_cover.unknown_population_cutoff_count"> · {{ data.summary.i_cover.unknown_population_cutoff_count }} cutoff tanpa populasi hitung yang dideklarasikan.</span>
             <span v-if="data.summary.i_cover.eligible_cutoffs"> · {{ data.summary.i_cover.eligible_cutoffs }} tanggal acuan</span>
           </p>
           <p
@@ -368,16 +466,19 @@ useAutoRefresh(() => load());
             Belum ada item dalam cakupan untuk dihitung.
           </p>
         </article>
-        <article class="flex h-full flex-col rounded-lg border border-siris-border bg-siris-card p-5">
-          <h2 class="text-sm font-semibold text-siris-ink">
+        <article class="flex h-full flex-col rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5">
+          <h2 class="text-sm font-bold text-siris-ink">
             Selisih Berulang
           </h2>
           <p class="mt-1 text-xs text-siris-muted">
             Material dengan selisih pada sedikitnya dua tanggal acuan berbeda.
           </p>
-          <p class="mt-4 text-3xl font-semibold text-siris-ink">
-            {{ data.summary.i_repeat.count }}
-            <span class="text-base font-normal text-siris-muted">material</span>
+          <p class="mt-4 text-3xl font-bold text-siris-ink">
+            {{ data.summary.i_repeat.count ?? 'Belum tersedia' }}
+            <span
+              v-if="data.summary.i_repeat.count !== null"
+              class="text-base font-normal text-siris-muted"
+            >material</span>
           </p>
           <p class="mt-2 text-xs text-siris-muted">
             Diperiksa {{ data.summary.i_repeat.eligible_cutoffs }} tanggal acuan
@@ -386,14 +487,101 @@ useAutoRefresh(() => load());
             v-if="data.summary.i_repeat.insufficient_data"
             class="mt-auto pt-3 text-xs text-siris-warning"
           >
-            Hanya satu tanggal acuan tersedia; pengulangan selisih belum dapat dinilai.
+            Belum ada observasi sebanding lintas cutoff yang cukup untuk menilai pengulangan.
           </p>
         </article>
       </div>
 
+      <section
+        v-if="data.summary.i_var"
+        class="space-y-3"
+      >
+        <h2 class="text-lg font-bold text-siris-ink">
+          I-VAR · Ringkasan selisih per satuan
+        </h2>
+        <p class="text-sm text-siris-muted">
+          {{ data.summary.i_var.eligible_count }} pasangan sebanding · {{ data.summary.i_var.excluded_count }} tanpa selisih numerik
+        </p>
+        <p
+          v-if="data.summary.i_var.insufficient_data"
+          class="rounded-lg border border-siris-warning bg-siris-warning-bg px-3 py-2.5 text-sm text-siris-warning"
+        >
+          Selisih numerik belum tersedia.
+        </p>
+        <div
+          v-if="data.summary.i_var.by_uom.length"
+          class="overflow-x-auto rounded-lg border border-siris-border"
+        >
+          <table class="w-full min-w-[40rem] text-left text-sm">
+            <caption class="sr-only">
+              Agregat I-VAR berdasarkan satuan
+            </caption>
+            <thead class="bg-siris-canvas">
+              <tr>
+                <th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Satuan
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Bersih
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Absolut
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Positif
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Magnitudo negatif
+                </th><th
+                  scope="col"
+                  class="p-3 font-bold text-siris-ink"
+                >
+                  Material berselisih
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="unit in data.summary.i_var.by_uom"
+                :key="unit.uom"
+                class="border-t border-siris-border transition-colors hover:bg-siris-canvas"
+              >
+                <th
+                  scope="row"
+                  class="p-3 font-semibold"
+                >
+                  {{ unit.uom }}
+                </th><td class="p-3">
+                  {{ formatSignedQuantity(unit.signed_net, unit.uom) }}
+                </td>
+                <td class="p-3">
+                  {{ formatQuantity(unit.absolute, unit.uom) }}
+                </td><td class="p-3">
+                  {{ formatQuantity(unit.positive, unit.uom) }}
+                </td><td class="p-3">
+                  {{ formatQuantity(unit.negative, unit.uom) }}
+                </td><td class="p-3">
+                  {{ unit.variance_count }} dari {{ unit.comparable_material_count }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold text-siris-ink">
+          <h2 class="text-lg font-bold text-siris-ink">
             Selisih Stok per Material
           </h2>
           <p class="text-xs text-siris-muted">
@@ -402,65 +590,65 @@ useAutoRefresh(() => load());
         </div>
         <div
           v-if="data.variance_items.length === 0"
-          class="rounded border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
+          class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
         >
           Belum ada pasangan valid yang sesuai filter.
         </div>
         <div
           v-else
-          class="overflow-x-auto rounded border border-siris-border"
+          class="overflow-x-auto rounded-lg border border-siris-border"
         >
           <table class="min-w-full text-left text-sm">
             <caption class="sr-only">
               Selisih stok per material dan tanggal acuan
             </caption>
-            <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+            <thead class="bg-siris-canvas text-sm text-siris-ink">
               <tr>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Material
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Nama material
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Tanggal acuan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2 text-right"
+                  class="px-3 py-3 font-bold text-right"
                 >
                   Stok sistem
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2 text-right"
+                  class="px-3 py-3 font-bold text-right"
                 >
                   Hasil hitung
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2 text-right"
+                  class="px-3 py-3 font-bold text-right"
                 >
                   Selisih
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Satuan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Status
                 </th>
@@ -470,35 +658,42 @@ useAutoRefresh(() => load());
               <tr
                 v-for="item in data.variance_items"
                 :key="`${item.cutoff_id}-${item.material_id}`"
-                class="border-t border-siris-border align-top"
+                class="border-t border-siris-border align-top transition-colors hover:bg-siris-canvas"
               >
-                <td class="px-3 py-2 font-mono text-xs">
+                <td class="px-3 py-3 font-mono text-xs">
                   {{ compactDisplayId(item.material_code) }}
                 </td>
-                <td class="px-3 py-2">
+                <td class="px-3 py-3">
                   {{ item.material_name ?? '—' }}
                 </td>
-                <td class="px-3 py-2 whitespace-nowrap">
+                <td class="px-3 py-3 whitespace-nowrap">
                   {{ cutoffDate(item.cutoff_id) }}
+                  <RouterLink
+                    v-if="item.run_id && canTraceRun"
+                    :to="runLink(item.run_id)"
+                    class="block font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+                  >
+                    Lihat run
+                  </RouterLink>
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">
+                <td class="px-3 py-3 text-right tabular-nums">
                   {{ formatQuantity(item.system_quantity) }}
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">
+                <td class="px-3 py-3 text-right tabular-nums">
                   {{ formatQuantity(item.physical_quantity) }}
                 </td>
                 <td
-                  class="px-3 py-2 text-right font-semibold tabular-nums"
-                  :class="Number(item.i_var) === 0 ? 'text-siris-ink' : 'text-siris-danger'"
+                  class="px-3 py-3 text-right font-semibold tabular-nums"
+                  :class="item.status === 'MATCHED' ? 'text-siris-ink' : 'text-siris-danger'"
                 >
                   {{ formatSignedQuantity(item.i_var) }}
                 </td>
-                <td class="px-3 py-2">
+                <td class="px-3 py-3">
                   {{ item.uom ?? '—' }}
                 </td>
-                <td class="px-3 py-2">
+                <td class="px-3 py-3">
                   <span
-                    class="inline-flex rounded border px-2 py-0.5 text-xs font-semibold"
+                    class="inline-flex rounded-lg border px-2 py-0.5 text-xs font-semibold"
                     :class="item.status === 'MATCHED' ? 'border-siris-success bg-siris-success-bg text-siris-success' : 'border-siris-danger bg-siris-danger-bg text-siris-danger'"
                   >
                     {{ reconciliationStatusLabel(item.status) }}
@@ -509,7 +704,7 @@ useAutoRefresh(() => load());
           </table>
         </div>
         <div
-          v-if="data.pagination.total > data.pagination.limit"
+          v-if="totalPages > 1"
           class="flex items-center justify-between gap-2 text-sm"
         >
           <span class="text-xs text-siris-muted">
@@ -518,37 +713,44 @@ useAutoRefresh(() => load());
           <div class="flex items-center gap-2">
             <button
               type="button"
-              class="inline-flex min-h-9 items-center gap-1 rounded border border-siris-border px-3 text-xs font-semibold disabled:opacity-50"
+              class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="data.pagination.page <= 1 || loading"
               @click="changePage(-1)"
             >
-              <ChevronLeft class="h-4 w-4" /> Sebelumnya
+              <ChevronLeft
+                class="h-4 w-4"
+                aria-hidden="true"
+              /> Sebelumnya
             </button>
             <button
               type="button"
-              class="inline-flex min-h-9 items-center gap-1 rounded border border-siris-border px-3 text-xs font-semibold disabled:opacity-50"
+              class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="data.pagination.page >= totalPages || loading"
               @click="changePage(1)"
             >
-              Berikutnya <ChevronRight class="h-4 w-4" />
+              Berikutnya <ChevronRight
+                class="h-4 w-4"
+                aria-hidden="true"
+              />
             </button>
           </div>
         </div>
       </section>
 
-      <section class="rounded-lg border border-siris-border bg-siris-card">
+      <section class="rounded-2xl border border-siris-border bg-siris-card shadow-sm">
         <button
           type="button"
           class="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
           :aria-expanded="excludedOpen"
           @click="excludedOpen = !excludedOpen"
         >
-          <span class="text-sm font-semibold text-siris-ink">
-            Data yang Tidak Dapat Dihitung ({{ data.excluded_items.length }})
+          <span class="text-sm font-bold text-siris-ink">
+            Data yang Tidak Dapat Dihitung ({{ data.pagination.excluded_total ?? data.excluded_items.length }})
           </span>
           <ChevronDown
             class="h-4 w-4 text-siris-muted transition-transform"
             :class="excludedOpen ? 'rotate-180' : ''"
+            aria-hidden="true"
           />
         </button>
         <div
@@ -557,7 +759,7 @@ useAutoRefresh(() => load());
         >
           <div
             v-if="data.excluded_items.length === 0"
-            class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+            class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
             Tidak ada data yang dikecualikan.
           </div>
@@ -569,29 +771,29 @@ useAutoRefresh(() => load());
               <caption class="sr-only">
                 Data yang tidak dapat dihitung
               </caption>
-              <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+              <thead class="bg-siris-canvas text-sm text-siris-ink">
                 <tr>
                   <th
                     scope="col"
-                    class="px-3 py-2"
+                    class="px-3 py-3 font-bold"
                   >
                     Material
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-2"
+                    class="px-3 py-3 font-bold"
                   >
                     Nama material
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-2"
+                    class="px-3 py-3 font-bold"
                   >
                     Tanggal acuan
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-2"
+                    class="px-3 py-3 font-bold"
                   >
                     Alasan
                   </th>
@@ -601,19 +803,19 @@ useAutoRefresh(() => load());
                 <tr
                   v-for="item in data.excluded_items"
                   :key="`${item.cutoff_id}-${item.material_id}`"
-                  class="border-t border-siris-border"
+                  class="border-t border-siris-border transition-colors hover:bg-siris-canvas"
                 >
-                  <td class="px-3 py-2 font-mono text-xs">
+                  <td class="px-3 py-3 font-mono text-xs">
                     {{ compactDisplayId(item.material_code) }}
                   </td>
-                  <td class="px-3 py-2">
+                  <td class="px-3 py-3">
                     {{ item.material_name ?? '—' }}
                   </td>
-                  <td class="px-3 py-2 whitespace-nowrap">
+                  <td class="px-3 py-3 whitespace-nowrap">
                     {{ cutoffDate(item.cutoff_id) }}
                   </td>
-                  <td class="px-3 py-2">
-                    <span class="inline-flex rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">
+                  <td class="px-3 py-3">
+                    <span class="inline-flex rounded-lg border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">
                       {{ reconciliationStatusLabel(item.status) }}
                     </span>
                   </td>
@@ -625,49 +827,49 @@ useAutoRefresh(() => load());
       </section>
 
       <section class="space-y-3">
-        <h2 class="text-lg font-semibold text-siris-ink">
+        <h2 class="text-lg font-bold text-siris-ink">
           Ringkasan per Tanggal Acuan
         </h2>
-        <div class="overflow-x-auto rounded border border-siris-border">
+        <div class="overflow-x-auto rounded-lg border border-siris-border">
           <table class="min-w-full text-left text-sm">
             <caption class="sr-only">
               Ringkasan akurasi per tanggal acuan
             </caption>
-            <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+            <thead class="bg-siris-canvas text-sm text-siris-ink">
               <tr>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Tanggal acuan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
-                  Proses terbaru
+                  Run kanonik
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2 text-right"
+                  class="px-3 py-3 font-bold text-right"
                 >
                   Pasangan valid
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2 text-right"
+                  class="px-3 py-3 font-bold text-right"
                 >
                   Kecocokan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2 text-right"
+                  class="px-3 py-3 font-bold text-right"
                 >
                   Cakupan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Status
                 </th>
@@ -677,29 +879,42 @@ useAutoRefresh(() => load());
               <tr
                 v-for="group in data.cutoff_groups"
                 :key="group.cutoff_id"
-                class="border-t border-siris-border"
+                class="border-t border-siris-border transition-colors hover:bg-siris-canvas"
               >
-                <td class="px-3 py-2 whitespace-nowrap">
+                <td class="px-3 py-3 whitespace-nowrap">
                   {{ cutoffDate(group.cutoff_id) }}
                 </td>
-                <td class="px-3 py-2 font-mono text-xs">
-                  {{ group.latest_run_id ? shortId('RUN', group.latest_run_id) : '—' }}
+                <td class="px-3 py-3 font-mono text-xs">
+                  <RouterLink
+                    v-if="group.latest_run_id && canTraceRun"
+                    :to="runLink(group.latest_run_id)"
+                    class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+                  >
+                    {{ shortId('RUN', group.latest_run_id) }}
+                  </RouterLink>
+                  <span v-else>{{ group.latest_run_id ? shortId('RUN', group.latest_run_id) : '—' }}</span>
+                  <p
+                    v-if="group.source_revisions"
+                    class="text-xs text-siris-muted"
+                  >
+                    STOCK {{ group.source_revisions.stock }} · COUNT {{ group.source_revisions.count }}
+                  </p>
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">
+                <td class="px-3 py-3 text-right tabular-nums">
                   {{ group.exact_cover?.counts.valid ?? '—' }}
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">
+                <td class="px-3 py-3 text-right tabular-nums">
                   {{ group.exact_cover ? percentLabel(group.exact_cover.i_exact) : '—' }}
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">
+                <td class="px-3 py-3 text-right tabular-nums">
                   {{ group.exact_cover ? percentLabel(group.exact_cover.i_cover) : '—' }}
                 </td>
-                <td class="px-3 py-2">
+                <td class="px-3 py-3">
                   <span
-                    class="inline-flex rounded border px-2 py-0.5 text-xs font-semibold"
+                    class="inline-flex rounded-lg border px-2 py-0.5 text-xs font-semibold"
                     :class="group.status === 'OK' ? 'border-siris-success bg-siris-success-bg text-siris-success' : 'border-siris-warning bg-siris-warning-bg text-siris-warning'"
                   >
-                    {{ group.status === 'OK' ? 'Siap' : 'Urutan ambigu' }}
+                    {{ group.status === 'OK' ? 'Kanonik' : businessLabel(group.status) }}
                   </span>
                 </td>
               </tr>
@@ -709,58 +924,58 @@ useAutoRefresh(() => load());
       </section>
 
       <section class="space-y-3">
-        <h2 class="text-lg font-semibold text-siris-ink">
+        <h2 class="text-lg font-bold text-siris-ink">
           Riwayat Proses
         </h2>
         <div
           v-if="data.run_history.length === 0"
-          class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+          class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
         >
           Belum ada proses rekonsiliasi pada data UJI ini.
         </div>
         <div
           v-else
-          class="overflow-x-auto rounded border border-siris-border"
+          class="overflow-x-auto rounded-lg border border-siris-border"
         >
           <table class="min-w-full text-left text-sm">
             <caption class="sr-only">
               Riwayat proses rekonsiliasi
             </caption>
-            <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+            <thead class="bg-siris-canvas text-sm text-siris-ink">
               <tr>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   ID proses
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Tanggal
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Tanggal acuan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Versi perhitungan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2 text-right"
+                  class="px-3 py-3 font-bold text-right"
                 >
                   Pasangan valid
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-2"
+                  class="px-3 py-3 font-bold"
                 >
                   Status
                 </th>
@@ -770,26 +985,39 @@ useAutoRefresh(() => load());
               <tr
                 v-for="run in data.run_history"
                 :key="run.run_id"
-                class="border-t border-siris-border"
+                class="border-t border-siris-border transition-colors hover:bg-siris-canvas"
               >
-                <td class="px-3 py-2 font-mono text-xs">
-                  {{ shortId('RUN', run.run_id) }}
+                <td class="px-3 py-3 font-mono text-xs">
+                  <RouterLink
+                    v-if="canTraceRun"
+                    :to="runLink(run.run_id)"
+                    class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+                  >
+                    {{ shortId('RUN', run.run_id) }}
+                  </RouterLink>
+                  <span v-else>{{ shortId('RUN', run.run_id) }}</span>
+                  <p
+                    v-if="run.selected_for_metrics !== undefined"
+                    class="text-xs text-siris-muted"
+                  >
+                    {{ run.selected_for_metrics ? 'Dipakai pada periode ini' : 'Run historis' }}
+                  </p>
                 </td>
-                <td class="px-3 py-2 whitespace-nowrap">
+                <td class="px-3 py-3 whitespace-nowrap">
                   {{ run.created_at ? formatDateTime(run.created_at) : '—' }}
                 </td>
-                <td class="px-3 py-2 whitespace-nowrap">
+                <td class="px-3 py-3 whitespace-nowrap">
                   {{ cutoffDate(run.cutoff_id) }}
                 </td>
-                <td class="px-3 py-2 text-xs text-siris-muted">
+                <td class="px-3 py-3 text-xs text-siris-muted">
                   {{ run.rule_version }}
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">
+                <td class="px-3 py-3 text-right tabular-nums">
                   {{ run.valid_pairs ?? '—' }}
                 </td>
-                <td class="px-3 py-2">
+                <td class="px-3 py-3">
                   <span
-                    class="inline-flex rounded border px-2 py-0.5 text-xs font-semibold"
+                    class="inline-flex rounded-lg border px-2 py-0.5 text-xs font-semibold"
                     :class="run.state === 'COMMITTED' ? 'border-siris-success bg-siris-success-bg text-siris-success' : 'border-siris-warning bg-siris-warning-bg text-siris-warning'"
                   >
                     {{ run.state === 'COMMITTED' ? 'Tersimpan' : 'Menunggu' }}
@@ -803,7 +1031,7 @@ useAutoRefresh(() => load());
 
       <section
         v-if="data.open_decisions.length > 0"
-        class="rounded border border-siris-border bg-siris-canvas p-3 text-xs text-siris-muted"
+        class="rounded-lg border border-siris-border bg-siris-canvas p-3 text-sm text-siris-muted"
       >
         <p class="font-semibold text-siris-ink">
           Catatan

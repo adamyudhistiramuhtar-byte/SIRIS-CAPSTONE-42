@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Lock, User, Eye, EyeOff, AlertCircle } from 'lucide-vue-next';
+import { Eye, EyeOff, AlertCircle } from 'lucide-vue-next';
 import { apiClient, ApiClientError } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
 import { safeInternalRedirect } from '../shared/navigation/safe-redirect';
@@ -65,27 +65,35 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-siris-canvas flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+  <div class="siris-login min-h-screen bg-siris-canvas flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 text-sm text-siris-ink">
     <div class="sm:mx-auto sm:w-full sm:max-w-md text-center">
       <!-- Teks SIRIS murni tanpa logo -->
       <h1 class="text-3xl font-bold tracking-tight text-siris-primary">
         SIRIS
       </h1>
-      <p class="mt-1 text-sm font-medium text-siris-ink">
-        Sistem Informasi Rekonsiliasi & Inbound
+      <p class="mt-1 text-base font-semibold text-siris-ink">
+        Sistem Informasi Rekonsiliasi &amp; Inbound
       </p>
-      <p class="text-xs text-siris-muted">
-        PT Harina Chemicals Industry — Capstone 42
+      <p class="mt-0.5 text-sm text-siris-muted">
+        PT Harina Chemicals Industry - Capstone 42
       </p>
     </div>
 
-    <div class="mt-6 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0">
-      <div class="bg-siris-card py-8 px-6 shadow-sm rounded-lg border border-siris-border sm:px-8">
-        <!-- Error Notice -->
+    <div class="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
+      <!-- Kartu log on gaya SAP Horizon: sudut besar, bayangan lembut -->
+      <div class="bg-siris-card py-8 px-6 shadow-md rounded-2xl border border-siris-border sm:px-8">
+        <h2 class="text-lg font-bold text-siris-ink">
+          Masuk
+        </h2>
+        <p class="mt-1 mb-5 text-sm text-siris-muted">
+          Gunakan akun UJI Anda untuk melanjutkan.
+        </p>
+
+        <!-- Message Strip (Error) -->
         <div
           v-if="errorMessage"
           id="login-error"
-          class="mb-4 p-3 rounded bg-siris-danger-bg border border-siris-danger flex items-start gap-2 text-xs text-siris-danger"
+          class="mb-4 p-3 rounded-lg bg-siris-danger-bg border border-siris-danger flex items-start gap-2 text-sm text-siris-danger"
           role="alert"
         >
           <AlertCircle
@@ -103,49 +111,31 @@ async function handleSubmit() {
           <div>
             <label
               for="username"
-              class="block text-xs font-semibold text-siris-ink uppercase tracking-wider"
+              class="block text-sm text-siris-ink"
             >
-              Nama Pengguna
+              Nama pengguna
             </label>
-            <div class="mt-1 relative rounded-md">
-              <div
-                class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-siris-muted"
-              >
-                <User
-                  class="h-4 w-4"
-                  aria-hidden="true"
-                />
-              </div>
-              <input
-                id="username"
-                v-model="username"
-                type="text"
-                required
-                autocomplete="username"
-                :aria-invalid="errorMessage ? 'true' : undefined"
-                :aria-describedby="errorMessage ? 'login-error' : undefined"
-                class="block w-full pl-9 pr-3 py-2 text-sm border border-siris-border rounded focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
-                placeholder="Masukkan username"
-              >
-            </div>
+            <input
+              id="username"
+              v-model="username"
+              type="text"
+              required
+              autocomplete="username"
+              :aria-invalid="errorMessage ? 'true' : undefined"
+              :aria-describedby="errorMessage ? 'login-error' : undefined"
+              class="mt-1 block h-9 w-full px-3 text-sm text-siris-ink placeholder:text-siris-muted bg-siris-card border border-siris-border rounded-lg hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
+              placeholder="Masukkan username"
+            >
           </div>
 
           <div>
             <label
               for="password"
-              class="block text-xs font-semibold text-siris-ink uppercase tracking-wider"
+              class="block text-sm text-siris-ink"
             >
-              Kata Sandi
+              Kata sandi
             </label>
-            <div class="mt-1 relative rounded-md">
-              <div
-                class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-siris-muted"
-              >
-                <Lock
-                  class="h-4 w-4"
-                  aria-hidden="true"
-                />
-              </div>
+            <div class="mt-1 relative">
               <input
                 id="password"
                 v-model="password"
@@ -154,12 +144,12 @@ async function handleSubmit() {
                 autocomplete="current-password"
                 :aria-invalid="errorMessage ? 'true' : undefined"
                 :aria-describedby="errorMessage ? 'login-error' : undefined"
-                class="block w-full pl-9 pr-10 py-2 text-sm border border-siris-border rounded focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
+                class="block h-9 w-full pl-3 pr-10 text-sm text-siris-ink placeholder:text-siris-muted bg-siris-card border border-siris-border rounded-lg hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
                 placeholder="Masukkan kata sandi"
               >
               <button
                 type="button"
-                class="absolute inset-y-0 right-0 pr-3 flex items-center text-siris-muted hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded"
+                class="absolute inset-y-0 right-0 w-9 flex items-center justify-center text-siris-muted hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded-lg"
                 :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
                 :aria-pressed="showPassword"
                 @click="showPassword = !showPassword"
@@ -178,11 +168,12 @@ async function handleSubmit() {
             </div>
           </div>
 
+          <!-- Tombol Emphasized -->
           <div class="pt-2">
             <button
               type="submit"
               :disabled="isLoading"
-              class="w-full flex justify-center py-2 px-4 border border-transparent rounded text-sm font-semibold text-[var(--button-primary-fg)] bg-siris-primary hover:bg-siris-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-siris-primary disabled:opacity-50 transition-colors"
+              class="w-full flex justify-center items-center h-9 px-4 border border-transparent rounded-lg text-sm font-semibold text-[var(--button-primary-fg)] bg-siris-primary hover:bg-siris-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-siris-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               <span v-if="isLoading">Memproses...</span>
               <span v-else>Masuk ke Aplikasi</span>
@@ -191,7 +182,7 @@ async function handleSubmit() {
         </form>
 
         <div class="mt-6 pt-4 border-t border-siris-border text-center">
-          <p class="text-xs text-siris-muted">
+          <p class="text-sm text-siris-muted">
             Akses UJI menggunakan sesi server. Hubungi pengelola UJI untuk memperoleh akun.
           </p>
         </div>
@@ -199,3 +190,10 @@ async function handleSubmit() {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Font korporat SAP "72" dengan fallback sistem (sapFontFamily pada tema Horizon). */
+.siris-login {
+  font-family: '72', '72full', Arial, Helvetica, sans-serif;
+}
+</style>

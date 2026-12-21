@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, readdir, unlink } from 'node:fs/promises';
+import { access, link, lstat, mkdir, open, readdir, unlink } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { MAX_EVIDENCE_BYTES } from './evidence-policy.js';
 
@@ -31,9 +31,13 @@ export class PrivateEvidenceStorage {
     }
   }
 
-  async write(content: AsyncIterable<Uint8Array>): Promise<StoredEvidence> {
+  async checkReady(): Promise<void> {
     await this.ensurePrivateRoot();
-    const key = randomUUID();
+    await access(this.root, constants.R_OK | constants.W_OK | constants.X_OK);
+  }
+
+  async write(content: AsyncIterable<Uint8Array>, key: string = randomUUID()): Promise<StoredEvidence> {
+    await this.ensurePrivateRoot();
     let handle;
     try {
       handle = await open(this.path(key), constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
@@ -51,6 +55,7 @@ export class PrivateEvidenceStorage {
       }
       if (size === 0) throw new Error('INVALID_FILE');
       await handle.sync();
+      await this.syncDirectory();
       return { key, sha256: hash.digest('hex'), size };
     } catch (error) {
       try {
@@ -97,6 +102,51 @@ export class PrivateEvidenceStorage {
       return content;
     } finally {
       await handle.close();
+    }
+  }
+
+  /** Publish without replacing any existing inode. Both keys are on the same private filesystem. */
+  async finalize(staged: StoredEvidence, finalKey: string): Promise<void> {
+    const final = { ...staged, key: finalKey };
+    if (!await this.inspect(finalKey)) {
+      await this.read(staged);
+      try {
+        await link(this.path(staged.key), this.path(finalKey));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw new Error('EVIDENCE_STORAGE_FAILED');
+      }
+    }
+    await this.read(final);
+    await this.syncDirectory();
+  }
+
+  async inspect(key: string): Promise<{ identity: string; modifiedAt: number } | null> {
+    await this.ensurePrivateRoot();
+    try {
+      const stat = await lstat(this.path(key), { bigint: true });
+      if (!stat.isFile()) throw new Error('EVIDENCE_INTEGRITY_FAILED');
+      return { identity: [stat.dev, stat.ino, stat.size, stat.mtimeNs].join(':'), modifiedAt: Number(stat.mtimeMs) };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  private async syncDirectory(): Promise<void> {
+    const root = await open(this.root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    try { await root.sync(); } finally { await root.close(); }
+  }
+
+  async removeClaimed(key: string, identity: string): Promise<boolean> {
+    const current = await this.inspect(key);
+    if (current && current.identity !== identity) return false;
+    try {
+      if (current) await unlink(this.path(key));
+      await this.syncDirectory();
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
+      throw error;
     }
   }
 

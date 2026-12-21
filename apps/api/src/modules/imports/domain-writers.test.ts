@@ -64,13 +64,14 @@ describe('Domain writers UJI', () => {
         }]);
       }
       if (is(sql, 'FROM materials')) return rows([{ id: 'mat-1' }]);
-      if (is(sql, 'FROM suppliers')) return rows([{ id: 'sup-1' }]);
+      if (is(sql, 'FROM suppliers')) return rows([{ id: 'sup-1', name: 'Supplier Snapshot UJI' }]);
       return undefined;
     });
     await UJI_DOMAIN_COMMIT_WRITERS.EXPECTED.write(client, context('EXPECTED'));
     const insert = calls.find((call) => is(call.sql, 'INSERT INTO inbound_references'));
     expect(insert?.values).toEqual([
       WAREHOUSE, 'UJI-IN-1', 'mat-1', 'sup-1', 'KG', '2026-12-12', '10.000000', 'sr-1',
+      'UJI-MAT-01', 'UJI-SUP-01', 'Supplier Snapshot UJI', null,
     ]);
   });
 
@@ -173,7 +174,7 @@ describe('Domain writers UJI', () => {
     const { client, calls } = fakeClient(({ sql, values }) => {
       if (is(sql, 'FROM staging_rows')) {
         return rows([
-          { id: 'sr-1', raw: { raw: { 'QTY AKHIR': '10', 'QTY TERSEDIA': '8' } }, normalized: { material_code: 'M1', uom: 'KG', system_quantity: '10.000000' } },
+          { id: 'sr-1', raw: { raw: { 'QTY AKHIR': '10', 'QTY TERSEDIA': '8' } }, normalized: { material_code: 'M1', uom: 'KG', system_quantity: '10.000000', available_quantity: '8' } },
           { id: 'sr-2', raw: { raw: { 'QTY AKHIR': '2.5' } }, normalized: { material_code: 'M2', uom: 'KG', system_quantity: '2.500000' } },
         ]);
       }
@@ -182,10 +183,10 @@ describe('Domain writers UJI', () => {
       return undefined;
     });
     await UJI_DOMAIN_COMMIT_WRITERS.STOCK.write(client, context('STOCK'));
-    expect(calls.filter((call) => is(call.sql, 'INSERT INTO stock_lines'))).toHaveLength(2);
-    const support = calls.filter((call) => is(call.sql, 'INSERT INTO stock_support_rows'));
-    expect(support).toHaveLength(1);
-    expect(support[0]?.values).toEqual(['snap-1', 'QTY TERSEDIA', JSON.stringify({ value: '8' }), 'sr-1']);
+    const stockWrites = calls.filter((call) => is(call.sql, 'INSERT INTO stock_lines'));
+    expect(stockWrites).toHaveLength(2);
+    expect(stockWrites[0]?.values).toEqual(['snap-1', 'mat-M1', 'KG', '10.000000', 'sr-1', '8']);
+    expect(calls.filter((call) => is(call.sql, 'INSERT INTO stock_support_rows'))).toHaveLength(0);
   });
 
   it('COUNT menulis sesi dan menolak duplikat material/UOM', async () => {

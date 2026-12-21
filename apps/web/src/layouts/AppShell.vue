@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Menu, X, LogOut, Warehouse, PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next';
+import { Menu, X, LogOut, Warehouse, Search, ChevronDown } from 'lucide-vue-next';
 import { ROLE_LABELS } from '../shared/access/access-matrix';
 import { getNavigationFor, isNavItemAvailable } from '../shared/access/navigation';
-import { sessionStore } from '../shared/session/session-context';
+import { sessionScopeKey, sessionStore } from '../shared/session/session-context';
 import { apiClient, ApiClientError } from '../shared/api/client';
 import ToastHost from '../components/patterns/ToastHost.vue';
 import ConfirmDialog from '../components/patterns/ConfirmDialog.vue';
@@ -20,10 +20,30 @@ const menuButton = ref<HTMLButtonElement | null>(null);
 const drawer = ref<HTMLElement | null>(null);
 const drawerCloseButton = ref<HTMLButtonElement | null>(null);
 
+// Menu pengguna (avatar di ujung Shell Bar, mengikuti UXC-016: avatar selalu paling kanan).
+const isUserMenuOpen = ref(false);
+const userMenuRoot = ref<HTMLElement | null>(null);
+const userMenuButton = ref<HTMLButtonElement | null>(null);
+
+// Pencarian menu & grup menu yang bisa dilipat (pola Side Navigation SAP Fiori).
+const navSearch = ref('');
+const collapsedGroups = ref<Set<string>>(new Set());
+
 const session = sessionStore.state;
 
 // Menu mengikuti matriks halaman UJI SRS-36 §6.2; halaman yang tidak diizinkan tidak ditampilkan.
 const navigationGroups = computed(() => getNavigationFor(session.role, session.mode));
+
+const visibleNavigationGroups = computed(() => {
+  const query = navSearch.value.trim().toLowerCase();
+  if (!query) return navigationGroups.value;
+  return navigationGroups.value
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.name.toLowerCase().includes(query)),
+    }))
+    .filter((group) => group.items.length > 0);
+});
 
 const roleLabel = computed(() => (session.role ? ROLE_LABELS[session.role] : 'Belum login'));
 const warehouseName = computed(
@@ -34,6 +54,17 @@ const modeLabel = computed(() => (session.mode === 'UJI' ? 'UJI (Simulasi)' : se
 const warehouseOptions = computed(() => session.warehouses);
 const hasMultipleWarehouses = computed(() => session.warehouses.length > 1);
 const contextError = ref('');
+
+const userInitials = computed(() => {
+  const parts = String(session.displayName ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return '?';
+  const first = parts[0].charAt(0);
+  const last = parts.length > 1 ? parts[parts.length - 1].charAt(0) : '';
+  return (first + last).toUpperCase();
+});
 
 function readSidebarPreference(): boolean {
   try {
@@ -55,6 +86,18 @@ function toggleSidebar() {
 function isNavigationActive(path: string): boolean {
   if (path === '/') return route.path === '/';
   return route.path === path || route.path.startsWith(`${path}/`);
+}
+
+// Grup selalu terbuka saat pencarian aktif supaya hasil tidak tersembunyi.
+function isGroupOpen(title: string): boolean {
+  return navSearch.value.trim() !== '' || !collapsedGroups.value.has(title);
+}
+
+function toggleGroup(title: string) {
+  const next = new Set(collapsedGroups.value);
+  if (next.has(title)) next.delete(title);
+  else next.add(title);
+  collapsedGroups.value = next;
 }
 
 async function openMobileMenu() {
@@ -79,6 +122,9 @@ function toggleMobileMenu() {
 }
 
 function handleDrawerKeydown(event: KeyboardEvent) {
+  // Focus trap & Escape hanya berlaku saat drawer mobile terbuka; di desktop sidebar
+  // adalah navigasi biasa dan tidak boleh mengunci fokus keyboard.
+  if (!isMobileMenuOpen.value) return;
   if (event.key === 'Escape') {
     event.preventDefault();
     void closeMobileMenu(true);
@@ -87,7 +133,7 @@ function handleDrawerKeydown(event: KeyboardEvent) {
   if (event.key !== 'Tab' || !drawer.value) return;
   const focusable = Array.from(
     drawer.value.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
     ),
   ).filter((element) => element.offsetParent !== null);
   if (focusable.length === 0) return;
@@ -102,9 +148,42 @@ function handleDrawerKeydown(event: KeyboardEvent) {
   }
 }
 
+function toggleUserMenu() {
+  isUserMenuOpen.value = !isUserMenuOpen.value;
+}
+
+async function closeUserMenu(restoreFocus = false) {
+  if (!isUserMenuOpen.value) return;
+  isUserMenuOpen.value = false;
+  await nextTick();
+  if (restoreFocus) userMenuButton.value?.focus();
+}
+
+function handleDocumentPointerDown(event: PointerEvent) {
+  if (!isUserMenuOpen.value) return;
+  const target = event.target as Node | null;
+  if (target && userMenuRoot.value?.contains(target)) return;
+  isUserMenuOpen.value = false;
+}
+
+function handleDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && isUserMenuOpen.value) {
+    event.preventDefault();
+    void closeUserMenu(true);
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', handleDocumentPointerDown);
+  document.addEventListener('keydown', handleDocumentKeydown);
+});
+
 watch(
   () => route.path,
-  () => void closeMobileMenu(true),
+  () => {
+    void closeMobileMenu(true);
+    isUserMenuOpen.value = false;
+  },
 );
 
 watch(
@@ -113,9 +192,13 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handleDocumentPointerDown);
+  document.removeEventListener('keydown', handleDocumentKeydown);
   menuButton.value = null;
   drawer.value = null;
   drawerCloseButton.value = null;
+  userMenuRoot.value = null;
+  userMenuButton.value = null;
 });
 
 function changeWarehouse(event: Event) {
@@ -143,6 +226,7 @@ async function handleLogout() {
   if (isLoggingOut.value) return;
   isLoggingOut.value = true;
   logoutError.value = '';
+  isUserMenuOpen.value = false;
   try {
     let serverLogoutFailed = false;
     try {
@@ -166,24 +250,29 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col bg-siris-canvas text-siris-ink">
+  <div class="siris-shell min-h-screen flex flex-col bg-siris-canvas text-sm text-siris-ink">
     <a
       href="#main-content"
-      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-siris-card focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-siris-primary focus:ring-2 focus:ring-siris-primary"
+      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-siris-card focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-siris-primary focus:ring-2 focus:ring-siris-primary"
     >
       Lewati ke konten utama
     </a>
-    <!-- Top Header (64px desktop / 56px mobile) -->
+
+    <!--
+      Shell Bar (pola SAP Fiori / UXC-016):
+      [tombol side navigation] [logo/produk] ......... [aksi global] [avatar pengguna]
+      Tanpa breadcrumb dan tanpa tab navigasi di dalam shell bar.
+    -->
     <header
-      class="h-14 lg:h-16 bg-siris-card border-b border-siris-border px-4 lg:px-6 flex items-center justify-between sticky top-0 z-30"
+      class="h-12 lg:h-[3.25rem] bg-siris-card border-b border-siris-border px-3 lg:px-4 flex items-center justify-between sticky top-0 z-30 shadow-sm"
       :inert="isMobileMenuOpen"
     >
-      <div class="flex items-center gap-3">
-        <!-- Mobile hamburger toggle -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Tombol side navigation: mobile = buka drawer overlay -->
         <button
           ref="menuButton"
           type="button"
-          class="lg:hidden p-2 text-siris-muted hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded"
+          class="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg text-siris-ink hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
           aria-label="Buka navigasi"
           aria-controls="primary-navigation"
           :aria-expanded="isMobileMenuOpen"
@@ -201,25 +290,45 @@ async function handleLogout() {
           />
         </button>
 
+        <!-- Tombol side navigation: desktop = ciutkan/perluas panel (embedded mode) -->
+        <button
+          type="button"
+          class="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg text-siris-ink hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          :aria-label="isSidebarCollapsed ? 'Perluas navigasi' : 'Ciutkan navigasi'"
+          :title="isSidebarCollapsed ? 'Perluas navigasi' : 'Ciutkan navigasi'"
+          aria-controls="primary-navigation"
+          :aria-expanded="!isSidebarCollapsed"
+          @click="toggleSidebar"
+        >
+          <Menu
+            class="w-5 h-5"
+            aria-hidden="true"
+          />
+        </button>
+
         <!-- Brand: Teks SIRIS murni tanpa logo per design.md -->
         <router-link
           to="/"
-          class="flex items-baseline gap-2"
+          class="flex items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-siris-primary"
         >
           <span class="text-xl font-bold tracking-tight text-siris-primary">SIRIS</span>
-          <span class="hidden sm:inline whitespace-nowrap text-xs text-siris-muted font-medium">PT Harina Chemicals Industry</span>
+          <span
+            class="hidden sm:inline-block h-5 w-px bg-siris-border"
+            aria-hidden="true"
+          />
+          <span class="hidden sm:inline whitespace-nowrap text-sm text-siris-muted">PT Harina Chemicals Industry</span>
         </router-link>
       </div>
 
-      <!-- Right Header context badges & actions -->
+      <!-- Aksi global (kiri) dan avatar pengguna (paling kanan) -->
       <div class="flex items-center gap-2 sm:gap-3">
-        <!-- Active Warehouse Badge / Switcher -->
+        <!-- Gudang aktif: pemilih bila lebih dari satu assignment, label biasa bila satu -->
         <div
           v-if="hasMultipleWarehouses"
-          class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded bg-siris-canvas text-xs font-medium text-siris-ink border border-siris-border"
+          class="hidden sm:flex h-8 items-center gap-1.5 px-2.5 rounded-lg bg-siris-card text-sm text-siris-ink border border-siris-border hover:bg-siris-canvas"
         >
           <Warehouse
-            class="w-3.5 h-3.5 text-siris-muted"
+            class="w-4 h-4 text-siris-muted"
             aria-hidden="true"
           />
           <label
@@ -229,7 +338,7 @@ async function handleLogout() {
           <select
             id="active-warehouse"
             data-testid="warehouse-switcher"
-            class="max-w-40 bg-transparent text-xs font-medium text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded"
+            class="max-w-44 bg-transparent text-sm text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded"
             :value="session.activeWarehouseId ?? ''"
             @change="changeWarehouse"
           >
@@ -244,53 +353,91 @@ async function handleLogout() {
         </div>
         <div
           v-else
-          class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded bg-siris-canvas text-xs font-medium text-siris-ink border border-siris-border"
+          class="hidden sm:flex h-8 items-center gap-1.5 px-2.5 rounded-lg bg-siris-canvas text-sm text-siris-ink border border-siris-border"
         >
           <Warehouse
-            class="w-3.5 h-3.5 text-siris-muted"
+            class="w-4 h-4 text-siris-muted"
             aria-hidden="true"
           />
           <span>{{ warehouseName }}</span>
         </div>
 
-        <!-- Mode Badge (Default UJI) -->
+        <!-- Mode Badge (Default UJI) — gaya Tag/ObjectStatus SAP -->
         <span
-          class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-siris-warning-bg text-siris-warning border border-siris-warning"
+          class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-siris-warning-bg text-siris-warning border border-siris-warning"
         >
           MODE {{ session.mode || 'UJI' }}
         </span>
 
-        <!-- User role info -->
-        <div class="hidden md:flex flex-col text-right">
-          <span class="text-xs font-semibold text-siris-ink">{{ session.displayName }}</span>
-          <span class="text-xs text-siris-muted">{{ roleLabel }} / Tim 42</span>
-        </div>
-
-        <!-- Logout button -->
-        <button
-          type="button"
-          class="p-2 text-siris-muted hover:text-siris-danger hover:bg-siris-danger-bg rounded transition-colors"
-          title="Keluar"
-          aria-label="Keluar dari sesi"
-          @click="handleLogout"
+        <!-- Menu pengguna: avatar inisial + nama/peran + Keluar -->
+        <div
+          ref="userMenuRoot"
+          class="relative"
         >
-          <LogOut
-            class="w-4 h-4"
-            aria-hidden="true"
-          />
-        </button>
+          <button
+            ref="userMenuButton"
+            type="button"
+            class="inline-flex h-9 items-center gap-2 rounded-full pl-0.5 pr-1 sm:pr-2 hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            aria-label="Menu pengguna"
+            aria-controls="user-menu"
+            :aria-expanded="isUserMenuOpen"
+            @click="toggleUserMenu"
+          >
+            <span
+              class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-siris-primary text-xs font-bold text-white"
+              aria-hidden="true"
+            >{{ userInitials }}</span>
+            <ChevronDown
+              class="hidden sm:block w-4 h-4 text-siris-muted transition-transform"
+              :class="isUserMenuOpen ? 'rotate-180' : ''"
+              aria-hidden="true"
+            />
+          </button>
+
+          <div
+            v-if="isUserMenuOpen"
+            id="user-menu"
+            class="absolute right-0 top-full mt-2 w-64 rounded-lg border border-siris-border bg-siris-card p-1 shadow-lg"
+          >
+            <div class="px-3 py-2">
+              <p class="text-sm font-semibold text-siris-ink">
+                {{ session.displayName }}
+              </p>
+              <p class="text-xs text-siris-muted">
+                {{ roleLabel }} / Tim 42
+              </p>
+            </div>
+            <div
+              class="my-1 border-t border-siris-border"
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-siris-ink transition-colors hover:bg-siris-danger-bg hover:text-siris-danger focus:outline-none focus:ring-2 focus:ring-siris-primary disabled:cursor-not-allowed disabled:opacity-60"
+              aria-label="Keluar dari sesi"
+              :disabled="isLoggingOut"
+              @click="handleLogout"
+            >
+              <LogOut
+                class="w-4 h-4"
+                aria-hidden="true"
+              />
+              <span>Keluar</span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
     <div class="flex-1 flex overflow-hidden">
-      <!-- Left Sidebar (240px desktop) -->
+      <!-- Side Navigation: embedded (desktop), overlay/full-screen dialog (mobile) -->
       <aside
         id="primary-navigation"
         ref="drawer"
         aria-label="Navigasi utama"
         :role="isMobileMenuOpen ? 'dialog' : undefined"
         :aria-modal="isMobileMenuOpen ? 'true' : undefined"
-        class="siris-sidebar fixed inset-y-0 left-0 top-14 lg:top-16 z-20 w-60 bg-siris-card border-r border-siris-border transform transition-transform duration-200 lg:translate-x-0 overflow-y-auto"
+        class="siris-sidebar fixed inset-y-0 left-0 top-12 lg:top-[3.25rem] z-20 w-full sm:w-60 bg-siris-card border-r border-siris-border transform transition-transform duration-200 lg:translate-x-0 overflow-y-auto"
         :class="[
           isSidebarCollapsed ? 'siris-sidebar--collapsed lg:w-16' : 'lg:w-60',
           isMobileMenuOpen
@@ -299,12 +446,12 @@ async function handleLogout() {
         ]"
         @keydown="handleDrawerKeydown"
       >
-        <div class="flex items-center justify-between px-4 pt-4 lg:hidden">
+        <div class="flex items-center justify-between px-4 pt-3 lg:hidden">
           <span class="text-sm font-semibold text-siris-ink">Navigasi</span>
           <button
             ref="drawerCloseButton"
             type="button"
-            class="rounded p-2 text-siris-muted hover:bg-siris-canvas hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="rounded-lg p-2 text-siris-muted hover:bg-siris-canvas hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
             aria-label="Tutup navigasi"
             @click="closeMobileMenu(true)"
           >
@@ -314,39 +461,61 @@ async function handleLogout() {
             />
           </button>
         </div>
-        <div class="hidden items-center px-3 pt-3 lg:flex">
-          <button
-            type="button"
-            class="inline-flex h-9 w-full items-center gap-2 rounded px-2 text-xs font-semibold text-siris-muted transition-colors hover:bg-siris-canvas hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
-            :class="isSidebarCollapsed ? 'justify-center' : 'justify-start'"
-            :aria-label="isSidebarCollapsed ? 'Perluas navigasi' : 'Ciutkan navigasi'"
-            :aria-expanded="!isSidebarCollapsed"
-            :title="isSidebarCollapsed ? 'Perluas navigasi' : 'Ciutkan navigasi'"
-            @click="toggleSidebar"
-          >
-            <PanelLeftOpen
-              v-if="isSidebarCollapsed"
-              class="h-4 w-4 shrink-0"
+
+        <!-- Pencarian menu (sticky, disembunyikan saat sidebar diciutkan) -->
+        <div class="nav-search sticky top-0 z-10 bg-siris-card px-3 pt-3 pb-2">
+          <div class="relative">
+            <Search
+              class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-siris-muted"
               aria-hidden="true"
             />
-            <PanelLeftClose
-              v-else
-              class="h-4 w-4 shrink-0"
-              aria-hidden="true"
-            />
-            <span class="nav-label">Ciutkan</span>
-          </button>
+            <input
+              v-model="navSearch"
+              type="search"
+              placeholder="Cari menu"
+              aria-label="Cari menu"
+              autocomplete="off"
+              class="h-9 w-full rounded-lg border border-siris-border bg-siris-card pl-8 pr-2 text-sm text-siris-ink placeholder:text-siris-muted focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            >
+          </div>
         </div>
-        <nav class="p-3 space-y-4">
-          <div
-            v-for="group in navigationGroups"
-            :key="group.title"
-            class="space-y-1"
+
+        <nav class="px-2 pb-3 pt-1 space-y-1">
+          <p
+            v-if="visibleNavigationGroups.length === 0"
+            class="px-3 py-2 text-sm text-siris-muted"
+            role="status"
           >
-            <h2 class="nav-group-title px-3 text-xs font-bold uppercase tracking-wider text-siris-muted">
-              {{ group.title }}
+            Menu tidak ditemukan.
+          </p>
+          <div
+            v-for="(group, groupIndex) in visibleNavigationGroups"
+            :key="group.title"
+            role="group"
+            :aria-label="group.title"
+            :class="groupIndex > 0 ? 'border-t border-siris-border pt-1' : ''"
+          >
+            <h2 class="nav-group-header">
+              <button
+                type="button"
+                class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold text-siris-ink transition-colors hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
+                :aria-expanded="isGroupOpen(group.title)"
+                :aria-controls="`nav-group-${groupIndex}`"
+                @click="toggleGroup(group.title)"
+              >
+                <span class="min-w-0 text-left leading-snug">{{ group.title }}</span>
+                <ChevronDown
+                  class="h-4 w-4 shrink-0 text-siris-muted transition-transform"
+                  :class="isGroupOpen(group.title) ? '' : '-rotate-90'"
+                  aria-hidden="true"
+                />
+              </button>
             </h2>
-            <div class="mt-1 space-y-0.5">
+            <div
+              :id="`nav-group-${groupIndex}`"
+              class="nav-group-items space-y-0.5"
+              :class="isGroupOpen(group.title) ? '' : 'hidden'"
+            >
               <template
                 v-for="item in group.items"
                 :key="item.path"
@@ -354,10 +523,10 @@ async function handleLogout() {
                 <router-link
                   v-if="isNavItemAvailable(item)"
                   :to="item.path"
-                  class="flex items-center gap-2.5 px-3 py-2 rounded text-sm font-medium transition-colors"
+                  class="nav-item flex items-center gap-2.5 px-3 py-2 min-h-10 rounded-lg text-sm transition-colors"
                   :class="
                     isNavigationActive(item.path)
-                      ? 'bg-siris-primary-light text-[var(--navigation-selected-fg)] font-semibold border-l-4 border-siris-primary'
+                      ? 'bg-siris-primary-light text-[var(--navigation-selected-fg)] font-semibold'
                       : 'text-siris-ink hover:bg-siris-canvas hover:text-siris-primary'
                   "
                   :aria-current="isNavigationActive(item.path) ? 'page' : undefined"
@@ -373,7 +542,7 @@ async function handleLogout() {
                 </router-link>
                 <span
                   v-else
-                  class="flex cursor-not-allowed items-center gap-2.5 rounded px-3 py-2 text-sm font-medium text-siris-muted"
+                  class="nav-item flex cursor-not-allowed items-center gap-2.5 rounded-lg px-3 py-2 min-h-10 text-sm text-siris-muted"
                   aria-disabled="true"
                   :title="isSidebarCollapsed ? `${item.name}: belum tersedia` : 'Belum tersedia: sumber atau keputusan masih diperlukan'"
                 >
@@ -383,7 +552,7 @@ async function handleLogout() {
                     aria-hidden="true"
                   />
                   <span class="nav-label min-w-0 leading-snug">{{ item.name }}</span>
-                  <span class="nav-badge ml-auto shrink-0 rounded border border-siris-border px-1.5 py-0.5 text-xs font-semibold uppercase">
+                  <span class="nav-badge ml-auto shrink-0 rounded-lg border border-siris-border px-1.5 py-0.5 text-xs font-semibold">
                     Belum siap
                   </span>
                 </span>
@@ -409,70 +578,86 @@ async function handleLogout() {
         :class="isSidebarCollapsed ? 'lg:pl-16' : 'lg:pl-60'"
         :inert="isMobileMenuOpen"
       >
-        <!-- Page Header & Context Strip (design.md signature) -->
+        <!-- Page Header (gaya Dynamic Page Header SAP): judul, deskripsi, atribut konteks -->
         <div class="bg-siris-card border-b border-siris-border px-4 sm:px-6 lg:px-8 py-4">
           <div class="max-w-7xl mx-auto">
-            <h1 class="text-xl sm:text-2xl font-semibold text-siris-ink tracking-tight">
+            <h1 class="text-xl sm:text-2xl font-bold text-siris-ink tracking-tight">
               {{ currentTitle }}
             </h1>
-            <p class="mt-1 text-xs sm:text-sm text-siris-muted">
+            <p class="mt-1 text-sm text-siris-muted">
               {{ currentDescription }}
             </p>
 
-            <!-- Context Strip: design.md §2 signature element -->
-            <div
-              class="mt-3 py-1.5 px-3 bg-siris-canvas rounded border border-siris-border flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-siris-muted"
-            >
-              <span class="font-medium text-siris-ink">Konteks:</span>
-              <span>Peran: <strong class="text-siris-ink font-semibold">{{ roleLabel }}</strong></span>
-              <span
-                class="text-siris-border-strong"
-                aria-hidden="true"
-              >|</span>
-              <span>Gudang:
-                <strong class="text-siris-ink font-semibold">{{ warehouseName }} ({{ warehouseCode }})</strong></span>
-              <label
-                v-if="hasMultipleWarehouses"
-                class="flex items-center gap-1 sm:hidden"
-              >
-                <span class="sr-only">Gudang aktif</span>
-                <select
-                  id="active-warehouse-mobile"
-                  data-testid="warehouse-switcher-mobile"
-                  class="max-w-40 rounded border border-siris-border bg-siris-card px-1 py-0.5 text-xs font-medium text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
-                  :value="session.activeWarehouseId ?? ''"
-                  @change="changeWarehouse"
+            <!-- Context Strip (design.md §2) dalam format pasangan label–nilai ala header objek SAP -->
+            <dl class="mt-4 flex flex-wrap items-start gap-x-8 gap-y-3">
+              <div>
+                <dt class="text-xs text-siris-muted">
+                  Peran
+                </dt>
+                <dd class="mt-0.5 text-sm font-semibold text-siris-ink">
+                  {{ roleLabel }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs text-siris-muted">
+                  Gudang
+                </dt>
+                <dd class="mt-0.5 text-sm font-semibold text-siris-ink">
+                  {{ warehouseName }} ({{ warehouseCode }})
+                </dd>
+                <label
+                  v-if="hasMultipleWarehouses"
+                  class="mt-1 flex items-center gap-1 sm:hidden"
                 >
-                  <option
-                    v-for="option in warehouseOptions"
-                    :key="option.id"
-                    :value="option.id"
+                  <span class="sr-only">Gudang aktif</span>
+                  <select
+                    id="active-warehouse-mobile"
+                    data-testid="warehouse-switcher-mobile"
+                    class="max-w-48 rounded-lg border border-siris-border bg-siris-card px-2 py-1 text-sm text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
+                    :value="session.activeWarehouseId ?? ''"
+                    @change="changeWarehouse"
                   >
-                    {{ option.name }}
-                  </option>
-                </select>
-              </label>
-              <span
-                class="text-siris-border-strong"
-                aria-hidden="true"
-              >|</span>
-              <span>Mode: <strong class="text-siris-warning font-semibold">{{ modeLabel }}</strong></span>
-              <span
-                class="text-siris-border-strong"
-                aria-hidden="true"
-              >|</span>
-              <span>Sesi: <strong class="text-siris-ink font-semibold">server-side</strong></span>
-            </div>
+                    <option
+                      v-for="option in warehouseOptions"
+                      :key="option.id"
+                      :value="option.id"
+                    >
+                      {{ option.name }}
+                    </option>
+                  </select>
+                </label>
+              </div>
+              <div>
+                <dt class="text-xs text-siris-muted">
+                  Mode
+                </dt>
+                <dd class="mt-0.5">
+                  <span
+                    class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-siris-warning-bg text-siris-warning border border-siris-warning"
+                  >{{ modeLabel }}</span>
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs text-siris-muted">
+                  Sesi
+                </dt>
+                <dd class="mt-0.5 text-sm font-semibold text-siris-ink">
+                  server-side
+                </dd>
+              </div>
+            </dl>
+
+            <!-- Message Strip -->
             <p
               v-if="logoutError"
-              class="mt-2 text-xs text-siris-danger"
+              class="mt-3 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2 text-sm text-siris-danger"
               role="alert"
             >
               {{ logoutError }}
             </p>
             <p
               v-if="contextError"
-              class="mt-2 text-xs text-siris-danger"
+              class="mt-3 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2 text-sm text-siris-danger"
               role="alert"
             >
               {{ contextError }}
@@ -483,7 +668,7 @@ async function handleLogout() {
         <!-- Main Content View -->
         <div class="flex-1 p-4 sm:p-6 lg:p-8">
           <div class="max-w-7xl mx-auto">
-            <router-view :key="session.activeWarehouseId ?? 'no-active-warehouse'" />
+            <router-view :key="sessionScopeKey" />
           </div>
         </div>
       </main>
@@ -494,9 +679,15 @@ async function handleLogout() {
 </template>
 
 <style scoped>
+/* Font korporat SAP "72" dengan fallback sistem (sapFontFamily pada tema Horizon).
+   Berkas font 72 perlu dimuat terpisah (@font-face); tanpa itu otomatis memakai Arial/Helvetica. */
+.siris-shell {
+  font-family: '72', '72full', Arial, Helvetica, sans-serif;
+}
+
 @media (min-width: 1024px) {
-  .siris-sidebar--collapsed .nav-label,
-  .siris-sidebar--collapsed .nav-group-title {
+  /* Mode ciut: hanya ikon. Semua item tampil walau grupnya dilipat, header grup & pencarian disembunyikan. */
+  .siris-sidebar--collapsed .nav-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -508,12 +699,17 @@ async function handleLogout() {
     border: 0;
   }
 
+  .siris-sidebar--collapsed .nav-group-header,
+  .siris-sidebar--collapsed .nav-search,
   .siris-sidebar--collapsed .nav-badge {
     display: none;
   }
 
-  .siris-sidebar--collapsed nav a,
-  .siris-sidebar--collapsed nav [aria-disabled='true'] {
+  .siris-sidebar--collapsed .nav-group-items {
+    display: block;
+  }
+
+  .siris-sidebar--collapsed .nav-item {
     justify-content: center;
     padding-inline: 0.5rem;
   }

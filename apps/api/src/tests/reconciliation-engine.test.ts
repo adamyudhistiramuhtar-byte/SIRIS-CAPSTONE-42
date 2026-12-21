@@ -76,6 +76,14 @@ describe('SRS-29 engine rekonsiliasi murni: acceptance criteria', () => {
     expect(line).toMatchObject({ status: 'MATCHED', variance: '0.000000' });
   });
 
+  it('menyimpan variance penuh dari dua input NUMERIC(20,6) dalam NUMERIC(21,6)', () => {
+    const result = run(
+      [stock(MAT_A, '-99999999999999.999999')],
+      [count(MAT_A, true, '99999999999999.999999')],
+    );
+    expect(onlyLine(result).variance).toBe('199999999999999.999998');
+  });
+
   it('belum dihitung menghasilkan NOT_COUNTED dengan variance null', () => {
     const line = onlyLine(run([stock(MAT_A, '10')], [count(MAT_A, false, null)]));
     expect(line).toMatchObject({ status: 'NOT_COUNTED', variance: null, physical_quantity: null });
@@ -187,7 +195,7 @@ describe('SRS-29 engine: fixture SRS-37 UJI', () => {
       stock: { context, lines: stockLines },
       count: { context: { ...context }, lines: countLines },
     });
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
       rule_version: RECONCILIATION_RULE_VERSION,
       lines: [
@@ -397,6 +405,41 @@ describe('SRS-29 engine: presisi desimal dan determinisme', () => {
   });
 
   it('snapshot dan sesi kosong menghasilkan run tanpa baris, bukan galat', () => {
-    expect(run([], [])).toEqual({ ok: true, rule_version: RECONCILIATION_RULE_VERSION, lines: [] });
+    expect(run([], [])).toMatchObject({ ok: true, rule_version: RECONCILIATION_RULE_VERSION, lines: [], summary: { by_uom: [] } });
+  });
+});
+
+describe('canonical inventory population dan total per UOM', () => {
+  it('menjaga net 0, absolute 10 dan dua material berselisih pada unit sama', () => {
+    const result = run([stock(MAT_A, '100'), stock(MAT_B, '100'), stock(MAT_C, '100')],
+      [count(MAT_A, true, '105'), count(MAT_B, true, '95'), count(MAT_C, true, '100')]);
+    expect(result).toMatchObject({ ok: true, summary: { variance_count: 2, by_uom: [{
+      uom: 'KG', signed_net: '0.000000', absolute: '10.000000', positive: '5.000000', negative: '5.000000',
+      comparable_material_count: 3, variance_count: 2,
+    }] } });
+  });
+
+  it('memisahkan KG, PCS dan grup tanpa perbandingan numerik', () => {
+    const result = run([stock(MAT_A, '100'), stock(MAT_B, '100', 'PCS'), stock(MAT_C, '100', 'L')],
+      [count(MAT_A, true, '105'), count(MAT_B, true, '95', 'PCS')]);
+    expect(result).toMatchObject({ ok: true, summary: { null_variance_count: 1, missing_count_count: 1, by_uom: [
+      { uom: 'KG', signed_net: '5.000000' },
+      { uom: 'L', signed_net: null, absolute: null, null_variance_count: 1 },
+      { uom: 'PCS', signed_net: '-5.000000' },
+    ] } });
+  });
+
+  it('membedakan di luar populasi, kedua sumber hilang, dan COUNT yang belum dihitung', () => {
+    const result = reconcile({
+      stock: { context, lines: [stock(MAT_A, '10'), stock(MAT_C, '10')] },
+      count: { context, lines: [count(MAT_C, false, null)] },
+      planned_material_ids: [MAT_B, MAT_C],
+    });
+    expect(result).toMatchObject({ ok: true, lines: [
+      { status: 'OUTSIDE_COUNT_POPULATION', variance: null },
+      { status: 'STOCK_MISSING', reason: 'BOTH_OBSERVATIONS_MISSING', variance: null },
+      { status: 'NOT_COUNTED', variance: null },
+    ], summary: { comparable_material_count: 0, missing_stock_count: 1, missing_count_count: 1,
+      outside_population_count: 1, by_uom: [{ signed_net: null, absolute: null, positive: null, negative: null }] } });
   });
 });

@@ -8,6 +8,7 @@ const harness = vi.hoisted(() => ({
 vi.mock('vue-router', () => ({ useRoute: () => harness.route }));
 vi.mock('../shared/api/client', () => ({
   apiClient: { get: harness.get },
+  invalidateApiSession: vi.fn(),
   ApiClientError: class extends Error {
     constructor(public statusCode: number, message: string) { super(message); }
   },

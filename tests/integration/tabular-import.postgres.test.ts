@@ -1,3 +1,4 @@
+import { xlsx } from '../fixtures/synthetic-xlsx.mjs';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
@@ -13,69 +14,12 @@ function csv(rows: string[][]): Buffer {
   return Buffer.from(rows.map((row) => row.map((cell) => (`"${cell.replace(/"/g, '""')}"`)).join(',')).join('\n') + '\n', 'utf8');
 }
 
-const crcTable = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let value = n;
-    for (let k = 0; k < 8; k += 1) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-    table[n] = value >>> 0;
-  }
-  return table;
-})();
-function crc32(bytes: Buffer): number {
-  let value = 0xffffffff;
-  for (const byte of bytes) value = crcTable[(value ^ byte) & 0xff] ^ (value >>> 8);
-  return (value ^ 0xffffffff) >>> 0;
-}
-function zip(files: Array<[string, Buffer]>): Buffer {
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-  for (const [name, content] of files) {
-    const nameBytes = Buffer.from(name, 'utf8');
-    const crc = crc32(content);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0, 6);
-    local.writeUInt16LE(0, 8); local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(content.length, 18); local.writeUInt32LE(content.length, 22);
-    local.writeUInt16LE(nameBytes.length, 26);
-    locals.push(local, nameBytes, content);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(0, 8); central.writeUInt16LE(0, 10); central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(content.length, 20); central.writeUInt32LE(content.length, 24);
-    central.writeUInt16LE(nameBytes.length, 28); central.writeUInt32LE(offset, 42);
-    centrals.push(central, nameBytes);
-    offset += local.length + nameBytes.length + content.length;
-  }
-  const centralSize = centrals.reduce((sum, part) => sum + part.length, 0);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(files.length, 8); eocd.writeUInt16LE(files.length, 10);
-  eocd.writeUInt32LE(centralSize, 12); eocd.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, ...centrals, eocd]);
-}
-
-function xlsx(rows: string[][]): Buffer {
-  const strings: string[] = [];
-  const shared = rows.flat().map((value) => {
-    const index = strings.push(value) - 1;
-    return `<c t="s"><v>${index}</v></c>`;
-  });
-  const sheetRows = rows.map((row, index) =>
-    `<row r="${index + 1}">${row.map((_, column) => shared[index * row.length + column]).join('')}</row>`,
-  ).join('');
-  return zip([
-    ['xl/sharedStrings.xml', Buffer.from(`<sst>${strings.map((value) => `<si><t>${value}</t></si>`).join('')}</sst>`, 'utf8')],
-    ['xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${sheetRows}</sheetData></worksheet>`, 'utf8')],
-  ]);
-}
-
-async function login(): Promise<{ cookie: string; csrf: string }> {
+async function login(role: 'PURCHASING' | 'WAREHOUSE' = 'PURCHASING'): Promise<{ cookie: string; csrf: string }> {
   const response = await request(app).post('/api/v1/auth/login')
     .set('Origin', env.ALLOWED_ORIGIN)
     .send({
-      username: process.env.SIRIS_UJI_PURCHASING_USERNAME,
-      password: process.env.SIRIS_UJI_PURCHASING_PASSWORD,
+      username: process.env[`SIRIS_UJI_${role}_USERNAME`],
+      password: process.env[`SIRIS_UJI_${role}_PASSWORD`],
     });
   expect(response.status, JSON.stringify(response.body)).toBe(200);
   const cookies = response.headers['set-cookie'] as unknown as string[];
@@ -99,11 +43,11 @@ describe.skipIf(!enabled)('Unggah CSV/XLSX UJI dengan validasi tipe, ukuran, dan
       kind: 'EXPECTED', warehouse_id: warehouseId, mode: 'UJI', contract_version: 'proposed-0.1',
       source_name: 'uji-expected.csv', source_reference: `UJI-CSV-${randomUUID().slice(0, 8)}`,
     };
-    const content = csv([
+    const content = Buffer.from('\uFEFFsep=;\r\n' + [
       ['source_ref', 'material_code', 'supplier_code', 'uom', 'requested_date', 'expected_quantity'],
-      ['UJI-IN-CSV-001', 'UJI-MAT-01', 'UJI-SUP-01', 'KG', '2026-11-10', '10.000000'],
+      ['UJI-IN-CSV-001', 'UJI-MAT-01', 'UJI-SUP-01', 'KG', '2026-11-10', '10,250000'],
       ['UJI-IN-CSV-002', 'UJI-MAT-02', 'UJI-SUP-01', 'KG', '2026-11-11', '2.000000'],
-    ]);
+    ].map((row) => row.join(';')).join('\r\n'));
     const response = await request(app).post('/api/v1/imports')
       .set('Cookie', cookie).set('X-CSRF-Token', csrf).set('Origin', env.ALLOWED_ORIGIN)
       .set('Idempotency-Key', randomUUID())
@@ -111,10 +55,68 @@ describe.skipIf(!enabled)('Unggah CSV/XLSX UJI dengan validasi tipe, ukuran, dan
       .attach('file', content, { filename: 'uji-expected.csv', contentType: 'text/csv' });
     expect(response.status, JSON.stringify(response.body)).toBe(201);
     expect(response.body.data).toMatchObject({ kind: 'EXPECTED', status: 'STAGED', row_count: 2, source_adapter_version: 'uji-tabular/candidate-0.1' });
-    const rows = await pool.query("SELECT row_number FROM staging_rows WHERE batch_id=$1 ORDER BY row_number", [response.body.data.batch_id]);
+    const rows = await pool.query("SELECT row_number, normalized_payload->>'expected_quantity' AS quantity FROM staging_rows WHERE batch_id=$1 ORDER BY row_number", [response.body.data.batch_id]);
     expect(rows.rows).toHaveLength(2);
+    expect(rows.rows[0].quantity).toBe('10.250000');
     await closeDbPool();
   }, 30_000);
+
+  it('memetakan QTY AKHIR dan QTY TERSEDIA terpisah serta menolak file tanpa saldo', async () => {
+    const pool = getDbPool();
+    const { rows: [warehouse] } = await pool.query<{ id: string }>(
+      `SELECT uw.warehouse_id::text AS id FROM user_warehouses uw JOIN users u ON u.id=uw.user_id
+       WHERE u.username=$1 ORDER BY uw.created_at LIMIT 1`, [process.env.SIRIS_UJI_WAREHOUSE_USERNAME],
+    );
+    const { rows: [cutoff] } = await pool.query<{ id: string }>(
+      `INSERT INTO cutoff_contexts(warehouse_id,cutoff_date,cutoff_time,mode,status)
+       VALUES ($1,'2026-11-10','08:00','UJI','SIMULATED') RETURNING id::text`, [warehouse.id],
+    );
+    const { cookie, csrf } = await login('WAREHOUSE');
+    const headers = { Cookie: cookie, 'X-CSRF-Token': csrf, Origin: env.ALLOWED_ORIGIN };
+    const upload = (table: string[][]) => request(app).post('/api/v1/imports').set(headers)
+      .field('metadata', JSON.stringify({ kind: 'STOCK', warehouse_id: warehouse.id, mode: 'UJI',
+        cutoff_id: cutoff.id, source_name: 'uji-stock.csv', source_reference: randomUUID(), contract_version: 'proposed-0.1' }))
+      .attach('file', csv(table), { filename: 'uji-stock.csv', contentType: 'text/csv' });
+    const unavailable = await upload([['material_code','uom','QTY TERSEDIA'], ['UJI-MAT-01','KG','75']]);
+    expect(unavailable.status).toBe(422);
+    expect(unavailable.body.error.code).toBe('INVALID_FILE');
+    expect(unavailable.body.error.message).toContain('system_quantity');
+    const opnameAsStock = await upload([
+      ['material_code', 'uom', 'is_counted', 'system_quantity'],
+      ['UJI-MAT-01', 'KG', 'false', '0'],
+    ]);
+    expect(opnameAsStock.status).toBe(422);
+    expect(opnameAsStock.body.error).toMatchObject({
+      code: 'INVALID_FILE',
+      message: expect.stringContaining('Impor Hasil Opname'),
+    });
+    const staged = await upload([
+      ['material_code','uom','QTY AKHIR','QTY TERSEDIA','unmapped_label'],
+      ['UJI-MAT-01','KG','100','75','field parser'],
+      ['UJI-MAT-02','L','-10','','metadata'],
+    ]);
+    expect(staged.status, JSON.stringify(staged.body)).toBe(201);
+    const path = '/api/v1/imports/' + staged.body.data.batch_id;
+    const validation = await request(app).post(path + '/validation').set(headers).send({});
+    expect(validation.body.data?.status, JSON.stringify(validation.body)).toBe('VALID');
+    const save = await request(app).post(path + '/commit').set(headers).set('Idempotency-Key', randomUUID()).send({
+      preview_fingerprint: validation.body.data.fingerprint,
+      warning_set_hash: validation.body.data.warning_set_hash,
+    });
+    expect(save.status, JSON.stringify(save.body)).toBe(200);
+    expect(save.body.data.state).toBe('COMMITTED');
+    const { rows } = await pool.query(
+      `SELECT l.system_quantity::text,l.available_quantity::text, sr.row_number,
+              (SELECT count(*)::int FROM stock_support_rows x WHERE x.snapshot_id=s.id) AS support_count
+       FROM stock_snapshots s JOIN stock_lines l ON l.snapshot_id=s.id
+       JOIN staging_rows sr ON sr.id=l.source_row_id AND sr.batch_id=s.batch_id
+       WHERE s.batch_id=$1 ORDER BY sr.row_number`, [staged.body.data.batch_id],
+    );
+    expect(rows).toEqual([
+      { system_quantity: '100.000000', available_quantity: '75.000000', row_number: 1, support_count: 0 },
+      { system_quantity: '-10.000000', available_quantity: null, row_number: 2, support_count: 0 },
+    ]);
+  });
 
   it('menolak ekstensi tidak dikenal dan kolom wajib yang hilang', async () => {
     const { cookie, csrf } = await login();
@@ -172,12 +174,19 @@ describe.skipIf(!enabled)('Unggah CSV/XLSX UJI dengan validasi tipe, ukuran, dan
 
   it('menerima XLSX sheet pertama untuk STOCK dengan alias QTY AKHIR', async () => {
     const parsed = new TabularSourceAdapter('STOCK').parse(
-      xlsx([['material_code', 'uom', 'QTY AKHIR'], ['UJI-MAT-01', 'KG', '12.500000']]),
+      xlsx([['KODE BARANG', 'SATUAN', 'QTY TERSEDIA', 'QTY AKHIR'], ['UJI-MAT-01', 'KG', null, '12.500000']], { prefixed: true }),
       'balance', 'uji-stock.xlsx', 'proposed-0.1', { kind: 'STOCK', warehouse_id: 'x', mode: 'UJI',
         source_name: 'uji-stock.xlsx', source_reference: 'UJI-XLSX-001', contract_version: 'proposed-0.1' },
     );
     expect(parsed.rows).toHaveLength(1);
-    expect(parsed.rows[0].normalized).toMatchObject({ system_quantity: '12.500000', material_code: 'UJI-MAT-01' });
+    expect(parsed.rows[0].normalized).toMatchObject({ system_quantity: '12.500000', available_quantity: null, material_code: 'UJI-MAT-01' });
+    const count = new TabularSourceAdapter('COUNT').parse(xlsx([
+      ['material_code', 'uom', 'physical_quantity', 'count_status'],
+      ['UJI-MAT-01', 'KG', 0, 'COUNTED'], ['UJI-MAT-02', 'KG', null, 'NOT_COUNTED'],
+    ], { prefixed: true }), 'file', 'uji-count.xlsx', 'proposed-0.1', {});
+    expect(count.rows.map(({ normalized }) => normalized)).toMatchObject([
+      { physical_quantity: '0', is_counted: true }, { physical_quantity: null, is_counted: false },
+    ]);
     const bad = (() => {
       try {
         new TabularSourceAdapter('STOCK').parse(

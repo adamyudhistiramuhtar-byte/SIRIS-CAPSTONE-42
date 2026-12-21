@@ -169,7 +169,7 @@ watch(
       </div>
       <label
         :for="inputId"
-        class="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded border border-siris-border px-3 text-sm font-semibold text-siris-ink hover:bg-siris-canvas"
+        class="siris-file-upload__action"
         :class="{ 'pointer-events-none opacity-50': disabled }"
         role="button"
       >
@@ -248,10 +248,11 @@ watch(
   min-inline-size: 0;
 }
 
+/* Horizon: label formulir berbobot normal. */
 .siris-file-upload__label {
   font-size: var(--type-label-size);
   line-height: var(--type-label-line-height);
-  font-weight: var(--type-label-weight);
+  font-weight: 400;
   color: var(--color-fg-default);
 }
 
@@ -268,14 +269,14 @@ watch(
   gap: var(--space-s12);
   padding: var(--space-s16);
   border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-control);
+  border-radius: 1rem;
   background: var(--color-bg-subtle);
   transition: border-color 120ms ease, background-color 120ms ease;
 }
 
 .siris-file-upload__dropzone--active {
   border-color: var(--color-accent-default);
-  background: var(--color-bg-subtle);
+  background: var(--color-bg-hover);
 }
 
 .siris-file-upload__dropzone--disabled {
@@ -287,32 +288,46 @@ watch(
   align-items: center;
   gap: var(--space-s12);
   padding: var(--space-s12);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border-default);
+  border-radius: 1rem;
+  background: var(--color-bg-surface);
 }
 
+/* Tombol bergaya Default Horizon: garis dan teks aksen, sudut 1rem, tinggi 2.25rem. */
 .siris-file-upload__action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-block-size: 2rem;
+  min-block-size: 2.25rem;
   flex: none;
-  padding-inline: var(--space-s8);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  font-size: var(--type-caption-size);
-  font-weight: var(--type-label-weight);
-  color: var(--color-fg-default);
+  padding-inline: 1rem;
+  border: 1px solid var(--color-accent-default);
+  border-radius: 1rem;
+  background: transparent;
+  font-size: var(--type-label-size);
+  font-weight: 600;
+  color: var(--color-accent-default);
   cursor: pointer;
 }
 
 .siris-file-upload__action:hover {
-  background: var(--color-bg-subtle);
+  background: var(--color-bg-hover);
 }
 
+.siris-file-upload__action:focus-visible {
+  outline: 2px solid var(--color-accent-default);
+  outline-offset: 2px;
+}
+
+/* Tombol hapus berupa ikon saja, jadi padding horizontal lebih sempit. */
 .siris-file-upload__action--danger {
+  padding-inline: 0.5rem;
   color: var(--control-error);
   border-color: var(--control-error);
+}
+
+.siris-file-upload__action--danger:focus-visible {
+  outline-color: var(--control-error);
 }
 
 .siris-file-upload__action-footer {
@@ -330,6 +345,7 @@ watch(
   margin: 0;
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line-height);
+  font-weight: 600;
   color: var(--control-error);
 }
 </style>

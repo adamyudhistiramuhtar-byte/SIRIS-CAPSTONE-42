@@ -12,48 +12,33 @@ import { createInventoryRouter } from '../modules/inventory/inventory.routes.js'
 import { getDbPool } from '../shared/db/pool.js';
 import { createEvidenceRouter } from '../modules/evidence/evidence.routes.js';
 import { createInboundExceptionRouter } from '../modules/exception/inbound-exception.routes.js';
-import { PrivateEvidenceStorage } from '../modules/evidence/private-evidence-storage.js';
+import { configuredEvidenceStorage } from '../modules/evidence/evidence-runtime.js';
 import { env } from '../config/env.js';
-import { isAbsolute, resolve } from 'node:path';
 
-async function resolveUjiMaterialIds(codes: readonly string[]): Promise<Map<string, string>> {
-  if (codes.length === 0) return new Map();
-  const result = await getDbPool().query<{ code: string; id: string }>(
-    "SELECT code, id::text AS id FROM materials WHERE mode = 'UJI' AND code = ANY($1::text[])",
-    [codes],
-  );
-  return new Map(result.rows.map((row) => [row.code, row.id]));
-}
+export function createV1Router() {
+  const v1Router = Router();
 
-export const v1Router = Router();
-
-// Mount health routes under v1
-v1Router.use(healthRouter);
-v1Router.use(authRouter);
-v1Router.use(importsRouter);
-v1Router.use(auditRouter);
-v1Router.use(createMetricsRouter({ authenticate: authMiddleware() }));
-v1Router.use(createInboundRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
+  // Mount health routes under v1
+  v1Router.use(healthRouter);
+  v1Router.use(authRouter);
+  v1Router.use(importsRouter);
+  v1Router.use(auditRouter);
+  v1Router.use(createMetricsRouter({ authenticate: authMiddleware() }));
+  v1Router.use(createInboundRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
   v1Router.use(createInboundNotificationRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
   v1Router.use(createWorkOrderRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
-v1Router.use(createInboundExceptionRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
-v1Router.use(createInventoryRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
-v1Router.use(createEvidenceRouter({
-  getPool: getDbPool,
-  storage: env.PRIVATE_STORAGE_ROOT
-    ? new PrivateEvidenceStorage(
-        isAbsolute(env.PRIVATE_STORAGE_ROOT)
-          ? env.PRIVATE_STORAGE_ROOT
-          : resolve(process.cwd(), env.PRIVATE_STORAGE_ROOT),
-        () => undefined,
-      )
-    : null,
-  authenticate: authMiddleware(),
-  csrf: authCsrfMiddleware(),
-}));
-v1Router.use(createReconciliationRouter({
-  authenticate: authMiddleware(),
-  csrf: authCsrfMiddleware(),
-  resolveMaterialIds: resolveUjiMaterialIds,
-  getPool: getDbPool,
-}));
+  v1Router.use(createInboundExceptionRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
+  v1Router.use(createInventoryRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
+  v1Router.use(createEvidenceRouter({
+    getPool: getDbPool,
+    storage: configuredEvidenceStorage(env.PRIVATE_STORAGE_ROOT),
+    authenticate: authMiddleware(),
+    csrf: authCsrfMiddleware(),
+  }));
+  v1Router.use(createReconciliationRouter({
+    authenticate: authMiddleware(),
+    csrf: authCsrfMiddleware(),
+    getPool: getDbPool,
+  }));
+  return v1Router;
+}

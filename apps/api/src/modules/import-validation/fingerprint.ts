@@ -30,6 +30,8 @@ function sortedSnapshot(snapshot: ReferenceSnapshot): ReferenceSnapshot {
     expected: sort(snapshot.expected),
     commitments: sort(snapshot.commitments),
     cutoffs: sort(snapshot.cutoffs),
+    receipts: sort(snapshot.receipts ?? []),
+    existingSource: snapshot.existingSource,
   };
 }
 

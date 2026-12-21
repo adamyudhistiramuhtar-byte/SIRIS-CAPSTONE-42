@@ -1,3 +1,5 @@
+import { assertFreshPreview, assertPreviewUnexpired, readPreviewRevision, stalePreview } from './import-preview.service.js';
+import { validateStagedImport } from './import-validation-context.js';
 import type { Pool, PoolClient } from 'pg';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import {
@@ -6,10 +8,13 @@ import {
   recordAuditEvent,
   type AuditReasonCode,
 } from '../../audit/audit.repository.js';
-import { assertLockedCutoff } from './cutoff-lock.js';
+import { executeIdempotently } from '../../shared/db/idempotency.js';
+import { isDatabaseConnectionLoss, withTransaction } from '../../shared/db/transaction.js';
+import { assertTransactionalWarehouseAccess, requireUjiMode } from '../../auth/data-scope.js';
 import {
   PostgresImportStagingRepository,
   type PersistedBatch,
+  type StoredValidationRow,
 } from './import-staging.repository.js';
 import type { ImportKind, StageActor } from './staging-contract.js';
 import { UJI_DOMAIN_COMMIT_WRITERS } from './domain-writers.js';
@@ -21,10 +26,13 @@ export interface DomainCommitInput {
   correlationId: string;
   idempotencyKey: string;
   acknowledgeWarnings?: boolean;
+  acknowledgedWarnings?: readonly string[];
+  warningSetHash?: string;
 }
 
 export interface DomainCommitContext {
   batch: PersistedBatch;
+  rows?: readonly StoredValidationRow[];
   actor: StageActor;
   correlationId: string;
   idempotencyKey: string;
@@ -54,6 +62,7 @@ interface ReplayPayload {
 function auditReasonForCommitError(error: unknown): AuditReasonCode | null {
   if (error instanceof ForbiddenError || error instanceof NotFoundError) return 'ACCESS_DENIED';
   const code = error instanceof AppError ? error.code : null;
+  if (code === 'PREVIEW_STALE') return 'PREVIEW_CHANGED';
   if (code === 'BATCH_STATE_INVALID' || code === 'BATCH_STATE_CHANGED' || code === 'STAGING_INCOMPLETE') {
     return 'STATE_CONFLICT';
   }
@@ -67,151 +76,119 @@ export async function commitDomainBatch(
   input: DomainCommitInput,
   writers: Readonly<Record<ImportKind, DomainCommitWriter>> = DOMAIN_COMMIT_WRITERS,
 ): Promise<DomainCommitResult> {
-  const client = await pool.connect();
-  let auditWarehouseId = input.actor.warehouse_ids[0] ?? '';
+  let auditWarehouseId: string | null = null;
   let auditKind = '';
   try {
-    await client.query('BEGIN');
-    const batch = await PostgresImportStagingRepository.findOwnedBatch(client, input.batchId, input.actor, true);
-    if (!batch) throw new NotFoundError('Batch UJI tidak ditemukan.');
-    auditWarehouseId = batch.warehouse_id;
-    auditKind = batch.kind;
-    await PostgresImportStagingRepository.assertTransactionalAuthorization(
-      client, input.actor.actor_id, batch.warehouse_id,
-    );
-    if (batch.mode !== 'UJI') throw new AppError(422, 'MODE_NOT_ENABLED', 'Mode ACTUAL tidak diizinkan.');
-
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-      `import.commit:${input.actor.actor_id}:${input.idempotencyKey}`,
-    ]);
-    type Reservation = {
-      status: string;
-      response_payload: ReplayPayload | null;
-      expired: boolean;
-    };
-    const reservation = await client.query<Reservation>(
-      `SELECT status, response_payload, expires_at <= CURRENT_TIMESTAMP AS expired
-       FROM idempotency_records
-       WHERE actor_id = $1 AND action_type = 'import.commit' AND idempotency_key = $2`,
-      [input.actor.actor_id, input.idempotencyKey],
-    );
-    let existing: Reservation | undefined = reservation.rows[0];
-    if (existing?.expired) {
-      // TTL habis: reservation lama tidak boleh memblokir operasi baru. Baris
-      // dihapus di transaksi yang sama agar unique scope dapat dipakai ulang.
-      await client.query(
-        `DELETE FROM idempotency_records
-         WHERE actor_id=$1 AND action_type='import.commit' AND idempotency_key=$2`,
-        [input.actor.actor_id, input.idempotencyKey],
+    return await withTransaction(pool, 'READ COMMITTED', async (client) => {
+      const batch = await PostgresImportStagingRepository.findOwnedBatch(client, input.batchId, input.actor, true);
+      if (!batch) throw new NotFoundError('Batch UJI tidak ditemukan.');
+      auditWarehouseId = batch.warehouse_id;
+      auditKind = batch.kind;
+      await assertTransactionalWarehouseAccess(
+        client, input.actor.actor_id, batch.warehouse_id, input.actor.role,
       );
-      existing = undefined;
-    }
-    if (existing) {
-      const payload = existing.response_payload;
-      if (
-        existing.status === 'COMPLETED'
-        && payload?.batch_id === batch.batch_id
-        && payload.fingerprint === input.previewFingerprint
-      ) {
-        await client.query('COMMIT');
-        return {
-          batch_id: batch.batch_id,
-          state: 'COMMITTED',
-          committed_count: payload.committed_count ?? 0,
-          replayed: true,
-        };
-      }
-      throw new ConflictError('Operasi ditolak; periksa izin atau kesamaan request.', 'IDEMPOTENCY_CONFLICT');
-    }
-    await client.query(
-      `INSERT INTO idempotency_records
-         (idempotency_key, actor_id, action_type, status, expires_at)
-       VALUES ($1, $2, 'import.commit', 'IN_PROGRESS', CURRENT_TIMESTAMP + interval '1 day')`,
-      [input.idempotencyKey, input.actor.actor_id],
-    );
+      requireUjiMode(batch.mode);
+      const acknowledgement = [...new Set(input.acknowledgedWarnings ?? [])].sort();
+      const { result, replayed } = await executeIdempotently<DomainCommitResult & { fingerprint: string }>(
+        client,
+        {
+          actorId: input.actor.actor_id,
+          warehouseId: batch.warehouse_id,
+          mode: batch.mode,
+          operation: 'import.commit',
+          key: input.idempotencyKey,
+          requestFields: [batch.batch_id, input.previewFingerprint, input.acknowledgeWarnings ?? false, acknowledgement,
+            ...(input.warningSetHash ? [input.warningSetHash] : [])],
+          retainCompleted: true,
+        },
+        (payload: ReplayPayload) => payload.batch_id === batch.batch_id && payload.fingerprint === input.previewFingerprint,
+        async () => {
+          if (batch.status !== 'VALIDATED') {
+            throw new ConflictError('Batch tidak berada pada state PREVIEW_READY.', 'BATCH_STATE_INVALID');
+          }
+          if (batch.preview_state === null || batch.preview_state === 'INVALID') {
+            throw new ConflictError('Preview UJI tidak berstatus VALID.', 'BATCH_STATE_INVALID');
+          }
+          await assertPreviewUnexpired(client, batch.preview_expires_at);
+          if (batch.preview_fingerprint !== input.previewFingerprint) {
+            throw new ConflictError('Preview berubah sejak validasi terakhir.', 'PREVIEW_CHANGED');
+          }
+          const revision = await readPreviewRevision(client, batch);
+          if (revision.result.status !== 'VALID' || revision.result.errorCount !== 0) {
+            throw new ConflictError('Preview UJI tidak berstatus VALID.', 'BATCH_STATE_INVALID');
+          }
+          const actual = await validateStagedImport(client, batch, true);
+          await assertPreviewUnexpired(client, revision.expires_at);
+          assertFreshPreview(revision, actual);
+          if (actual.result.errorCount !== 0) throw stalePreview();
 
-    if (batch.status !== 'VALIDATED') {
-      throw new ConflictError('Batch tidak berada pada state PREVIEW_READY.', 'BATCH_STATE_INVALID');
-    }
-    if (batch.preview_state === null || batch.preview_state === 'INVALID') {
-      throw new ConflictError('Preview UJI tidak berstatus VALID.', 'BATCH_STATE_INVALID');
-    }
-    if (!batch.preview_expires_at) {
-      throw new AppError(410, 'PREVIEW_EXPIRED', 'Preview UJI telah kedaluwarsa.');
-    }
-    const expiration = await client.query<{ expired: boolean }>(
-      'SELECT $1::timestamptz <= CURRENT_TIMESTAMP AS expired', [batch.preview_expires_at],
-    );
-    if (expiration.rows[0]?.expired) {
-      throw new AppError(410, 'PREVIEW_EXPIRED', 'Preview UJI telah kedaluwarsa.');
-    }
-    if (batch.preview_fingerprint !== input.previewFingerprint) {
-      throw new ConflictError('Preview berubah sejak validasi terakhir.', 'PREVIEW_CHANGED');
-    }
-    const warnings = await client.query<{ has_warnings: boolean }>(
-      "SELECT EXISTS (SELECT 1 FROM validation_issues WHERE batch_id=$1 AND severity='WARNING') AS has_warnings",
-      [batch.batch_id],
-    );
-    if (warnings.rows[0]?.has_warnings && !input.acknowledgeWarnings) {
-      throw new ConflictError('Peringatan preview belum diakui.', 'WARNING_ACKNOWLEDGEMENT_OPEN');
-    }
-    if (['STOCK', 'COUNT'].includes(batch.kind)) {
-      await assertLockedCutoff(client, {
-        batchId: batch.batch_id,
-        kind: batch.kind,
-        warehouseId: batch.warehouse_id,
-        mode: 'UJI',
-        cutoffId: batch.cutoff_id ?? '',
-      });
-    }
-    const writer = writers[batch.kind];
-    if (!writer) throw new AppError(422, 'SOURCE_REQUIRED', `Domain writer ${batch.kind} tidak tersedia.`);
-    await writer.write(client, {
-      batch,
-      actor: input.actor,
-      correlationId: input.correlationId,
-      idempotencyKey: input.idempotencyKey,
+          const requiredIds = revision.result.issues.filter((issue) => issue.severity === 'WARNING').map((issue) => issue.id).sort();
+          const hasExactIds = acknowledgement.length === requiredIds.length &&
+            acknowledgement.every((id, index) => id === requiredIds[index]);
+          const hasHash = input.warningSetHash !== undefined;
+          if ((hasHash && (input.warningSetHash !== revision.warning_set_hash ||
+              (acknowledgement.length > 0 && !hasExactIds))) || (!hasHash && !hasExactIds)) {
+            throw new ConflictError('Pengakuan peringatan tidak mencakup seluruh warning pada revisi ini.', 'WARNING_ACKNOWLEDGEMENT_OPEN');
+          }
+          if (requiredIds.length > 0) {
+            await client.query(
+              `INSERT INTO import_warning_acknowledgments(preview_id,actor_id,warning_set_hash,issue_ids)
+               VALUES ($1,$2,$3,$4::jsonb)`,
+              [revision.id, input.actor.actor_id, revision.warning_set_hash, JSON.stringify(requiredIds)],
+            );
+          }
+          const writer = writers[batch.kind];
+          if (!writer) throw new AppError(422, 'SOURCE_REQUIRED', `Domain writer ${batch.kind} tidak tersedia.`);
+          await writer.write(client, {
+            batch,
+            rows: actual.rows,
+            actor: input.actor,
+            correlationId: input.correlationId,
+            idempotencyKey: input.idempotencyKey,
+          });
+          const committedCount = actual.rows.length;
+          const updated = await client.query(
+            `UPDATE import_batches
+             SET status='COMMITTED', inventory_content_hash=$2, updated_at=CURRENT_TIMESTAMP
+             WHERE id=$1 AND status='VALIDATED'`,
+            [batch.batch_id, actual.inventoryContentHash],
+          );
+          if (updated.rowCount !== 1) {
+            throw new ConflictError('State batch berubah selama commit.', 'BATCH_STATE_CHANGED');
+          }
+          await appendAuditEvent(client, {
+            actorId: input.actor.actor_id,
+            warehouseId: batch.warehouse_id,
+            mode: 'UJI',
+            batchId: batch.batch_id,
+            action: 'import.commit',
+            outcome: 'SUCCESS',
+            correlationId: input.correlationId,
+            contextSafe: {
+              kind: batch.kind,
+              committed_count: committedCount,
+              preview_revision_id: revision.id,
+            },
+          });
+          return {
+            batch_id: batch.batch_id,
+            state: 'COMMITTED',
+            committed_count: committedCount,
+            fingerprint: input.previewFingerprint,
+          };
+        },
+      );
+      return {
+        batch_id: result.batch_id,
+        state: 'COMMITTED',
+        committed_count: result.committed_count ?? 0,
+        ...(replayed ? { replayed: true } : {}),
+      };
     });
-    const rows = await PostgresImportStagingRepository.readRows(client, batch.batch_id);
-    const committedCount = rows.length;
-    const updated = await client.query(
-      `UPDATE import_batches
-       SET status='COMMITTED', updated_at=CURRENT_TIMESTAMP
-       WHERE id=$1 AND status='VALIDATED'`,
-      [batch.batch_id],
-    );
-    if (updated.rowCount !== 1) {
-      throw new ConflictError('State batch berubah selama commit.', 'BATCH_STATE_CHANGED');
-    }
-    await appendAuditEvent(client, {
-      actorId: input.actor.actor_id,
-      warehouseId: batch.warehouse_id,
-      mode: 'UJI',
-      batchId: batch.batch_id,
-      action: 'import.commit',
-      outcome: 'SUCCESS',
-      correlationId: input.correlationId,
-      contextSafe: {
-        kind: batch.kind,
-        committed_count: committedCount,
-      },
-    });
-    const result: DomainCommitResult = {
-      batch_id: batch.batch_id,
-      state: 'COMMITTED',
-      committed_count: committedCount,
-    };
-    await client.query(
-      `UPDATE idempotency_records
-       SET status='COMPLETED', response_payload=$3::jsonb
-       WHERE actor_id=$1 AND action_type='import.commit' AND idempotency_key=$2`,
-      [input.actor.actor_id, input.idempotencyKey,
-        JSON.stringify({ ...result, fingerprint: input.previewFingerprint })],
-    );
-    await client.query('COMMIT');
-    return result;
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
+    if (isDatabaseConnectionLoss(error)) {
+      throw new AppError(503, 'OUTCOME_UNKNOWN', 'Hasil commit belum diketahui. Gunakan Idempotency-Key yang sama.');
+    }
     const securityDenial = error instanceof ForbiddenError || error instanceof NotFoundError;
     await recordAuditEvent(pool, {
       actorId: input.actor.actor_id,
@@ -228,7 +205,5 @@ export async function commitDomainBatch(
       },
     }).catch(() => undefined);
     throw error;
-  } finally {
-    client.release();
   }
 }

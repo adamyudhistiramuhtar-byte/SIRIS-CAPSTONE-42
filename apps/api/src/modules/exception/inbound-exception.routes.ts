@@ -1,15 +1,16 @@
-import { Router, type Request, type RequestHandler } from 'express';
+import { isBusinessDate, jakartaBusinessDate } from '../../shared/business-time.js';
+import { Router, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
-import { BadRequestError, ForbiddenError } from '../../errors/app-error.js';
+import { requireUseCaseActor, requireWarehouseScope } from '../../auth/data-scope.js';
+import { readInboundEvaluation } from './inbound-evaluation.service.js';
+import { INBOUND_ASSESSMENT_RULES } from '../inbound/inbound-assessment.js';
+import { readCursor, writeCursor } from '../../shared/cursor.js';
+import { BadRequestError } from '../../errors/app-error.js';
 import {
-  evaluateInboundExceptions,
   projectInboundException,
   summarizeInboundExceptions,
-  type CommitmentEventInput,
-  type InboundExceptionInput,
-  type ReceivingEventInput,
+  summarizeOperationalFindings,
 } from './inbound-exception.js';
 
 export interface InboundExceptionRouterDependencies {
@@ -20,23 +21,13 @@ export interface InboundExceptionRouterDependencies {
 const querySchema = z.object({
   warehouse_id: z.string().uuid(),
   mode: z.enum(['ACTUAL', 'UJI']).default('UJI'),
-  as_of: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  as_of: z.string().refine(isBusinessDate).optional(),
+  cursor: z.string().min(1).max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
 }).strict();
 
-function authorize(req: Request, warehouseId: string, mode: 'ACTUAL' | 'UJI'): void {
-  const session = req.authContext;
-  if (!session) throw new ForbiddenError();
-  if (!isUseCaseRoleAllowed('UC-04', session.actor.role)) throw new ForbiddenError();
-  if (!session.actor.warehouses.some((warehouse) => warehouse.id === warehouseId)) {
-    throw new ForbiddenError('Gudang berada di luar assignment sesi.');
-  }
-  if (mode !== 'UJI') throw new BadRequestError('Mode ACTUAL tidak diizinkan.', 'MODE_NOT_ENABLED');
-}
-
-function todayJakarta(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' })
-    .format(new Date());
-}
+const exceptionCursor = z.tuple([z.literal(1), z.string().uuid(), z.literal('UJI'),
+  z.string().refine(isBusinessDate), z.string().uuid()]);
 
 export function createInboundExceptionRouter(dependencies: InboundExceptionRouterDependencies) {
   const router = Router();
@@ -46,69 +37,20 @@ export function createInboundExceptionRouter(dependencies: InboundExceptionRoute
       const parsed = querySchema.safeParse(req.query);
       if (!parsed.success) throw new BadRequestError('Filter exception inbound tidak valid.', 'INVALID_EXCEPTION_QUERY');
       const { warehouse_id: warehouseId, mode } = parsed.data;
-      authorize(req, warehouseId, mode);
-      const asOf = parsed.data.as_of ?? todayJakarta();
+      requireWarehouseScope(requireUseCaseActor(req, 'UC-04'), warehouseId);
+      if (mode !== 'UJI') throw new BadRequestError('Mode ACTUAL tidak diizinkan.', 'MODE_NOT_ENABLED');
+      const asOf = parsed.data.as_of ?? jakartaBusinessDate(new Date());
 
-      const inbound = await dependencies.getPool().query<{
-        id: string; source_ref: string; requested_date: string; expected_quantity: string;
-        uom: string; supplier_code: string; supplier_name: string;
-      }>(
-        `SELECT ir.id::text AS id, ir.source_ref,
-                to_char(ir.requested_date,'YYYY-MM-DD') AS requested_date,
-                ir.expected_quantity::text AS expected_quantity, ir.uom,
-                s.code AS supplier_code, s.name AS supplier_name
-         FROM inbound_references ir JOIN suppliers s ON s.id = ir.supplier_id
-         WHERE ir.warehouse_id=$1 AND ir.mode=$2
-         ORDER BY ir.requested_date, ir.source_ref`,
-        [warehouseId, mode],
-      );
-      const commitments = await dependencies.getPool().query<CommitmentEventInput & { inbound_id: string }>(
-        `SELECT ce.inbound_id::text, ce.event_ref, ce.event_type,
-                to_char(ce.promised_date,'YYYY-MM-DD') AS promised_date,
-                to_char(ce.event_at,'YYYY-MM-DD"T"HH24:MI:SSTZH:TZM') AS event_at
-         FROM commitment_events ce JOIN inbound_references ir ON ir.id=ce.inbound_id
-         WHERE ir.warehouse_id=$1 AND ir.mode=$2
-         ORDER BY ce.event_at, ce.event_ref`,
-        [warehouseId, mode],
-      );
-      const receipts = await dependencies.getPool().query<ReceivingEventInput & { inbound_id: string }>(
-        `SELECT re.inbound_id::text, re.event_ref, re.received_quantity::text,
-                to_char(re.received_at,'YYYY-MM-DD"T"HH24:MI:SSTZH:TZM') AS received_at,
-                re.is_closing, re.closing_reference
-         FROM receiving_events re JOIN inbound_references ir ON ir.id=re.inbound_id
-         WHERE ir.warehouse_id=$1 AND ir.mode=$2
-         ORDER BY re.received_at, re.event_ref`,
-        [warehouseId, mode],
-      );
-      const byInbound = <T extends { inbound_id: string }>(rows: T[]) => {
-        const map = new Map<string, T[]>();
-        for (const row of rows) {
-          const list = map.get(row.inbound_id) ?? [];
-          list.push(row);
-          map.set(row.inbound_id, list);
-        }
-        return map;
-      };
-      const commitmentMap = byInbound(commitments.rows);
-      const receiptMap = byInbound(receipts.rows);
-      const inputs: InboundExceptionInput[] = inbound.rows.map((row) => ({
-        inbound_id: row.id,
-        requested_date: row.requested_date,
-        expected_quantity: row.expected_quantity,
-        commitment_events: (commitmentMap.get(row.id) ?? []).map(({ inbound_id: _ignored, ...event }) => event),
-        receiving_events: (receiptMap.get(row.id) ?? []).map(({ inbound_id: _ignored, ...event }) => event),
-        as_of: asOf,
-      }));
-      const evaluations = evaluateInboundExceptions(inputs);
-      const inboundMeta = new Map(inbound.rows.map((row) => [row.id, row]));
-      const items = evaluations.map((evaluation) => {
+      const cursor = parsed.data.cursor ? readCursor(exceptionCursor, parsed.data.cursor) : null;
+      if (parsed.data.cursor && (!cursor || cursor[1] !== warehouseId || cursor[3] !== asOf)) {
+        throw new BadRequestError('Cursor evaluasi tidak sesuai scope dan tanggal.', 'INVALID_CURSOR');
+      }
+      const { evaluations, inboundMeta } = await readInboundEvaluation(dependencies.getPool(), warehouseId, asOf);
+      const { limit } = parsed.data;
+      const page = evaluations.filter((item) => !cursor || item.inbound_id > cursor[4])
+        .sort((a, b) => a.inbound_id.localeCompare(b.inbound_id)).slice(0, limit + 1);
+      const items = page.slice(0, limit).map((evaluation) => {
         const meta = inboundMeta.get(evaluation.inbound_id);
-        const expected = meta ? Number(meta.expected_quantity) : null;
-        const received = Number(evaluation.diagnostics.total_received);
-        const variance =
-          expected === null || Number.isNaN(expected) || Number.isNaN(received)
-            ? null
-            : (received - expected).toFixed(6);
         return {
           ...projectInboundException(evaluation),
           source_ref: meta?.source_ref ?? null,
@@ -119,14 +61,17 @@ export function createInboundExceptionRouter(dependencies: InboundExceptionRoute
           closing_date: evaluation.diagnostics.closing_date,
           expected_quantity: meta?.expected_quantity ?? null,
           total_received: evaluation.diagnostics.total_received,
-          variance,
+          variance: meta ? evaluation.diagnostics.quantity_variance : null,
           uom: meta?.uom ?? null,
+          assessment: evaluation.assessment,
         };
       });
       res.json({
         data: {
-          items,
-          summary: summarizeInboundExceptions(evaluations),
+          items, mode, rules_version: INBOUND_ASSESSMENT_RULES,
+          next_cursor: page.length > limit && items.length
+            ? writeCursor([1, warehouseId, mode, asOf, items[items.length - 1].inbound_id]) : null,
+          summary: { ...summarizeInboundExceptions(evaluations), ...summarizeOperationalFindings(evaluations) },
           as_of: asOf,
           warehouse_id: warehouseId,
           data_status: 'UJI',

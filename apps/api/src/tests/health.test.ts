@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { app } from '../app.js';
+import { env } from '../config/env.js';
 
 describe('Health Endpoint Tests', () => {
   it('GET /health harus mengembalikan status 200 dan data health yang valid', async () => {
@@ -43,4 +44,15 @@ describe('Health Endpoint Tests', () => {
     expect(res.body.meta.correlation_id).toBe(res.headers['x-correlation-id']);
     expect(res.headers['x-correlation-id']).not.toBe('untrusted-id');
   });
+
+  it('mengizinkan Idempotency-Key pada preflight evidence dari origin yang sah', async () => {
+    const origin = env.ALLOWED_ORIGIN.split(',')[0].trim();
+    const result = await request(app).options('/api/v1/evidence').set('Origin', origin)
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'idempotency-key,content-type,x-csrf-token');
+    expect(result.status).toBe(204);
+    expect(result.headers['access-control-allow-origin']).toBe(origin);
+    expect(result.headers['access-control-allow-headers']?.toLowerCase()).toContain('idempotency-key');
+  });
+
 });

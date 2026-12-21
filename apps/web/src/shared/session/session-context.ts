@@ -12,7 +12,7 @@
 import { computed, reactive, readonly } from 'vue';
 import type { DataMode, UserRole } from '@siris/contracts';
 import { isUserRole } from '../access/access-matrix';
-import { apiClient } from '../api/client';
+import { apiClient, invalidateApiSession } from '../api/client';
 import type { AuthSessionResponse } from '@siris/contracts';
 
 export interface WarehouseAssignment {
@@ -169,6 +169,13 @@ export type SessionStore = ReturnType<typeof createSessionStore>;
 
 /** Instans tunggal aplikasi. Pengujian membuat instans sendiri lewat createSessionStore. */
 export const sessionStore: SessionStore = createSessionStore();
+sessionStore.onContextReset(({ changed }) => {
+  if (changed.includes('account')) invalidateApiSession();
+});
+export const sessionScopeKey = computed(() => JSON.stringify([
+  sessionStore.state.accountId, sessionStore.state.role, sessionStore.state.activeWarehouseId,
+  sessionStore.state.mode, sessionStore.state.warehouses.map(({ id }) => id),
+]));
 
 export async function restoreAuthenticatedSession(): Promise<boolean> {
   try {
@@ -182,7 +189,8 @@ export async function restoreAuthenticatedSession(): Promise<boolean> {
       displayName: actor.display_name,
       role: actor.role,
       warehouses: actor.warehouses,
-      activeWarehouseId: actor.warehouses[0]?.id ?? null,
+      activeWarehouseId: actor.warehouses.find(({ id }) => id === sessionStore.state.activeWarehouseId)?.id
+        ?? actor.warehouses[0]?.id ?? null,
       mode: response.data.mode,
     });
     return result.ok;

@@ -46,10 +46,9 @@ export function assertTrustedOrigin(req: Request): void {
 }
 
 export function createRequireAuth(
-  repository: AuthRepository,
+  repository: AuthRepository | (() => AuthRepository),
   enabled = env.SIRIS_UJI_AUTH_ENABLED,
 ): RequestHandler {
-  const service = new AuthService(repository, env.SIRIS_SESSION_TTL_HOURS);
   return async (req, _res, next) => {
     try {
       if (!enabled || env.NODE_ENV === 'production')
@@ -58,7 +57,10 @@ export function createRequireAuth(
           'AUTH_DISABLED',
           'Autentikasi akun UJI tidak tersedia pada environment ini.',
         );
-      const { session } = await service.authenticate(readCookie(req, SESSION_COOKIE));
+      const token = readCookie(req, SESSION_COOKIE);
+      if (!token) throw new UnauthorizedError();
+      const service = new AuthService(typeof repository === 'function' ? repository() : repository, env.SIRIS_SESSION_TTL_HOURS);
+      const { session } = await service.authenticate(token);
       req.authContext = session;
       next();
     } catch (error) {

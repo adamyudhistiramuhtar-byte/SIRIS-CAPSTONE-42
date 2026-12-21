@@ -31,8 +31,9 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z
     .string()
-    .transform((val) => parseInt(val, 10))
-    .pipe(z.number().min(1).max(65535))
+    .regex(/^\d{1,5}$/, 'PORT harus berupa bilangan bulat.')
+    .transform(Number)
+    .pipe(z.number().int().min(1).max(65535))
     .default('3001'),
   DATABASE_URL: z.string().optional().default(''),
   SIRIS_UJI_AUTH_ENABLED: z

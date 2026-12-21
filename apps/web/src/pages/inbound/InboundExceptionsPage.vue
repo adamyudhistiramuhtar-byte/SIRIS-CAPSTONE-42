@@ -1,16 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
-import { AlertCircle, LoaderCircle, RefreshCw, Search } from 'lucide-vue-next';
-import { ApiClientError, apiClient } from '../../shared/api/client';
+import { computed, inject, ref } from 'vue';
+import { routeLocationKey } from 'vue-router';
+import { canViewPage } from '../../shared/access/access-matrix';
+import { useScopedCursorList } from '../../shared/composables/useScopedCursorList';
+import { businessLabel, businessReadError, inboundHistoryLink } from '../../shared/display/business';
+import { exceptionLabel, formatDate, formatQuantity, shortId } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
-import {
-  exceptionLabel,
-  formatDate,
-  formatQuantity,
-  formatSignedQuantity,
-  shortId,
-} from '../../shared/display/format';
 
 interface ExceptionItem {
   inbound_id: string;
@@ -22,339 +17,259 @@ interface ExceptionItem {
   supplier_name?: string | null;
   requested_date?: string | null;
   promised_date?: string | null;
-  closing_date?: string | null;
   expected_quantity?: string | null;
   total_received?: string | null;
-  variance?: string | null;
   uom?: string | null;
+  assessment?: {
+    material_id?: string | null; lifecycle: string; source_coverage: string; data_quality: string[];
+    time: { basis: string; status: string }; quantity: { status: string };
+  };
 }
-
-interface ExceptionSummary {
-  total: number;
-  final: number;
-  open: number;
-  delivery_delay: string[];
-  quantity_mismatch: string[];
-  open_overdue: string[];
-}
-
 interface ExceptionResponse {
   items: ExceptionItem[];
-  summary: ExceptionSummary;
+  summary: {
+    total: number; operational_exception_count?: number; not_comparable_count?: number;
+    data_quality_inbound_count?: number; delivery_delay: string[]; quantity_mismatch: string[]; open_overdue: string[];
+  };
   as_of: string;
-  warehouse_id: string;
-  data_status: 'UJI';
-  contract_status: 'PROPOSED';
-  open_decisions: string[];
+  open_decisions?: string[];
 }
-
-const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
-const data = ref<ExceptionResponse | null>(null);
-const loading = ref(false);
-const error = ref('');
-const query = ref('');
-const statusFilter = ref<'all' | 'final' | 'overdue' | 'clear'>('all');
-
-const filtered = computed(() => {
-  const items = data.value?.items ?? [];
-  const keyword = query.value.trim().toLowerCase();
-  return items.filter((item) => {
-    if (statusFilter.value === 'final' && !item.is_final) return false;
-    if (statusFilter.value === 'overdue' && !item.open_overdue) return false;
-    if (statusFilter.value === 'clear' && (item.is_final || item.open_overdue)) return false;
-    if (!keyword) return true;
-    return [item.supplier_name, item.supplier_code, item.source_ref, item.inbound_id]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(keyword));
-  });
+const route = inject(routeLocationKey, null);
+const routeDate = route?.query.as_of;
+const asOf = ref(typeof routeDate === 'string' ? routeDate : '');
+const keyword = ref('');
+const finding = ref('');
+const { data, error, loading, cursor, load } = useScopedCursorList<ExceptionItem, ExceptionResponse>({
+  path: '/inbound/exceptions', filters: () => ({ as_of: asOf.value || undefined }),
+  reset: () => { asOf.value = ''; keyword.value = ''; finding.value = ''; },
+  key: (item) => item.inbound_id, error: (cause) => businessReadError(cause, 'evaluasi inbound'),
+  pinDate: (response) => response.as_of,
 });
-
-function messageFor(errorValue: unknown): string {
-  if (errorValue instanceof ApiClientError) {
-    if (errorValue.statusCode === 403) return 'Akses keterlambatan dan selisih penerimaan ditolak untuk role atau gudang sesi ini.';
-    if (errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk memuat data keterlambatan dan selisih.';
-    return `${errorValue.message} (kode ${errorValue.code})`;
-  }
-  return 'Data keterlambatan dan selisih penerimaan UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
-}
-
-async function load() {
-  if (!warehouseId.value || loading.value) {
-    if (!warehouseId.value) error.value = 'Sesi tidak memiliki gudang aktif.';
-    return;
-  }
-  loading.value = true;
-  error.value = '';
-  try {
-    const response = await apiClient.get<ExceptionResponse>('/inbound/exceptions', {
-      params: { warehouse_id: warehouseId.value, mode: 'UJI' },
-      responseFormat: 'envelope',
-    });
-    data.value = response.data;
-  } catch (cause) {
-    data.value = null;
-    error.value = messageFor(cause);
-  } finally {
-    loading.value = false;
-  }
-}
-
-watch(warehouseId, () => { void load(); });
-onMounted(() => { void load(); });
-
-useAutoRefresh(() => load());
+const canTrace = computed(() => canViewPage(sessionStore.state.role, 'UC-07', sessionStore.state.mode));
+const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
+  if (finding.value === 'overdue' && !item.open_overdue) return false;
+  if (finding.value === 'final' && !item.final_exceptions.length) return false;
+  if (finding.value === 'quality' && !item.assessment?.data_quality?.length && item.assessment?.quantity.status !== 'NOT_COMPARABLE') return false;
+  const search = keyword.value.trim().toLowerCase();
+  return !search || [item.source_ref, item.inbound_id, item.supplier_code, item.supplier_name, item.assessment?.material_id]
+    .some((value) => value?.toLowerCase().includes(search));
+}));
 </script>
 
 <template>
-  <div
-    class="mx-auto w-full max-w-7xl space-y-6"
+  <section
+    class="mx-auto w-full max-w-7xl space-y-5 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6"
     :aria-busy="loading"
   >
-    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <div class="flex flex-wrap items-center justify-end gap-3">
-        <button
-          type="button"
-          class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
-          :disabled="loading"
-          @click="load"
+    <form
+      class="flex flex-wrap items-end gap-3 text-sm"
+      @submit.prevent="load()"
+    >
+      <label class="grid gap-1">Evaluasi per tanggal (WIB)
+        <input
+          v-model="asOf"
+          type="date"
+          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         >
-          <LoaderCircle
-            v-if="loading"
-            class="h-4 w-4 animate-spin"
-          />
-          <RefreshCw
-            v-else
-            class="h-4 w-4"
-          />
-          {{ loading ? 'Memuat…' : 'Muat ulang' }}
-        </button>
-      </div>
-
-      <div
-        v-if="error"
-        role="alert"
-        class="flex items-start gap-2 rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
+      </label>
+      <button
+        type="submit"
+        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        :disabled="loading"
       >
-        <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />{{ error }}
+        Muat evaluasi
+      </button>
+    </form>
+    <p
+      v-if="loading"
+      role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
+    >
+      Memuat evaluasi inbound…
+    </p>
+    <p
+      v-if="error"
+      role="alert"
+      class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+    >
+      {{ error }}
+    </p>
+    <template v-if="data">
+      <div>
+        <h2 class="text-base font-bold text-siris-ink">
+          Temuan per {{ formatDate(data.as_of) }} WIB
+        </h2>
+        <p class="text-sm text-siris-muted">
+          Satu inbound dapat muncul di lebih dari satu kategori. Temuan waktu final memakai penutupan administratif.
+        </p>
       </div>
-
-      <template v-if="data">
-        <dl class="grid gap-3 text-sm sm:grid-cols-4">
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Total pesanan masuk
-            </dt>
-            <dd class="mt-1 text-lg font-semibold">
-              {{ data.summary.total }}
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Sudah final
-            </dt>
-            <dd class="mt-1 text-lg font-semibold">
-              {{ data.summary.final }}
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Masih terbuka
-            </dt>
-            <dd class="mt-1 text-lg font-semibold">
-              {{ data.summary.open }}
-            </dd>
-          </div>
-          <div class="rounded bg-siris-canvas p-3">
-            <dt class="text-xs text-siris-muted">
-              Per tanggal
-            </dt>
-            <dd class="mt-1 text-sm font-semibold">
-              {{ formatDate(data.as_of) }}
-            </dd>
-          </div>
-        </dl>
-
-        <div class="flex flex-wrap gap-2 text-xs">
-          <span class="rounded border border-siris-warning bg-siris-warning-bg px-3 py-1 text-siris-warning">Keterlambatan pengiriman: {{ data.summary.delivery_delay.length }}</span>
-          <span class="rounded border border-siris-danger bg-siris-danger-bg px-3 py-1 text-siris-danger">Selisih jumlah penerimaan: {{ data.summary.quantity_mismatch.length }}</span>
-          <span class="rounded border border-siris-info bg-siris-info-bg px-3 py-1 text-siris-info">Melewati tanggal kebutuhan: {{ data.summary.open_overdue.length }}</span>
+      <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-xl bg-siris-canvas p-4">
+          <dt class="text-sm text-siris-muted">Inbound unik dengan exception</dt><dd class="text-2xl font-bold tabular-nums">
+            {{ data.summary.operational_exception_count ?? '—' }}
+          </dd>
         </div>
-
-        <div class="flex flex-wrap items-center gap-3">
-          <label class="relative flex min-w-60 flex-1 items-center">
-            <Search
-              class="absolute left-3 h-4 w-4 text-siris-muted"
-              aria-hidden="true"
-            />
-            <span class="sr-only">Cari supplier atau referensi</span>
-            <input
-              v-model="query"
-              type="search"
-              class="min-h-11 w-full rounded border border-siris-border bg-siris-canvas pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-siris-primary"
-              placeholder="Cari supplier atau nomor referensi"
-            >
-          </label>
-          <label class="flex items-center gap-2 text-sm text-siris-muted">
-            <span>Status</span>
-            <select
-              v-model="statusFilter"
-              class="min-h-11 rounded border border-siris-border bg-siris-canvas px-3 text-sm text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
-            >
-              <option value="all">Semua</option>
-              <option value="final">Sudah final</option>
-              <option value="overdue">Melewati tanggal kebutuhan</option>
-              <option value="clear">Tanpa exception</option>
-            </select>
-          </label>
+        <div class="rounded-xl bg-siris-canvas p-4">
+          <dt class="text-sm text-siris-muted">Terbuka melewati kebutuhan</dt><dd class="text-2xl font-bold tabular-nums">
+            {{ data.summary.open_overdue.length }}
+          </dd>
         </div>
-
-        <div
-          v-if="filtered.length === 0"
-          class="rounded border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
-        >
-          {{ data.items.length === 0 ? 'Belum ada pesanan masuk pada gudang ini.' : 'Tidak ada pesanan masuk yang cocok dengan filter.' }}
+        <div class="rounded-xl bg-siris-canvas p-4">
+          <dt class="text-sm text-siris-muted">Keterlambatan terhadap tenggat</dt><dd class="text-2xl font-bold tabular-nums">
+            {{ data.summary.delivery_delay.length }}
+          </dd>
         </div>
-        <div
-          v-else
-          class="overflow-x-auto rounded border border-siris-border"
-        >
-          <table class="min-w-full text-left text-sm">
-            <caption class="sr-only">
-              Evaluasi keterlambatan dan selisih penerimaan UJI
-            </caption>
-            <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
-              <tr>
-                <th
-                  scope="col"
-                  class="px-3 py-2"
-                >
-                  Pesanan masuk
-                </th>
-                <th
-                  scope="col"
-                  class="px-3 py-2"
-                >
-                  Supplier
-                </th>
-                <th
-                  scope="col"
-                  class="px-3 py-2"
-                >
-                  Tgl. kebutuhan
-                </th>
-                <th
-                  scope="col"
-                  class="px-3 py-2"
-                >
-                  Janji terakhir
-                </th>
-                <th
-                  scope="col"
-                  class="px-3 py-2 text-right"
-                >
-                  Diharapkan
-                </th>
-                <th
-                  scope="col"
-                  class="px-3 py-2 text-right"
-                >
-                  Diterima
-                </th>
-                <th
-                  scope="col"
-                  class="px-3 py-2 text-right"
-                >
-                  Selisih
-                </th>
-                <th
-                  scope="col"
-                  class="px-3 py-2"
-                >
-                  Status
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="item in filtered"
-                :key="item.inbound_id"
-                class="border-t border-siris-border align-top"
+        <div class="rounded-xl bg-siris-canvas p-4">
+          <dt class="text-sm text-siris-muted">Selisih jumlah final</dt><dd class="text-2xl font-bold tabular-nums">
+            {{ data.summary.quantity_mismatch.length }}
+          </dd>
+        </div>
+      </dl>
+      <p class="text-sm text-siris-muted">
+        {{ data.summary.total }} inbound dievaluasi · Kualitas data {{ data.summary.data_quality_inbound_count ?? '—' }} · Jumlah tidak sebanding {{ data.summary.not_comparable_count ?? '—' }}
+      </p>
+      <div class="flex flex-wrap gap-3 text-sm">
+        <label class="grid gap-1">Cari pada halaman yang dimuat
+          <input
+            v-model="keyword"
+            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          >
+        </label>
+        <label class="grid gap-1">Temuan pada halaman yang dimuat
+          <select
+            v-model="finding"
+            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          >
+            <option value="">Semua</option><option value="overdue">Terbuka melewati kebutuhan</option>
+            <option value="final">Exception final</option><option value="quality">Kualitas data</option>
+          </select>
+        </label>
+      </div>
+      <p
+        v-if="!displayed.length"
+        role="status"
+        class="text-sm text-siris-muted"
+      >
+        {{ data.items.length ? 'Tidak ada hasil pada halaman yang dimuat.' : 'Belum ada inbound untuk tanggal evaluasi ini.' }}
+      </p>
+      <div
+        v-else
+        class="overflow-x-auto rounded-lg border border-siris-border"
+      >
+        <table class="w-full min-w-[46rem] text-left text-sm">
+          <caption class="sr-only">
+            Evaluasi pesanan masuk per inbound
+          </caption>
+          <thead class="bg-siris-canvas">
+            <tr>
+              <th
+                scope="col"
+                class="p-3 font-bold text-siris-ink"
               >
-                <td class="px-3 py-2">
-                  <div class="font-medium">
-                    {{ item.source_ref ?? shortId('INB', item.inbound_id) }}
-                  </div>
-                  <div
-                    class="font-mono text-xs text-siris-muted"
-                    :title="item.inbound_id"
+                Inbound dan supplier
+              </th><th
+                scope="col"
+                class="p-3 font-bold text-siris-ink"
+              >
+                Kebutuhan dan janji
+              </th><th
+                scope="col"
+                class="p-3 font-bold text-siris-ink"
+              >
+                Penerimaan teramati
+              </th><th
+                scope="col"
+                class="p-3 font-bold text-siris-ink"
+              >
+                Exception dan kualitas data
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in displayed"
+              :key="item.inbound_id"
+              class="border-t border-siris-border align-top transition-colors hover:bg-siris-canvas"
+            >
+              <td class="p-3">
+                <RouterLink
+                  v-if="canTrace"
+                  :to="inboundHistoryLink(item, sessionStore.state.activeWarehouseId, data.as_of)"
+                  class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+                >
+                  {{ item.source_ref ?? shortId('INB', item.inbound_id) }}
+                </RouterLink>
+                <strong v-else>{{ item.source_ref ?? shortId('INB', item.inbound_id) }}</strong>
+                <p>{{ item.supplier_name ?? item.supplier_code ?? 'Supplier belum tersedia' }}</p>
+                <p
+                  v-if="item.assessment?.material_id"
+                  class="text-xs text-siris-muted"
+                  :title="item.assessment.material_id"
+                >
+                  Material {{ shortId('MAT', item.assessment.material_id) }}
+                </p>
+              </td>
+              <td class="p-3">
+                Kebutuhan {{ formatDate(item.requested_date) }}<br>Janji efektif {{ formatDate(item.promised_date) }}
+              </td>
+              <td class="p-3">
+                {{ formatQuantity(item.total_received, item.uom) }} / {{ formatQuantity(item.expected_quantity, item.uom) }}<br>
+                <span class="text-siris-muted">{{ businessLabel(item.assessment?.quantity.status ?? 'UNKNOWN') }}</span>
+              </td>
+              <td class="p-3">
+                <p class="font-semibold">
+                  {{ businessLabel(item.assessment?.lifecycle ?? (item.is_final ? 'FINAL' : 'OPEN')) }}
+                </p>
+                <ul class="space-y-1">
+                  <li v-if="item.open_overdue">
+                    Terbuka melewati tanggal kebutuhan
+                  </li>
+                  <li
+                    v-for="exception in item.final_exceptions"
+                    :key="exception"
                   >
-                    {{ shortId('INB', item.inbound_id) }}
-                  </div>
-                </td>
-                <td class="px-3 py-2">
-                  <div class="font-medium">
-                    {{ item.supplier_name ?? '—' }}
-                  </div>
-                  <div class="text-xs text-siris-muted">
-                    {{ item.supplier_code ?? '—' }}
-                  </div>
-                </td>
-                <td class="px-3 py-2">
-                  {{ formatDate(item.requested_date) }}
-                </td>
-                <td class="px-3 py-2">
-                  {{ formatDate(item.promised_date) }}
-                </td>
-                <td class="px-3 py-2 text-right tabular-nums">
-                  {{ item.expected_quantity ? `${formatQuantity(item.expected_quantity)} ${item.uom ?? ''}` : '—' }}
-                </td>
-                <td class="px-3 py-2 text-right tabular-nums">
-                  {{ formatQuantity(item.total_received) }}
-                </td>
-                <td class="px-3 py-2 text-right tabular-nums">
-                  {{ formatSignedQuantity(item.variance) }}
-                </td>
-                <td class="px-3 py-2">
-                  <div class="flex flex-wrap gap-1">
-                    <span
-                      v-if="item.is_final"
-                      class="inline-flex rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning"
-                    >
-                      Final
-                    </span>
-                    <span
-                      v-if="item.open_overdue && !item.is_final"
-                      class="inline-flex rounded border border-siris-info bg-siris-info-bg px-2 py-0.5 text-xs font-semibold text-siris-info"
-                    >
-                      Melewati tanggal kebutuhan
-                    </span>
-                    <span
-                      v-for="exception in item.final_exceptions"
-                      :key="exception"
-                      class="inline-flex rounded border border-siris-danger bg-siris-danger-bg px-2 py-0.5 text-xs font-semibold text-siris-danger"
-                    >
-                      {{ exceptionLabel(exception) }}
-                    </span>
-                    <span
-                      v-if="!item.is_final && !item.open_overdue"
-                      class="inline-flex rounded border border-siris-success bg-siris-success-bg px-2 py-0.5 text-xs font-semibold text-siris-success"
-                    >
-                      Tidak ada exception
-                    </span>
-                  </div>
-                  <div
-                    v-if="item.is_final && !item.final_exceptions.length"
-                    class="mt-1 text-xs text-siris-muted"
+                    {{ exception === 'delivery delay' ? 'Terlambat menurut penutupan administratif' : exceptionLabel(exception) }}
+                  </li>
+                  <li
+                    v-if="item.assessment?.time.status === 'UNKNOWN'"
+                    class="text-siris-muted"
                   >
-                    Final tanpa keterlambatan/selisih
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <ul class="list-inside list-disc rounded border border-siris-warning bg-siris-warning-bg p-3 text-xs text-siris-warning">
+                    Status waktu belum dapat dinilai
+                  </li>
+                  <li
+                    v-for="quality in item.assessment?.data_quality ?? []"
+                    :key="quality"
+                    class="text-siris-muted"
+                  >
+                    {{ businessLabel(quality) }}
+                  </li>
+                  <li
+                    v-if="item.assessment?.source_coverage === 'UNKNOWN'"
+                    class="text-siris-muted"
+                  >
+                    Cakupan sumber belum diketahui
+                  </li>
+                </ul>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <button
+        v-if="cursor"
+        type="button"
+        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        :disabled="loading"
+        @click="load(true)"
+      >
+        Muat inbound berikutnya
+      </button>
+      <details
+        v-if="data.open_decisions?.length"
+        class="text-sm text-siris-muted"
+      >
+        <summary class="cursor-pointer">
+          Batas evaluasi
+        </summary><ul class="mt-2 list-inside list-disc">
           <li
             v-for="decision in data.open_decisions"
             :key="decision"
@@ -362,7 +277,7 @@ useAutoRefresh(() => load());
             {{ decision }}
           </li>
         </ul>
-      </template>
-    </section>
-  </div>
+      </details>
+    </template>
+  </section>
 </template>
