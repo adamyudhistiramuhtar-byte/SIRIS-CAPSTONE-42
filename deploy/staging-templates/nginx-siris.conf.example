@@ -15,6 +15,11 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/staging.siris.example/privkey.pem;
     ssl_protocols       TLSv1.2 TLSv1.3;
 
+    # Tambahkan hanya CIDR VPN/runner yang disetujui. Default menolak koneksi eksternal.
+    allow 127.0.0.1;
+    allow ::1;
+    deny all;
+
     add_header X-Content-Type-Options nosniff always;
     add_header X-Frame-Options DENY always;
     add_header Referrer-Policy no-referrer always;
@@ -34,13 +39,20 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 60s;
+        access_log off;
     }
 
     location = /health {
         proxy_pass http://127.0.0.1:3001/health;
+        proxy_set_header Host $host;
+        access_log off;
+    }
+
+    location = /ready {
+        proxy_pass http://127.0.0.1:3001/ready;
         proxy_set_header Host $host;
         access_log off;
     }
