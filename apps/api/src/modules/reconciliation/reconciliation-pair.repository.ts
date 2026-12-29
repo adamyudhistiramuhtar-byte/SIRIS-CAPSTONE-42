@@ -139,7 +139,7 @@ function resolve(
   return {
     ok: true, context, planned_material_ids: planned,
     pair_fingerprint: createHash('sha256').update(stableJson([context, planned])).digest('hex'),
-    can_commit: stock.created_by === actorId && count.created_by === actorId,
+    can_commit: !stock.superseded && !count.superseded && stock.created_by === actorId && count.created_by === actorId,
     fallback: latestDate !== null && cutoff.cutoff_date < latestDate,
     latest_cutoff_date: latestDate, latest_cutoff_status: latestStatus,
   };
@@ -214,6 +214,7 @@ export async function resolveReconciliationPair(
   if ((pair || cutoffId) && cutoffs.length === 0) return { ok: false, code: 'PAIR_NOT_FOUND' };
   if (stock && count) {
     const cutoff = cutoffs[0];
+    if (forWrite && (stock.superseded || count.superseded)) return { ok: false, code: 'INELIGIBLE_BASIS' };
     return assertPairEligible(stock, count, cutoff) ?? resolve(warehouseId, actorId, stock, count, cutoff, null, 'COMPLETE');
   }
 

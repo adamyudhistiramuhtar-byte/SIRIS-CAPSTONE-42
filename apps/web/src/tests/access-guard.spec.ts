@@ -45,12 +45,12 @@ describe('Route guard berbasis role (SRS-46)', () => {
     expect(router.currentRoute.value.name).toBe(FORBIDDEN_ROUTE_NAME);
   });
 
-  it('Beranda dan login tidak dibatasi', async () => {
+  it('mengembalikan pengguna yang sudah masuk dari login ke Beranda', async () => {
     const { router } = setup('MANAGEMENT');
     await router.push('/');
     expect(router.currentRoute.value.path).toBe('/');
     await router.push('/login');
-    expect(router.currentRoute.value.path).toBe('/login');
+    expect(router.currentRoute.value.path).toBe('/');
   });
 
   it('halaman akses ditolak tidak membocorkan route tujuan', async () => {

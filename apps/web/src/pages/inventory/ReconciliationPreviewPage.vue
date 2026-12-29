@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, toRaw, watch } from 'vue';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
 import { generateIdempotencyKey } from '../../shared/api/idempotency';
 import { useAutoRefresh } from '../../shared/composables/useAutoRefresh';
@@ -7,6 +7,7 @@ import { AlertCircle, GitCompare, LoaderCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
 import { canPerformAction } from '../../shared/access/access-matrix';
+import { confirmDialog, confirmState, settleConfirm, type ConfirmRequest } from '../../shared/ui/confirm';
 import {
   formatDateTime,
   formatQuantity,
@@ -90,7 +91,7 @@ interface RunLine {
   status: string;
   variance: string | null;
 }
-interface RunDetail extends RunSummary { run_id: string; lines: RunLine[] }
+interface RunDetail extends RunSummary { run_id: string; warehouse_id: string; lines: RunLine[] }
 
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
 const data = ref<Response | null>(null);
@@ -126,8 +127,15 @@ const canHistory = computed(() => canPerformAction(sessionStore.state.role, 'UC-
 const canSave = computed(() => canRun.value && data.value?.ok === true && data.value.can_commit
   && Boolean(data.value.pair_fingerprint) && !savedRunId.value && !creating.value && !loading.value && !pageLoading.value);
 let submission: { fingerprint: string; key: string } | null = null;
+let activeConfirmation: ConfirmRequest | null = null;
+function closeConfirmation() {
+  if (activeConfirmation && toRaw(confirmState.request) === activeConfirmation) settleConfirm(false);
+  activeConfirmation = null;
+}
+onScopeDispose(closeConfirmation);
 
 const scoped = useScopeRequests(() => {
+  closeConfirmation();
   data.value = null;
   snapshots.value = [];
   countSessions.value = [];
@@ -223,6 +231,12 @@ async function createRun() {
   creating.value = true;
   createMessage.value = '';
   try {
+    activeConfirmation = { title: 'Simpan hasil rekonsiliasi?',
+      message: 'Hasil untuk pasangan saldo sistem dan hitung fisik ini akan dicatat dalam riwayat UJI.', confirmLabel: 'Simpan hasil' };
+    const confirmed = await confirmDialog(activeConfirmation);
+    activeConfirmation = null;
+    if (!confirmed) return;
+    if (!request.current() || !submission || (data.value?.ok !== true || data.value.pair_fingerprint !== pair.pair_fingerprint)) return;
     const response = await apiClient.post<{ run_id: string; replayed?: boolean }>('/inventory/reconciliations', {
       stock_snapshot_id: pair.stock_snapshot_id,
       count_session_id: pair.count_session_id,
@@ -243,6 +257,8 @@ async function createRun() {
       data.value = null;
       submission = null;
       createMessage.value = 'Pasangan atau basis berubah. Muat pratinjau pasangan ini kembali sebelum menyimpan.';
+    } else if (cause instanceof ApiClientError && cause.outcome === 'unknown') {
+      createMessage.value = 'Hasil penyimpanan belum terkonfirmasi. Simpan ulang pasangan yang sama untuk memeriksa hasil dengan kunci permintaan yang sama.';
     } else {
       createMessage.value = messageFor(cause);
     }
@@ -278,7 +294,7 @@ async function openRun(runId: string) {
     const response = await apiClient.get<RunDetail>(`/inventory/reconciliations/${runId}`, {
       params: { limit: 200, mode: sessionStore.state.mode }, responseFormat: 'envelope', signal: request.signal,
     });
-    if (request.current()) selectedRun.value = response.data;
+    if (request.current() && response.data.warehouse_id === warehouseId.value && response.data.run_id === runId) selectedRun.value = response.data;
   } catch (cause) {
     if (request.current()) historyMessage.value = messageFor(cause);
   }
@@ -291,7 +307,7 @@ const summary = computed(() => {
   return [
     { label: 'Dapat dibandingkan', count: stats.comparable_material_count },
     { label: reconciliationStatusLabel('DISCREPANCY'), count: stats.variance_count },
-    { label: reconciliationStatusLabel('UOM_MISMATCH'), count: stats.not_comparable_count },
+    { label: 'Tidak dapat dibandingkan', count: stats.not_comparable_count },
     { label: reconciliationStatusLabel('NOT_COUNTED'), count: stats.not_counted_count },
   ].filter(({ count }) => count > 0);
 });
@@ -376,6 +392,10 @@ async function loadPreview(append = false) {
       responseFormat: 'envelope', signal: request.signal,
     });
     if (!request.current()) return;
+    if (response.data.warehouse_id !== warehouseId.value || response.data.data_status !== 'UJI') {
+      error.value = 'Pratinjau tidak sesuai dengan gudang aktif. Muat ulang pasangan.';
+      return;
+    }
     if (explicit && response.data.ok &&
         (response.data.stock_snapshot_id !== stockId || response.data.count_session_id !== countId)) {
       error.value = 'Pasangan pada respons berbeda dari pilihan. Muat pratinjau kembali.';
@@ -595,6 +615,11 @@ useAutoRefresh(loadHistory);
               </dd>
             </div>
           </dl>
+
+          <details class="rounded-xl border border-siris-border p-3 text-sm">
+            <summary class="cursor-pointer font-semibold">Identitas pasangan sumber</summary>
+            <p class="mt-2 break-all">{{ data.pair_fingerprint }}</p>
+          </details>
 
           <p
             v-if="data.fallback"
@@ -840,7 +865,7 @@ useAutoRefresh(loadHistory);
         </p>
         <RouterLink
           v-if="savedRunId && canHistory"
-          :to="{ name: 'inventory-history', query: { run_id: savedRunId } }"
+          :to="{ name: 'inventory-history', query: { run_id: savedRunId, warehouse_id: warehouseId } }"
           class="inline-block text-sm font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
         >
           Buka run tersimpan

@@ -214,10 +214,10 @@ describe('Domain commit orchestration (fail-closed)', () => {
     });
   });
 
-  it('menolak preview kedaluwarsa sebelum writer dan mengaudit PREVIEW_EXPIRED', async () => {
+  it.each(['fp-1', 'fp-lain'])('menolak preview kedaluwarsa dengan fingerprint %s sebelum writer', async (previewFingerprint) => {
     const { pool, queries, auditValues } = createPool({ expired: true });
     const calls: ImportKind[] = [];
-    await expect(commitDomainBatch(pool, input(), trackingWriters(calls))).rejects.toMatchObject({
+    await expect(commitDomainBatch(pool, { ...input(), previewFingerprint }, trackingWriters(calls))).rejects.toMatchObject({
       statusCode: 410,
       code: 'PREVIEW_EXPIRED',
     });

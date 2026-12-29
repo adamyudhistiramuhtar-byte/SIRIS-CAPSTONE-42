@@ -1,159 +1,151 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
-import { canViewPage } from '../shared/access/access-matrix';
-import { apiClient } from '../shared/api/client';
+import { computed, onMounted, ref, shallowRef } from 'vue';
+import { useRouter } from 'vue-router';
+import type { CorrectionListItemDto, DashboardQueueItemDto, Permission } from '@siris/contracts';
+import BaseButton from '../components/primitives/BaseButton.vue';
+import StatusBadge from '../components/primitives/StatusBadge.vue';
+import BusinessDateFilters from '../components/patterns/BusinessDateFilters.vue';
+import ContentState from '../components/patterns/ContentState.vue';
+import TableSection from '../components/patterns/TableSection.vue';
+import ManagementDashboardDetails from '../components/management/ManagementDashboardDetails.vue';
+import PurchasingDashboardDetails from '../components/purchasing/PurchasingDashboardDetails.vue';
+import { getNavigationFor } from '../shared/access/navigation';
+import { ApiClientError, apiClient } from '../shared/api/client';
+import type { DashboardDto } from '../shared/api/phase10-contracts';
 import { useScopeRequests } from '../shared/composables/useScopeRequests';
-import { businessReadError } from '../shared/display/business';
-import { formatDate, formatNumber } from '../shared/display/format';
+import { businessLabel, businessReadError } from '../shared/display/business';
+import { formatDate, formatDateTime, formatNumber, shortId, workflowStateLabel } from '../shared/display/format';
+import { correctionKind } from '../shared/display/warehouse';
+import { canRenderRoute } from '../router/access-guard';
 import { sessionStore } from '../shared/session/session-context';
 
-const allQuickTasks = [
-  {
-    title: 'Impor Pesanan Masuk',
-    path: '/inbound/import-reference',
-    badge: 'UC-01',
-  },
-  {
-    title: 'Impor Jadwal Pemasok',
-    path: '/inbound/import-commitment',
-    badge: 'UC-02',
-  },
-  {
-    title: 'Pemantauan Penerimaan',
-    path: '/inbound/exceptions',
-    badge: 'UC-04',
-  },
-  {
-    title: 'Notifikasi Pesanan Masuk',
-    path: '/inbound/notices',
-    badge: 'UC-05',
-  },
-  {
-    title: 'Kebutuhan Material WO',
-    path: '/materials/work-orders',
-    badge: 'UC-06',
-  },
-  {
-    title: 'Kinerja Pemasok',
-    path: '/inbound/metrics',
-    badge: 'UC-08',
-  },
-  {
-    title: 'Impor Stok Sistem',
-    path: '/inventory/import-stock',
-    badge: 'UC-09',
-  },
-  {
-    title: 'Impor Hasil Opname',
-    path: '/inventory/import-count',
-    badge: 'UC-10',
-  },
-  {
-    title: 'Bukti Kartu Stok',
-    path: '/inventory/evidence',
-    badge: 'UC-11',
-  },
-  {
-    title: 'Rekonsiliasi Stok',
-    path: '/inventory/reconcile',
-    badge: 'UC-12',
-  },
-  {
-    title: 'Riwayat Rekonsiliasi',
-    path: '/inventory/history',
-    badge: 'UC-13',
-  },
-  {
-    title: 'Akurasi Stok',
-    path: '/inventory/metrics',
-    badge: 'UC-14',
-  },
-  {
-    title: 'Riwayat Aktivitas',
-    path: '/audit',
-    badge: 'UC-15',
-  },
-];
+const session = sessionStore.state;
+const router = useRouter();
+const from = ref('');
+const to = ref('');
+const contextFilter = ref('');
+const appliedFilter = ref('');
+const data = shallowRef<DashboardDto | null>(null);
+const loading = ref(false);
+const error = ref('');
+const forbidden = ref(false);
+const pendingCorrections = shallowRef<CorrectionListItemDto[] | null>(null);
+const correctionError = ref('');
 
-// Pintasan hanya tampil untuk halaman yang diizinkan bagi role dan mode saat ini (SRS-36 §6.2).
-const quickTasks = computed(() =>
-  allQuickTasks.filter((task) =>
-    canViewPage(sessionStore.state.role, task.badge, sessionStore.state.mode),
-  ),
-);
+const shortcuts = computed(() => getNavigationFor(session.role, session.mode, sessionStore.hasPermission)
+  .filter((group) => group.title !== 'Utama' && group.title !== 'Administrasi'));
+const operations = computed(() => data.value?.role === 'PRODUCTION' ? null : data.value);
+const workOrders = computed(() => data.value?.work_orders);
+const latestSource = computed(() => data.value?.role === 'PRODUCTION' ? workOrders.value?.latest_recorded_at : operations.value?.freshness.latest_source_commit_at);
+const priorityGroups = computed(() => {
+  if (!operations.value) return [];
+  const { cases, tasks } = operations.value;
+  return [
+    { title: 'Kasus terbuka', ...cases },
+    ...(tasks ? [{ title: 'Tugas terbuka saat ini', ...tasks }] : []),
+  ];
+});
+const series = computed(() => operations.value?.charts.inbound.series ?? []);
+const scale = computed(() => Math.max(1, ...series.value.map((row) => Math.max(row.open, row.final))));
+const labels: Record<DashboardQueueItemDto['target_type'], string> = {
+  DAMAGE_REPORT: 'Barang rusak', DISCREPANCY_CASE: 'Selisih stok',
+  SUPPLIER_CASE: 'Kasus pemasok', RECOMMENDATION: 'Rekomendasi',
+};
 
-interface InboundSummary {
-  as_of: string;
-  summary: {
-    total: number; operational_exception_count: number; open_overdue: string[];
-    time_exception_count: number; quantity_exception_count: number;
-  };
-}
-interface InventorySummary {
-  as_of: string;
-  summary: { i_exact: { numerator: number; denominator: number; value: number | null; insufficient_data: boolean } };
-  cutoff_population: { selected_count: number; considered_count: number };
-}
-interface SupplierSummary {
-  as_of: string;
-  physical_delivery_status?: string;
-  metrics: { quantity_mismatch_rate: { value: number | null; numerator: number | null; denominator: number | null; insufficient_data: boolean } };
-  population?: { backlog: { open_overdue_count: number } };
-}
-interface DemandSummary { items: unknown[] }
-
-const warehouse = computed(() => sessionStore.state.warehouses.find(({ id }) => id === sessionStore.state.activeWarehouseId));
-const asOf = ref('');
-const appliedDate = ref('');
-const inbound = ref<InboundSummary | null>(null);
-const inventory = ref<InventorySummary | null>(null);
-const demand = ref<DemandSummary | null>(null);
-const supplier = ref<SupplierSummary | null>(null);
-type Panel = 'inbound' | 'inventory' | 'demand' | 'supplier';
-const loading = reactive<Record<Panel, boolean>>({ inbound: false, inventory: false, demand: false, supplier: false });
-const errors = reactive<Record<Panel, string>>({ inbound: '', inventory: '', demand: '', supplier: '' });
-const views = computed(() => ({
-  inbound: canViewPage(sessionStore.state.role, 'UC-04', sessionStore.state.mode),
-  inventory: canViewPage(sessionStore.state.role, 'UC-14', sessionStore.state.mode),
-  demand: canViewPage(sessionStore.state.role, 'UC-06', sessionStore.state.mode),
-  supplier: canViewPage(sessionStore.state.role, 'UC-08', sessionStore.state.mode),
-}));
-const isLoading = computed(() => Object.values(loading).some(Boolean));
-const scoped = useScopeRequests(() => {
-  asOf.value = '';
-  load();
+const requests = useScopeRequests(() => {
+  from.value = '';
+  to.value = '';
+  contextFilter.value = '';
+  void load();
 });
 
-function load() {
-  inbound.value = null;
-  inventory.value = null;
-  demand.value = null;
-  supplier.value = null;
-  appliedDate.value = asOf.value;
-  const warehouseId = warehouse.value?.id;
-  const params = { warehouse_id: warehouseId, mode: sessionStore.state.mode, limit: 1 };
-  function read<T>(panel: Panel, path: string, store: (data: T) => void) {
-    scoped.cancel(panel);
-    errors[panel] = '';
-    loading[panel] = false;
-    if (!warehouseId || !views.value[panel]) return;
-    const request = scoped.start(panel);
-    loading[panel] = true;
-    void apiClient.get<T>(path, {
-      params: panel === 'demand' ? params : { ...params, as_of: appliedDate.value || undefined },
-      responseFormat: 'envelope', signal: request.signal,
-    }).then(({ data }) => {
-      if (request.current()) store(data);
-    }).catch((cause: unknown) => {
-      if (request.current()) errors[panel] = businessReadError(cause, 'Ringkasan');
-    }).finally(() => {
-      if (request.current()) loading[panel] = false;
-    });
+function allowed(permission: Permission) {
+  return sessionStore.hasPermission(permission);
+}
+
+function priorityLink(item: DashboardQueueItemDto): string | null {
+  // The API supplies entity paths. Only open a route whose UI is installed.
+  const managementPaths: Record<DashboardQueueItemDto['target_type'], string> = {
+    DAMAGE_REPORT: '/management/cases/', SUPPLIER_CASE: '/management/cases/',
+    DISCREPANCY_CASE: '/management/discrepancies/', RECOMMENDATION: '/management/recommendations/',
+  };
+  const path = session.role === 'MANAGEMENT' ? managementPaths[item.target_type] + item.id
+    : session.role === 'PURCHASING' && (['DAMAGE_REPORT', 'SUPPLIER_CASE', 'RECOMMENDATION'] as const)
+    .some((type) => type === item.target_type) ? '/purchasing' + item.href : item.href;
+  if (!path.startsWith('/') || path.startsWith('//') || !path.endsWith(`/${item.id}`)) return null;
+  const target = router.resolve(path);
+  if (target.name === 'not-found' || !target.matched.length || !canRenderRoute(target, sessionStore)) return null;
+  if (session.role === 'WAREHOUSE' && item.target_type === 'DAMAGE_REPORT' && item.state === 'READY_FOR_REVIEW') {
+    return `/damage-reports/verification/${item.id}`;
   }
-  read<InboundSummary>('inbound', '/inbound/exceptions', (response) => { inbound.value = response; });
-  read<InventorySummary>('inventory', '/inventory/metrics', (response) => { inventory.value = response; });
-  read<DemandSummary>('demand', '/materials/work-orders', (response) => { demand.value = response; });
-  read<SupplierSummary>('supplier', '/inbound/metrics', (response) => { supplier.value = response; });
+  return path;
+}
+
+function showRatio(metric: { value: number | null; insufficient_data: boolean }) {
+  return metric.value === null || metric.insufficient_data ? 'Belum dapat dihitung' : `${formatNumber(metric.value)}%`;
+}
+
+async function load() {
+  requests.cancel('dashboard');
+  const warehouseId = session.activeWarehouseId;
+  data.value = null;
+  pendingCorrections.value = null;
+  correctionError.value = '';
+  error.value = '';
+  forbidden.value = false;
+  if (!warehouseId || session.mode !== 'UJI') {
+    loading.value = false;
+    return;
+  }
+  const request = requests.start('dashboard');
+  loading.value = true;
+  try {
+    await sessionStore.ensurePermissions();
+    if (!request.current()) return;
+    if (!allowed('dashboard.operational.read')) {
+      forbidden.value = sessionStore.permissionStatus.value === 'ready';
+      error.value = forbidden.value ? 'Dashboard tidak tersedia dalam cakupan ini.' : 'Izin gudang belum dapat diperiksa.';
+      return;
+    }
+    // The dashboard accepts inclusive WIB calendar dates. Its SQL computes the next-day exclusive bound.
+    appliedFilter.value = contextFilter.value.trim();
+    const response = await apiClient.get<DashboardDto>('/dashboard', {
+      params: { warehouse_id: warehouseId, mode: 'UJI', from: from.value || undefined, to: to.value || undefined,
+        supplier_code: session.role === 'PURCHASING' || session.role === 'MANAGEMENT' ? appliedFilter.value || undefined : undefined,
+        item_code: session.role === 'PRODUCTION' ? appliedFilter.value || undefined : undefined },
+      responseFormat: 'envelope', signal: request.signal,
+    });
+    if (!request.current()) return;
+    if (response.data.warehouse_id !== warehouseId || response.data.mode !== 'UJI' || response.data.role !== session.role) {
+      error.value = 'Cakupan dashboard berubah. Periksa gudang aktif dan muat ulang.';
+      return;
+    }
+    data.value = response.data;
+    if ((session.role === 'WAREHOUSE' || session.role === 'PURCHASING') && allowed('correction.request')) {
+      try {
+        const corrections = await apiClient.get<{ items: CorrectionListItemDto[] }>('/corrections', {
+          params: { warehouse_id: warehouseId, mode: 'UJI', view: 'owner', state: 'REQUESTED', limit: 5 },
+          signal: request.signal, responseFormat: 'envelope',
+        });
+        if (request.current()) pendingCorrections.value = corrections.data.items.filter((row) => row.warehouse_id === warehouseId);
+      } catch (cause) {
+        if (request.current()) correctionError.value = businessReadError(cause, 'koreksi milik akun');
+      }
+    }
+  } catch (cause) {
+    if (!request.current()) return;
+    forbidden.value = cause instanceof ApiClientError && cause.statusCode === 403;
+    error.value = businessReadError(cause, 'dashboard');
+  } finally {
+    if (request.current()) loading.value = false;
+  }
+}
+
+function resetFilters() {
+  from.value = '';
+  to.value = '';
+  contextFilter.value = '';
+  void load();
 }
 
 onMounted(load);
@@ -161,300 +153,206 @@ onMounted(load);
 
 <template>
   <div class="mx-auto w-full max-w-7xl space-y-6">
-    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
-      <div class="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 class="text-lg font-bold text-siris-ink">
-            Ringkasan operasional
-          </h2>
-          <p class="text-sm text-siris-muted">
-            {{ warehouse?.name ?? 'Gudang belum dipilih' }} · Mode {{ sessionStore.state.mode }}
-          </p>
-        </div>
-        <form
-          v-if="warehouse && (views.inbound || views.inventory || views.supplier)"
-          class="flex flex-wrap items-end gap-2 text-sm"
-          @submit.prevent="load"
-        >
-          <label class="grid gap-1 text-siris-ink">Evaluasi per tanggal (WIB)
-            <input
-              v-model="asOf"
-              type="date"
-              class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
-            >
-          </label>
-          <button
-            type="submit"
-            class="inline-flex min-h-9 items-center rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
-            :disabled="isLoading"
-          >
-            Terapkan tanggal
-          </button>
-        </form>
-      </div>
-      <p
-        v-if="sessionStore.state.mode !== 'UJI'"
-        role="status"
-        class="text-sm text-siris-muted"
+    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 sm:p-6" aria-labelledby="dashboard-title">
+      <h2 id="dashboard-title" class="text-base font-bold text-siris-ink">Periode dan Pembaruan Data</h2>
+      <BusinessDateFilters
+        v-if="session.activeWarehouseId"
+        v-model:from="from" v-model:to="to"
+        :label="session.role === 'PRODUCTION' ? 'Periode pencatatan WO (WIB)' : 'Periode dashboard (WIB)'"
+        :loading="loading" @apply="load" @reset="resetFilters"
       >
-        Sumber ACTUAL belum tersedia.
-      </p>
-      <p
-        v-else-if="!warehouse"
-        role="status"
-        class="text-sm text-siris-muted"
-      >
-        Pilih gudang untuk memuat data UJI.
-      </p>
-      <div
-        v-else
-        class="grid gap-4 lg:grid-cols-2"
-      >
-        <article
-          v-if="views.inbound"
-          class="space-y-3 rounded-xl border border-siris-border bg-siris-canvas p-4"
-        >
-          <h3 class="text-base font-bold text-siris-ink">
-            Pesanan masuk perlu perhatian
-          </h3>
-          <p
-            v-if="loading.inbound"
-            role="status"
-            class="text-sm text-siris-muted"
-          >
-            Memuat evaluasi inbound…
-          </p>
-          <p
-            v-else-if="errors.inbound"
-            role="alert"
-            class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2 text-sm text-siris-danger"
-          >
-            {{ errors.inbound }}
-          </p>
-          <template v-else-if="inbound">
-            <p class="text-sm text-siris-muted">
-              Evaluasi {{ formatDate(inbound.as_of) }} WIB
-            </p>
-            <p
-              v-if="!inbound.summary.total"
-              class="text-sm text-siris-ink"
-            >
-              Belum ada pesanan masuk untuk dievaluasi.
-            </p>
-            <template v-else>
-              <p
-                v-if="inbound.summary.operational_exception_count != null"
-                class="text-2xl font-bold tabular-nums text-siris-ink"
-              >
-                {{ inbound.summary.operational_exception_count }} <span class="text-base font-normal text-siris-muted">inbound unik</span>
-              </p>
-              <p
-                v-else
-                class="text-sm text-siris-ink"
-              >
-                Total inbound unik belum tersedia.
-              </p>
-              <dl class="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt class="text-xs text-siris-muted">
-                    Terbuka melewati kebutuhan
-                  </dt><dd class="mt-0.5 font-bold text-siris-ink">
-                    {{ inbound.summary.open_overdue.length }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-xs text-siris-muted">
-                    Terlambat menurut penutupan
-                  </dt><dd class="mt-0.5 font-bold text-siris-ink">
-                    {{ inbound.summary.time_exception_count ?? '—' }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-xs text-siris-muted">
-                    Selisih jumlah final
-                  </dt><dd class="mt-0.5 font-bold text-siris-ink">
-                    {{ inbound.summary.quantity_exception_count ?? '—' }}
-                  </dd>
-                </div>
-              </dl>
-            </template>
-          </template>
-          <RouterLink
-            :to="{ path: '/inbound/exceptions', query: { as_of: (inbound?.as_of ?? appliedDate) || undefined } }"
-            class="inline-flex min-h-9 items-center rounded-lg text-sm font-semibold text-siris-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
-          >
-            Tinjau exception inbound
-          </RouterLink>
-        </article>
-        <article
-          v-if="views.inventory"
-          class="space-y-3 rounded-xl border border-siris-border bg-siris-canvas p-4"
-        >
-          <h3 class="text-base font-bold text-siris-ink">
-            Kecocokan persediaan
-          </h3>
-          <p
-            v-if="loading.inventory"
-            role="status"
-            class="text-sm text-siris-muted"
-          >
-            Memuat evaluasi persediaan…
-          </p>
-          <p
-            v-else-if="errors.inventory"
-            role="alert"
-            class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2 text-sm text-siris-danger"
-          >
-            {{ errors.inventory }}
-          </p>
-          <template v-else-if="inventory">
-            <p class="text-sm text-siris-muted">
-              Cutoff hingga {{ formatDate(inventory.as_of) }} WIB
-            </p>
-            <p
-              v-if="inventory.summary.i_exact.value === null || inventory.summary.i_exact.insufficient_data"
-              class="text-sm text-siris-ink"
-            >
-              Belum ada pasangan material yang dapat dinilai.
-            </p>
-            <template v-else>
-              <p class="text-2xl font-bold tabular-nums text-siris-ink">
-                {{ formatNumber(inventory.summary.i_exact.value) }}%
-              </p>
-              <p class="text-sm text-siris-ink">
-                {{ inventory.summary.i_exact.numerator }} dari {{ inventory.summary.i_exact.denominator }} pasangan material sebanding cocok.
-              </p>
-            </template>
-            <p class="text-sm text-siris-muted">
-              {{ inventory.cutoff_population?.selected_count ?? '—' }} dari {{ inventory.cutoff_population?.considered_count ?? '—' }} cutoff menggunakan run kanonik.
-            </p>
-          </template>
-          <RouterLink
-            :to="{ path: '/inventory/metrics', query: { as_of: (inventory?.as_of ?? appliedDate) || undefined } }"
-            class="inline-flex min-h-9 items-center rounded-lg text-sm font-semibold text-siris-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
-          >
-            Tinjau metrik persediaan
-          </RouterLink>
-        </article>
-        <article
-          v-if="views.demand"
-          class="space-y-2 rounded-xl border border-siris-border bg-siris-canvas p-4"
-        >
-          <h3 class="text-base font-bold text-siris-ink">
-            Kebutuhan material work order
-          </h3>
-          <p
-            v-if="loading.demand"
-            role="status"
-            class="text-sm text-siris-muted"
-          >
-            Memeriksa sumber kebutuhan…
-          </p>
-          <p
-            v-else-if="errors.demand"
-            role="alert"
-            class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2 text-sm text-siris-danger"
-          >
-            {{ errors.demand }}
-          </p>
-          <p
-            v-else-if="demand"
-            class="text-sm text-siris-ink"
-          >
-            {{ demand.items.length ? 'Catatan kebutuhan tersedia untuk gudang aktif.' : 'Belum ada catatan kebutuhan untuk gudang aktif.' }}
-          </p>
-          <RouterLink
-            to="/materials/work-orders"
-            class="inline-flex min-h-9 items-center rounded-lg text-sm font-semibold text-siris-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
-          >
-            Buka kebutuhan material
-          </RouterLink>
-        </article>
-        <article
-          v-if="views.supplier"
-          class="space-y-2 rounded-xl border border-siris-border bg-siris-canvas p-4"
-        >
-          <h3 class="text-base font-bold text-siris-ink">
-            Selisih jumlah penerimaan supplier
-          </h3>
-          <p
-            v-if="loading.supplier"
-            role="status"
-            class="text-sm text-siris-muted"
-          >
-            Memuat ringkasan supplier…
-          </p>
-          <p
-            v-else-if="errors.supplier"
-            role="alert"
-            class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2 text-sm text-siris-danger"
-          >
-            {{ errors.supplier }}
-          </p>
-          <template v-else-if="supplier">
-            <p class="text-sm text-siris-muted">
-              Evaluasi {{ formatDate(supplier.as_of) }} WIB
-            </p>
-            <p
-              v-if="supplier.metrics.quantity_mismatch_rate.value == null || supplier.metrics.quantity_mismatch_rate.insufficient_data"
-              class="text-sm text-siris-ink"
-            >
-              Belum ada penerimaan final yang dapat dinilai.
-            </p>
-            <template v-else>
-              <p class="text-2xl font-bold tabular-nums text-siris-ink">
-                {{ formatNumber(supplier.metrics.quantity_mismatch_rate.value) }}%
-              </p>
-              <p class="text-sm text-siris-ink">
-                {{ supplier.metrics.quantity_mismatch_rate.numerator }} dari {{ supplier.metrics.quantity_mismatch_rate.denominator }} inbound final sebanding berselisih.
-              </p>
-            </template>
-            <p
-              v-if="supplier.physical_delivery_status === 'UNKNOWN'"
-              class="text-sm text-siris-muted"
-            >
-              Waktu pengiriman fisik belum terverifikasi.
-            </p>
-          </template>
-          <RouterLink
-            :to="{ path: '/inbound/metrics', query: { as_of: (supplier?.as_of ?? appliedDate) || undefined } }"
-            class="inline-flex min-h-9 items-center rounded-lg text-sm font-semibold text-siris-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
-          >
-            Tinjau metrik supplier
-          </RouterLink>
-        </article>
-        <p
-          v-if="!views.inbound && !views.inventory && !views.demand && !views.supplier"
-          class="text-sm text-siris-muted"
-        >
-          Ringkasan operasional tidak tersedia untuk peran ini.
-        </p>
-      </div>
+        <label v-if="session.role === 'PURCHASING' || session.role === 'PRODUCTION' || session.role === 'MANAGEMENT'" class="grid gap-1 text-sm font-semibold">
+          {{ session.role === 'PRODUCTION' ? 'Kode material' : 'Kode pemasok' }}
+          <input v-model="contextFilter" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
+        </label>
+      </BusinessDateFilters>
+      <ContentState v-if="!session.activeWarehouseId" state="unavailable" message="Akun ini belum memiliki gudang aktif." />
+      <ContentState v-else-if="loading" state="loading" message="Memuat ringkasan untuk gudang aktif…" />
+      <ContentState v-else-if="error" :state="forbidden ? 'forbidden' : 'error'" :message="error" retry-label="Coba lagi" @retry="load" />
+      <template v-else-if="data">
+        <dl class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <div><dt class="text-siris-muted">Periode yang ditampilkan</dt><dd>{{ formatDate(data.period.from) }} – {{ formatDate(data.period.to) }}</dd></div>
+          <div><dt class="text-siris-muted">Ditinjau per tanggal</dt><dd>{{ formatDate(data.period.asOf) }} WIB</dd></div>
+          <div><dt class="text-siris-muted">Terakhir dimuat</dt><dd>{{ formatDateTime(data.refreshed_at) }}</dd></div>
+          <div><dt class="text-siris-muted">Sumber terakhir</dt><dd>{{ latestSource ? formatDateTime(latestSource) : 'Belum tercatat' }}</dd></div>
+        </dl>
+        <BaseButton variant="secondary" @click="load">Muat ulang dashboard</BaseButton>
+        <ContentState
+          v-if="operations && (operations.freshness.pending || operations.freshness.failed)"
+          state="stale"
+          :message="`Pembaruan dari koreksi: ${operations.freshness.pending} tertunda dan ${operations.freshness.failed} gagal. Sebagian hasil mungkin masih memakai versi sebelumnya.`"
+        />
+      </template>
     </section>
-    <!-- Grup tile bergaya Launchpad. Hanya judul yang ditampilkan agar nama aksesibel tautan tidak berubah. -->
-    <section
-      v-if="quickTasks.length"
-      aria-labelledby="quick-tasks-heading"
-    >
-      <h2
-        id="quick-tasks-heading"
-        class="mb-3 text-base font-bold text-siris-ink"
-      >
-        Alur Kerja Utama
-      </h2>
-      <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <li
-          v-for="task in quickTasks"
-          :key="task.path"
-        >
-          <RouterLink
-            :to="task.path"
-            class="flex min-h-20 items-center rounded-2xl border border-siris-border bg-siris-card p-4 text-sm font-bold text-siris-ink shadow-sm transition-shadow hover:border-siris-primary hover:text-siris-primary hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
-          >
-            {{ task.title }}
-          </RouterLink>
+
+    <div v-if="data" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <section v-if="operations" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
+        <h3 class="text-base font-bold">Pesanan masuk</h3>
+        <dl class="space-y-2 text-sm">
+          <div><dt>Pesanan pada periode ini</dt><dd class="font-bold">{{ operations.inbound.source_count }}</dd></div>
+          <div><dt>Pesanan terbuka</dt><dd class="font-bold">{{ operations.inbound.open_backlog_count }}</dd></div>
+          <div><dt>Pesanan terbuka yang lewat tanggal kebutuhan</dt><dd class="font-bold">{{ operations.inbound.open_overdue_count }}</dd></div>
+          <div><dt>Penerimaan final dengan penyimpangan</dt><dd class="font-bold">{{ operations.inbound.final_exception_count }}</dd></div>
+          <template v-if="data.role === 'PURCHASING'">
+            <div><dt>Penerimaan final terlambat</dt><dd class="font-bold">{{ operations.inbound.time_exception_count }}</dd></div>
+            <div><dt>Penerimaan final dengan jumlah berbeda</dt><dd class="font-bold">{{ operations.inbound.quantity_exception_count }}</dd></div>
+          </template>
+        </dl>
+        <RouterLink v-if="allowed('inbound.read')" :to="{ path: '/inbound/exceptions', query: { as_of: data.period.asOf } }" class="font-semibold text-siris-primary underline">
+          Tinjau pemantauan penerimaan
+        </RouterLink>
+        <RouterLink v-else-if="data.role === 'MANAGEMENT' && allowed('supplier.metrics.read')"
+          :to="{ path: '/management/inbound', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf } }"
+          class="font-semibold text-siris-primary underline">Tinjau kondisi penerimaan</RouterLink>
+      </section>
+      <section v-if="operations?.inventory" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
+        <h3 class="text-base font-bold">Kecocokan persediaan</h3>
+        <p class="text-xl font-bold">{{ showRatio(operations.inventory.metrics.i_exact) }}</p>
+        <p v-if="operations.inventory.metrics.i_exact.denominator" class="text-sm">
+          {{ operations.inventory.metrics.i_exact.numerator }} dari {{ operations.inventory.metrics.i_exact.denominator }} pasangan sebanding cocok.
+        </p>
+        <p class="text-sm">{{ operations.inventory.coverage.selected_count }} dari {{ operations.inventory.coverage.considered_count }} cutoff memiliki hasil rekonsiliasi yang dipakai.</p>
+        <p v-if="data.role === 'WAREHOUSE'" class="text-sm">
+          Cakupan hitung fisik {{ showRatio(operations.inventory.metrics.i_cover) }}
+          <span v-if="operations.inventory.metrics.i_cover.denominator"> · {{ operations.inventory.metrics.i_cover.numerator }} dari {{ operations.inventory.metrics.i_cover.denominator }} material pada populasi metrik</span>.
+        </p>
+        <p v-if="operations.inventory.stock.snapshot_count" class="text-sm">{{ operations.inventory.stock.material_count }} jenis material pada snapshot yang tersedia.</p>
+        <p v-else class="text-sm text-siris-muted">Belum ada snapshot persediaan pada periode ini.</p>
+        <RouterLink v-if="allowed('inventory.metrics.read')" :to="{ path: '/inventory/metrics', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf, from: data.period.from, to: data.period.to } }" class="font-semibold text-siris-primary underline">
+          Tinjau metrik persediaan
+        </RouterLink>
+      </section>
+      <section v-if="data.role === 'WAREHOUSE' && operations" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
+        <h3 class="font-bold">Sumber stok dan pergerakan</h3>
+        <p v-if="operations.inventory?.stock.snapshot_count" class="text-sm">{{ operations.inventory.stock.movement_count }} baris kartu stok dari {{ operations.inventory.stock.snapshot_count }} snapshot pada periode cutoff.</p>
+        <p v-else class="text-sm text-siris-muted">Snapshot belum tersedia untuk periode ini.</p>
+        <p class="text-sm text-siris-muted">Cakupan kartu stok belum diketahui. Volume fisik ditampilkan per baris dan satuan. Ambang stok minimum belum tersedia.</p>
+        <RouterLink v-if="allowed('inventory.sources.write')" :to="{ path: '/inventory/movements', query: { warehouse_id: data.warehouse_id, from: data.period.from, to: data.period.to ?? data.period.asOf } }"
+          class="font-semibold text-siris-primary underline">Lihat sumber barang keluar</RouterLink>
+        <RouterLink v-if="allowed('inbound.read')" :to="{ path: '/inbound/orders', query: { warehouse_id: data.warehouse_id, receipt_from: data.period.from, receipt_to: data.period.to ?? data.period.asOf } }"
+          class="block font-semibold text-siris-primary underline">Lihat jumlah penerimaan per pesanan</RouterLink>
+      </section>
+      <section v-if="operations?.supplier" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
+        <h3 class="text-base font-bold">Kinerja pemasok</h3>
+        <dl class="space-y-2 text-sm">
+          <template v-for="metric in [
+            { label: 'Tepat tanggal kebutuhan', ratio: operations.supplier.metrics.otd_r, basis: 'Penerimaan final dengan waktu penyelesaian fisik yang sah' },
+            { label: 'Tepat janji efektif', ratio: operations.supplier.metrics.otd_c, basis: 'Penerimaan final dengan janji efektif dan waktu fisik yang sah' },
+            { label: 'Ketidaksesuaian jumlah', ratio: operations.supplier.metrics.quantity_mismatch_rate, basis: 'Penerimaan final dengan jumlah dan satuan sebanding' },
+          ]" :key="metric.label">
+            <div>
+              <dt>{{ metric.label }}</dt>
+              <dd class="font-bold">{{ showRatio(metric.ratio) }}</dd>
+              <dd v-if="metric.ratio.denominator" class="text-siris-muted">{{ metric.ratio.numerator }} dari {{ metric.ratio.denominator }} pesanan yang memenuhi kriteria</dd>
+              <dd v-else class="text-siris-muted">{{ businessLabel(metric.ratio.unavailable_reason ?? 'NO_ELIGIBLE_DATA') }}</dd>
+              <dd v-if="data.role === 'PURCHASING'" class="text-siris-muted">{{ metric.basis }}</dd>
+            </div>
+          </template>
+          <template v-if="data.role === 'PURCHASING'">
+            <div><dt>Rata-rata waktu siklus dari rilis ke penyelesaian fisik</dt>
+              <dd class="font-bold">{{ operations.supplier.metrics.s_lead.value == null ? 'Belum tersedia' : formatNumber(operations.supplier.metrics.s_lead.value) + ' hari' }}</dd>
+              <dd class="text-siris-muted">{{ operations.supplier.metrics.s_lead.denominator == null ? businessLabel(operations.supplier.metrics.s_lead.unavailable_reason ?? 'NO_ELIGIBLE_DATA') : operations.supplier.metrics.s_lead.denominator + ' penerimaan final memenuhi kriteria' }}</dd>
+            </div>
+            <div><dt>Perubahan janji yang memenuhi kriteria</dt><dd class="font-bold">{{ formatNumber(operations.supplier.metrics.s_change.value) }}</dd>
+              <dd v-if="operations.supplier.metrics.s_change.value == null" class="text-siris-muted">{{ businessLabel(operations.supplier.metrics.s_change.unavailable_reason ?? 'NO_ELIGIBLE_DATA') }}</dd>
+            </div>
+          </template>
+        </dl>
+        <RouterLink v-if="allowed('supplier.metrics.read')" :to="{ path: '/inbound/metrics', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf, from: data.period.from, to: data.period.to, supplier_code: data.role === 'PURCHASING' ? appliedFilter || undefined : undefined } }" class="font-semibold text-siris-primary underline">
+          Tinjau metrik pemasok dan pemenuhan per satuan
+        </RouterLink>
+        <RouterLink v-if="data.role === 'PURCHASING' && allowed('supplier.metrics.read')"
+          :to="{ path: '/purchasing/scorecards', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf, from: data.period.from, to: data.period.to, supplier_code: appliedFilter || undefined } }"
+          class="block font-semibold text-siris-primary underline">{{ operations.supplier.policy ? 'Lihat scorecard kebijakan versi ' + operations.supplier.policy.version : 'Lihat ketersediaan scorecard' }}</RouterLink>
+        <p v-if="data.role === 'PURCHASING'" class="text-sm text-siris-muted">Tingkat cacat dan ketersediaan pemasok menunggu cakupan inspeksi, riwayat ketersediaan, dan populasi pengukuran yang disahkan.</p>
+      </section>
+      <section v-if="workOrders" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
+        <h3 class="text-base font-bold">Referensi material work order</h3>
+        <p v-if="workOrders.reference_count" class="text-sm">{{ workOrders.linked_reference_count }} dari {{ workOrders.reference_count }} referensi terhubung ke pesanan masuk.</p>
+        <p v-else class="text-sm text-siris-muted">Referensi WO belum tersedia pada periode ini.</p>
+        <p class="text-sm text-siris-muted">Penilaian dampak produksi memerlukan data kebutuhan dan ketersediaan material yang sah.</p>
+        <RouterLink v-if="allowed('work_order.read')" :to="{ path: '/materials/work-orders', query: { warehouse_id: data.warehouse_id, material_code: data.role === 'PRODUCTION' ? appliedFilter || undefined : undefined } }" class="font-semibold text-siris-primary underline">
+          Buka kebutuhan material WO
+        </RouterLink>
+        <RouterLink v-if="data.role === 'PRODUCTION' && allowed('notification.own.read')" to="/notifications" class="block text-siris-primary underline">Lihat perubahan informasi untuk WO terkait</RouterLink>
+      </section>
+    </div>
+
+    <PurchasingDashboardDetails v-if="data?.role === 'PURCHASING' && operations" :dashboard="operations" :supplier-code="appliedFilter" />
+    <ManagementDashboardDetails v-if="data?.role === 'MANAGEMENT' && operations" :dashboard="operations" :supplier-code="appliedFilter" />
+
+    <section v-if="series.length" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5" aria-labelledby="inbound-trend">
+      <h3 id="inbound-trend" class="text-base font-bold">Jumlah pesanan per tanggal</h3>
+      <p class="text-sm text-siris-muted">Pesanan terbuka dikelompokkan menurut tanggal kebutuhan. Penerimaan final menurut tanggal penutupan.</p>
+      <p v-if="data?.role === 'WAREHOUSE' && operations" class="text-sm text-siris-muted">Grafik mencakup {{ operations.inbound.source_count }} pesanan pada periode ini. Satuan grafik adalah jumlah pesanan.</p>
+      <ul class="max-h-80 space-y-3 overflow-y-auto">
+        <li v-for="day in series" :key="day.date" class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3 text-sm">
+          <time :datetime="day.date">{{ formatDate(day.date) }}</time>
+          <div class="grid gap-1">
+            <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
+              <span>Terbuka {{ day.open }}</span>
+              <span aria-hidden="true" class="block h-2 rounded bg-siris-primary" :style="{ width: `${day.open / scale * 100}%` }" />
+            </div>
+            <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
+              <span>Final {{ day.final }}</span>
+              <span aria-hidden="true" class="block h-2 rounded bg-siris-muted" :style="{ width: `${day.final / scale * 100}%` }" />
+            </div>
+          </div>
         </li>
       </ul>
+    </section>
+
+    <section v-for="group in priorityGroups" :key="group.title" class="space-y-3">
+      <p class="text-sm text-siris-muted">{{ group.open }} terbuka · {{ group.overdue }} lewat target</p>
+      <TableSection :title="group.title">
+        <template #head>
+          <tr><th scope="col" class="p-3">Jenis dan referensi</th><th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Target tindak lanjut</th></tr>
+        </template>
+        <tr v-for="item in group.priority_items" :key="item.id">
+          <th scope="row" class="p-3">
+            <RouterLink v-if="priorityLink(item)" :to="{ path: priorityLink(item) ?? item.href, query: { warehouse_id: data?.warehouse_id,
+              type: data?.role === 'MANAGEMENT' && item.target_type === 'DAMAGE_REPORT' ? 'damage-report' : undefined } }"
+              class="font-semibold text-siris-primary underline">{{ labels[item.target_type] }}</RouterLink>
+            <span v-else>{{ labels[item.target_type] }}</span>
+            <p class="text-xs text-siris-muted">{{ shortId('REF', item.id) }}</p>
+          </th>
+          <td class="p-3"><StatusBadge :variant="item.overdue ? 'warning' : 'neutral'">{{ item.overdue ? 'Lewat target · ' : '' }}{{ workflowStateLabel(item.state) }}</StatusBadge></td>
+          <td class="p-3">{{ item.due_at ? formatDateTime(item.due_at) : 'Belum dijadwalkan' }}</td>
+        </tr>
+        <tr v-if="!group.priority_items.length"><td colspan="3" class="p-3 text-siris-muted">Belum ada tindakan prioritas.</td></tr>
+      </TableSection>
+    </section>
+    <ContentState v-if="correctionError" state="error" :message="correctionError" retry-label="Muat ulang dashboard" @retry="load" />
+    <TableSection v-if="pendingCorrections" title="Pengajuan Saya yang Menunggu Keputusan Management">
+      <template #head><tr><th scope="col" class="p-3">Referensi sumber</th><th scope="col" class="p-3">Jenis data</th><th scope="col" class="p-3">Tanggal pengajuan</th></tr></template>
+      <tr v-for="item in pendingCorrections" :key="item.id">
+        <th scope="row" class="p-3"><RouterLink :to="{ path: (data?.role === 'PURCHASING' ? '/purchasing/corrections/' : '/corrections/') + item.id,
+          query: { warehouse_id: item.warehouse_id } }" class="text-siris-primary underline">{{ item.source_reference }}</RouterLink></th>
+        <td class="p-3">{{ correctionKind(item.kind) }}</td><td class="p-3">{{ formatDateTime(item.created_at) }}</td>
+      </tr>
+      <tr v-if="!pendingCorrections.length"><td colspan="3" class="p-3 text-siris-muted">Tidak ada koreksi milik akun ini yang menunggu keputusan.</td></tr>
+    </TableSection>
+    <section v-if="data?.role === 'PURCHASING' && allowed('case.read')" class="space-y-2">
+      <h2 class="font-bold">Keputusan dan Retur yang Perlu Ditinjau</h2>
+      <div class="flex flex-wrap gap-4">
+        <RouterLink :to="{ path: '/purchasing/damage-reports', query: { warehouse_id: data.warehouse_id, pending: 'disposition' } }"
+          class="text-siris-primary underline">Laporan yang dapat diputuskan</RouterLink>
+        <RouterLink :to="{ path: '/purchasing/returns', query: { warehouse_id: data.warehouse_id, pending: 'returns' } }"
+          class="text-siris-primary underline">Retur yang masih terbuka</RouterLink>
+      </div>
+    </section>
+    <section v-if="shortcuts.length" class="space-y-3" aria-labelledby="quick-tasks-heading">
+      <h2 id="quick-tasks-heading" class="text-base font-bold">Alur kerja utama</h2>
+      <div class="grid gap-3 md:grid-cols-2">
+        <section v-for="group in shortcuts" :key="group.title" class="space-y-2 rounded-xl border border-siris-border bg-siris-card p-4">
+          <h3 class="text-sm font-semibold">{{ group.title }}</h3>
+          <ul class="flex flex-wrap gap-x-4 gap-y-2">
+            <li v-for="item in group.items" :key="item.path">
+              <RouterLink :to="item.path" class="text-sm text-siris-primary underline">{{ item.name }}</RouterLink>
+            </li>
+          </ul>
+        </section>
+      </div>
     </section>
   </div>
 </template>

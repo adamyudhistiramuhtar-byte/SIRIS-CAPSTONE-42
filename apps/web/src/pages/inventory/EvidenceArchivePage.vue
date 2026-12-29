@@ -8,6 +8,7 @@ import { AlertCircle, FileText, LoaderCircle, RefreshCw, Upload } from 'lucide-v
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { canPerformAction } from '../../shared/access/access-matrix';
 import FileUploadField from '../../components/patterns/FileUploadField.vue';
+import EvidenceDetails from '../../components/patterns/EvidenceDetails.vue';
 import { sessionStore } from '../../shared/session/session-context';
 import {
   compactDisplayId,
@@ -505,85 +506,29 @@ useAutoRefresh(() => reloadAll());
       {{ message }}
     </p>
 
-    <section
+    <EvidenceDetails
       v-if="evidence"
-      class="space-y-4 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6"
+      :evidence="evidence"
+      :can-download="canDownload"
+      :checking="checking"
+      @download="download(evidence.evidence_id, evidence.file_name, evidence.status)"
+      @refresh="pollStatus(evidence.evidence_id, true)"
     >
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p class="text-sm text-siris-muted">
-            Bukti terakhir diunggah
-          </p>
-          <p class="mt-2 font-mono text-sm text-siris-ink">
-            {{ shortId('EV', evidence.evidence_id) }}
-          </p>
-        </div>
-        <button
-          type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="!canDownload || evidence.status !== 'READY'"
-          @click="download(evidence.evidence_id, evidence.file_name, evidence.status)"
-        >
-          <FileText
-            class="h-4 w-4"
-            aria-hidden="true"
-          />Unduh bukti
-        </button>
-        <button
-          v-if="evidence.status === 'PENDING_FINALIZE' && canDownload"
-          type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="checking"
-          @click="pollStatus(evidence.evidence_id, true)"
-        >
-          Periksa status
-        </button>
-      </div>
-      <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <template #source>
         <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-xs text-siris-muted">
-            Baris stok
-          </dt>
+          <dt class="text-xs text-siris-muted">Baris stok</dt>
           <dd class="mt-1 font-mono text-sm text-siris-ink">
             {{ shortId('STK', evidence.stock_line_id) }}
-            <span
-              v-if="evidence.stock_batch_id"
-              class="block text-xs"
-              :title="evidence.stock_batch_id"
-            >Batch {{ shortId('BAT', evidence.stock_batch_id) }}</span>
-            <span
-              v-if="evidence.snapshot_id"
-              class="block text-xs"
-              :title="evidence.snapshot_id"
-            >Snapshot {{ shortId('SNP', evidence.snapshot_id) }}</span>
+            <span v-if="evidence.stock_batch_id" class="block text-xs" :title="evidence.stock_batch_id">
+              Batch {{ shortId('BAT', evidence.stock_batch_id) }}
+            </span>
+            <span v-if="evidence.snapshot_id" class="block text-xs" :title="evidence.snapshot_id">
+              Snapshot {{ shortId('SNP', evidence.snapshot_id) }}
+            </span>
           </dd>
         </div>
-        <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-xs text-siris-muted">
-            Nama file
-          </dt>
-          <dd class="mt-1 break-all text-sm text-siris-ink">
-            {{ evidence.file_name }}
-          </dd>
-        </div>
-        <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-xs text-siris-muted">
-            Ukuran
-          </dt>
-          <dd class="mt-1 text-sm text-siris-ink">
-            {{ formatBytes(evidence.size_bytes) }}
-          </dd>
-        </div>
-        <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-xs text-siris-muted">
-            Tipe berkas
-          </dt>
-          <dd class="mt-1 text-sm text-siris-ink">
-            {{ evidence.media_type }}
-          </dd>
-        </div>
-      </dl>
-    </section>
+      </template>
+    </EvidenceDetails>
 
     <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-3">

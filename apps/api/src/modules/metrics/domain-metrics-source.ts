@@ -1,6 +1,8 @@
 import type { Pool } from 'pg';
 import type { InboundRecord, SupplierMetricSource } from '../../features/supplier-metrics/index.js';
 import { readInboundEvaluation } from '../exception/inbound-evaluation.service.js';
+import type { InboundExceptionEvaluation } from '../exception/inbound-exception.js';
+import type { InboundMetadata } from '../inbound/inbound-observations.repository.js';
 
 export interface SupplierSourceResult {
   source: SupplierMetricSource;
@@ -13,6 +15,11 @@ export async function loadSupplierSourceFromDb(
   pool: Pool, warehouseId: string, asOf: string, supplierCode?: string,
 ): Promise<SupplierSourceResult> {
   const { evaluations, inboundMeta } = await readInboundEvaluation(pool, warehouseId, asOf, { supplierCode });
+  return supplierSource(evaluations,inboundMeta,warehouseId);
+}
+
+export function supplierSource(evaluations: readonly InboundExceptionEvaluation[],inboundMeta: ReadonlyMap<string,InboundMetadata>,
+  warehouseId: string): SupplierSourceResult {
   const canonical = new Map<string, (typeof evaluations)[number]['assessment']>();
   const inbound: InboundRecord[] = [];
   const commitments: SupplierMetricSource['commitments'] = [];

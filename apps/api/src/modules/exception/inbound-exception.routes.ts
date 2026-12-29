@@ -7,6 +7,9 @@ import { readInboundEvaluation } from './inbound-evaluation.service.js';
 import { INBOUND_ASSESSMENT_RULES } from '../inbound/inbound-assessment.js';
 import { readCursor, writeCursor } from '../../shared/cursor.js';
 import { BadRequestError } from '../../errors/app-error.js';
+import { withTransaction } from '../../shared/db/transaction.js';
+import { uuid } from '../../shared/identifiers.js';
+import { issueLinks, readInboundCaseLinks, selectInboundOrders } from '../inbound/inbound-order-read.js';
 import {
   projectInboundException,
   summarizeInboundExceptions,
@@ -19,15 +22,14 @@ export interface InboundExceptionRouterDependencies {
 }
 
 const querySchema = z.object({
-  warehouse_id: z.string().uuid(),
+  warehouse_id: uuid,
   mode: z.enum(['ACTUAL', 'UJI']).default('UJI'),
   as_of: z.string().refine(isBusinessDate).optional(),
   cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 }).strict();
 
-const exceptionCursor = z.tuple([z.literal(1), z.string().uuid(), z.literal('UJI'),
-  z.string().refine(isBusinessDate), z.string().uuid()]);
+const exceptionCursor = z.tuple([z.literal(1), uuid, z.literal('UJI'), z.string().refine(isBusinessDate), uuid]);
 
 export function createInboundExceptionRouter(dependencies: InboundExceptionRouterDependencies) {
   const router = Router();
@@ -45,10 +47,13 @@ export function createInboundExceptionRouter(dependencies: InboundExceptionRoute
       if (parsed.data.cursor && (!cursor || cursor[1] !== warehouseId || cursor[3] !== asOf)) {
         throw new BadRequestError('Cursor evaluasi tidak sesuai scope dan tanggal.', 'INVALID_CURSOR');
       }
-      const { evaluations, inboundMeta } = await readInboundEvaluation(dependencies.getPool(), warehouseId, asOf);
       const { limit } = parsed.data;
-      const page = evaluations.filter((item) => !cursor || item.inbound_id > cursor[4])
-        .sort((a, b) => a.inbound_id.localeCompare(b.inbound_id)).slice(0, limit + 1);
+      const { evaluations, inboundMeta, page, cases } = await withTransaction(dependencies.getPool(), 'REPEATABLE READ READ ONLY', async (client) => {
+        const selected = await selectInboundOrders(client, warehouseId, asOf, {});
+        const page = selected.evaluations.filter((item) => !cursor || item.inbound_id > cursor[4]).slice(0, limit + 1);
+        const cases = await readInboundCaseLinks(client, warehouseId, page.slice(0, limit).map((item) => item.inbound_id));
+        return { ...selected, page, cases };
+      });
       const items = page.slice(0, limit).map((evaluation) => {
         const meta = inboundMeta.get(evaluation.inbound_id);
         return {
@@ -64,6 +69,13 @@ export function createInboundExceptionRouter(dependencies: InboundExceptionRoute
           variance: meta ? evaluation.diagnostics.quantity_variance : null,
           uom: meta?.uom ?? null,
           assessment: evaluation.assessment,
+          final_issues: issueLinks(evaluation, warehouseId, cases),
+          eligibility: {
+            time: !evaluation.is_final ? 'OPEN' : evaluation.assessment.time.status === 'UNKNOWN' ? 'MISSING_COMMITMENT' : 'CLOSING_PROXY',
+            quantity: !evaluation.is_final ? 'OPEN' : evaluation.assessment.quantity.status === 'NOT_COMPARABLE' ? 'NOT_COMPARABLE'
+              : evaluation.assessment.quantity.status === 'UNKNOWN' ? 'SOURCE_UNAVAILABLE' : 'ELIGIBLE',
+            physical_delivery: 'SOURCE_UNAVAILABLE',
+          },
         };
       });
       res.json({
@@ -82,6 +94,22 @@ export function createInboundExceptionRouter(dependencies: InboundExceptionRoute
         },
         meta: { correlation_id: req.correlationId },
       });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/inbound/exceptions/summary', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const parsed = querySchema.omit({ cursor: true, limit: true }).safeParse(req.query);
+      if (!parsed.success) throw new BadRequestError('Filter ringkasan exception inbound tidak valid.', 'INVALID_EXCEPTION_QUERY');
+      const { warehouse_id: warehouseId, mode } = parsed.data;
+      requireWarehouseScope(requireUseCaseActor(req, req.authContext?.actor.role === 'MANAGEMENT' ? 'UC-08' : 'UC-04'), warehouseId);
+      if (mode !== 'UJI') throw new BadRequestError('Mode ACTUAL tidak diizinkan.', 'MODE_NOT_ENABLED');
+      const asOf = parsed.data.as_of ?? jakartaBusinessDate(new Date());
+      const { evaluations } = await readInboundEvaluation(dependencies.getPool(), warehouseId, asOf);
+      const { total, final, open, open_overdue } = summarizeInboundExceptions(evaluations);
+      res.json({ data: { warehouse_id: warehouseId, mode, as_of: asOf, rules_version: INBOUND_ASSESSMENT_RULES,
+        total, final, open, open_overdue_count: open_overdue.length, ...summarizeOperationalFindings(evaluations) },
+      meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }
   });
 

@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import type { AuthActor } from '../../auth/auth.types.js';
 import { assertTransactionalWarehouseAccess } from '../../auth/data-scope.js';
 import { appendAuditEvent, recordAuditEvent } from '../../audit/audit.repository.js';
+import { lockInventoryImportSource } from '../imports/import-dependencies.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import { executeIdempotently } from '../../shared/db/idempotency.js';
 import { isDatabaseConnectionLoss, withTransaction } from '../../shared/db/transaction.js';
@@ -34,8 +35,8 @@ export async function createReconciliationRun(
   const write = () => withTransaction(pool, 'READ COMMITTED', async (client) => {
     commitPending = false;
     // Authorize both historical replay references before consulting durable idempotency data.
-    const { rows: [scope] } = await client.query<{ warehouse_id: string }>(
-      `SELECT sb.warehouse_id::text
+    const { rows: [scope] } = await client.query<{ warehouse_id: string; cutoff_id: string }>(
+      `SELECT sb.warehouse_id::text, s.cutoff_id::text
        FROM stock_snapshots s JOIN import_batches sb ON sb.id=s.batch_id
        JOIN count_sessions c ON c.id=$2
        JOIN import_batches cb ON cb.id=c.batch_id AND cb.warehouse_id=sb.warehouse_id AND cb.mode=sb.mode
@@ -63,6 +64,8 @@ export async function createReconciliationRun(
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [
           'reconciliation-pair:' + pair.stock_snapshot_id, pair.count_session_id,
         ]);
+        await lockInventoryImportSource(client, scope.warehouse_id, 'COUNT', scope.cutoff_id);
+        await lockInventoryImportSource(client, scope.warehouse_id, 'STOCK', scope.cutoff_id);
         const resolved = await resolveReconciliationPair(client, scope.warehouse_id, actor.accountId, { pair, forWrite: true });
         if (!resolved.ok) {
           if (resolved.code === 'INELIGIBLE_BASIS') throw new ConflictError('Basis pasangan berubah; perbarui pratinjau.', 'PAIR_STALE');

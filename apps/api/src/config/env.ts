@@ -25,7 +25,7 @@ export function findRepositoryRoot(startDirectory: string): string {
 // Cari root dari modul, agar dev (src) dan build (dist) menemukan .env root
 // meskipun npm menjalankan workspace dengan current working directory apps/api.
 const repositoryRoot = findRepositoryRoot(dirname(fileURLToPath(import.meta.url)));
-config({ path: resolve(repositoryRoot, '.env') });
+config({ path: process.env.DOTENV_CONFIG_PATH || resolve(repositoryRoot, '.env') });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -34,12 +34,13 @@ const envSchema = z.object({
     .regex(/^\d{1,5}$/, 'PORT harus berupa bilangan bulat.')
     .transform(Number)
     .pipe(z.number().int().min(1).max(65535))
-    .default('3001'),
+    .prefault('3001'),
   DATABASE_URL: z.string().optional().default(''),
   SIRIS_UJI_AUTH_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  SIRIS_UJI_WORKFLOW_DELIVERY_ENABLED: z.enum(['true','false']).default('false').transform((value) => value === 'true'),
   SIRIS_SESSION_COOKIE_SECURE: z
     .enum(['true', 'false'])
     .optional()

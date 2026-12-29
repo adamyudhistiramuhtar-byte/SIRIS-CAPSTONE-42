@@ -25,6 +25,13 @@ function monthName(month: string): string {
   return MONTHS_ID[Number(month) - 1] ?? month;
 }
 
+/** Validate a calendar date without shifting it into the browser's time zone. */
+export function readBusinessDate(value: unknown): string {
+  if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return '';
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value) ? value : '';
+}
+
 /** Tanggal kalender Indonesia, contoh: `14 Des 2026`. */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '—';
@@ -208,6 +215,13 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'audit.lineage.read': 'Buka riwayat aktivitas sistem',
   'auth.login': 'Masuk aplikasi',
   'auth.logout': 'Keluar aplikasi',
+  'account.create': 'Buat akun internal',
+  'account.access.update': 'Perbarui akses akun',
+  'account.reset': 'Reset kredensial akun',
+  'account.reset.target.read': 'Periksa versi akun untuk reset',
+  'account.permission.update': 'Perbarui izin administratif',
+  'kpi.propose': 'Usulkan kebijakan KPI pemasok',
+  'kpi.decide': 'Putuskan usulan kebijakan KPI',
 };
 
 function humanize(value: string): string {
@@ -220,6 +234,23 @@ function humanize(value: string): string {
 export function statusLabel(status: string | null | undefined): string {
   if (!status) return '—';
   return BATCH_STATUS_LABELS[status] ?? humanize(status);
+}
+
+const WORKFLOW_STATE_LABELS: Record<string, string> = {
+  OPEN: 'Terbuka',
+  INVESTIGATING: 'Dalam penyelidikan',
+  WAITING_RESPONSE: 'Menunggu tanggapan',
+  IN_RESOLUTION: 'Dalam tindak lanjut',
+  IN_PROGRESS: 'Dalam proses',
+  READY_FOR_REVIEW: 'Menunggu verifikasi',
+  AWAITING_REVIEW: 'Menunggu peninjauan',
+  RETURNED: 'Dikembalikan untuk tindak lanjut',
+  RESOLVED: 'Selesai',
+  CANCELLED: 'Dibatalkan',
+};
+
+export function workflowStateLabel(state: string): string {
+  return WORKFLOW_STATE_LABELS[state] ?? statusLabel(state);
 }
 
 export function categoryLabel(category: string | null | undefined): string {

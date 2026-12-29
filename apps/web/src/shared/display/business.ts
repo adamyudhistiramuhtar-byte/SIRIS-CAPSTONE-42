@@ -49,11 +49,21 @@ export function businessLabel(value: string | null | undefined): string {
   return value ? businessLabels[value] ?? value : 'Belum tersedia';
 }
 
+export function evidenceStatusTone(status: string): 'success' | 'danger' | 'warning' | 'neutral' {
+  if (status === 'READY') return 'success';
+  if (status === 'FAILED') return 'danger';
+  if (status === 'PENDING_FINALIZE') return 'warning';
+  return 'neutral';
+}
+
 export function businessReadError(cause: unknown, context: string): string {
   if (cause instanceof ApiClientError) {
     if (cause.statusCode === 403) return `Akses ${context} ditolak untuk gudang atau peran ini.`;
     if (cause.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melanjutkan.';
     if (cause.statusCode === 404) return 'Referensi tidak ditemukan pada gudang aktif.';
+    if (['STALE_VERSION', 'STATE_CONFLICT', 'PREVIEW_CHANGED', 'REPORT_PREVIEW_STALE'].includes(cause.code)) {
+      return `${cause.message} Muat ulang dan tinjau data terkini sebelum melanjutkan.`;
+    }
     if (['SOURCE_NOT_AVAILABLE', 'MODE_NOT_ENABLED'].includes(cause.code)) return cause.message;
     return `${cause.message} (${cause.code})`;
   }

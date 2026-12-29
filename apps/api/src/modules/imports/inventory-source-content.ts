@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isStockSupport } from '../import-validation/stock-components.js';
 import { stableJson } from '../import-validation/fingerprint.js';
 import { formatQuantity, parseQuantity } from '../../shared/quantity.js';
 import { readInventoryBasis } from '../inventory/inventory-basis.js';
@@ -6,10 +7,10 @@ import type { PersistedBatch, StoredValidationRow } from './import-staging.repos
 
 export function inventorySourceContentHash(
   batch: Pick<PersistedBatch, 'kind'> & Partial<Pick<PersistedBatch, 'metadata' | 'source_adapter_version'>>,
-  rows: readonly Pick<StoredValidationRow, 'normalized' | 'raw'>[],
+  rows: readonly (Pick<StoredValidationRow, 'normalized' | 'raw'> & Partial<Pick<StoredValidationRow, 'component'>>)[],
 ): string | null {
   if (batch.kind !== 'STOCK' && batch.kind !== 'COUNT') return null;
-  const entries = rows.map(({ normalized, raw }) => {
+  const entries = rows.filter((row) => batch.kind !== 'STOCK' || !isStockSupport(row.component ?? '')).map(({ normalized, raw }) => {
     const row = { ...normalized };
     if (batch.kind === 'STOCK' && row.available_quantity === undefined) {
       const fixtureRaw = raw?.raw as Record<string, unknown> | undefined;

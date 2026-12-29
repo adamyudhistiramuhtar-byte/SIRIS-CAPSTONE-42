@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { computed, ref, useId } from 'vue';
+import type { DamageEvidenceAssociation, ManagementDamageOversightDto } from '@siris/contracts';
+import TableSection from '../patterns/TableSection.vue';
+import WorkflowEvidencePanel from '../purchasing/WorkflowEvidencePanel.vue';
+import { formatDate, formatDateTime, formatQuantity, shortId, workflowStateLabel } from '../../shared/display/format';
+import { SUPPLIER_HISTORY } from '../../shared/display/purchasing';
+import { DAMAGE_STATES, DISPOSITIONS, RETURN_STATES } from '../../shared/display/warehouse';
+import { sessionStore } from '../../shared/session/session-context';
+
+const props = defineProps<{ item: ManagementDamageOversightDto }>();
+const report = computed(() => props.item.report);
+const warehouse = computed(() => sessionStore.state.warehouses.find(({ id }) => id === report.value.warehouse_id)?.name ?? report.value.warehouse_id);
+const scope = computed(() => ({ warehouse_id: report.value.warehouse_id }));
+const can = sessionStore.hasPermission;
+const evidenceSection = useId();
+const evidenceIds = ref<string[]>([]);
+const visibleActions = ref(25);
+const visibleReturnEvents = ref(25);
+const activityLabels = { ...SUPPLIER_HISTORY, PHYSICAL_VERIFICATION: 'Verifikasi fisik dicatat' } as Record<string, string>;
+const activity = (code: string) => activityLabels[code] ?? workflowStateLabel(code);
+const damageState = (state: string) => (DAMAGE_STATES as Record<string, string>)[state] ?? workflowStateLabel(state);
+const dispositionLabels = { ...DISPOSITIONS, RETURN: 'Pengembalian barang', SEPARATE_STORAGE: 'Penyimpanan terpisah',
+  REPLACEMENT: 'Penggantian barang', ADDITION: 'Penambahan barang' };
+const channels: Record<string, string> = { EMAIL: 'Surel', PHONE: 'Telepon', MEETING: 'Pertemuan', OTHER: 'Lainnya' };
+const activities = computed(() => new Map(props.item.case_actions.map((row) => [row.case_version, row.action])));
+const evidenceLabels = computed(() => {
+  const associations = new Map<string, string[]>();
+  for (const link of props.item.evidence_associations) {
+    let label: string;
+    if (link.target_type === 'CASE_ACTION' && link.case_version !== null) {
+      const action = activities.value.get(link.case_version);
+      label = `${action ? activity(action) : 'Aksi kasus'} · versi kasus ${link.case_version}`;
+    } else if (link.target_type === 'VERIFICATION') label = 'Verifikasi ' + shortId('VRF', link.target_id);
+    else if (link.target_type === 'RETURN') label = 'Retur ' + shortId('RET', link.target_id);
+    else label = link.target_type === 'DAMAGE_REPORT' ? 'Laporan kerusakan' : 'Kasus pemasok';
+    const labels = associations.get(link.evidence_id) ?? [];
+    if (!labels.includes(label)) labels.push(label);
+    associations.set(link.evidence_id, labels);
+  }
+  return associations;
+});
+function evidenceFor(type: DamageEvidenceAssociation['target_type'], targetId: string, caseVersion?: number) {
+  return props.item.evidence_associations.filter((link) => link.target_type === type && link.target_id === targetId &&
+    (caseVersion === undefined || link.case_version === caseVersion)).map((link) => shortId('EV', link.evidence_id)).join(', ');
+}
+const returnHistory = computed(() => props.item.returns.flatMap((row) => row.actions.map((action) => ({ ...action, returnId: row.id, reference: row.erp_reference }))));
+</script>
+
+<template>
+  <section class="space-y-5">
+    <section class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4">
+      <h2 class="font-bold">Laporan Barang Rusak {{ shortId('LAP', report.id) }}</h2>
+      <p>{{ damageState(report.state) }} · versi {{ report.version }} · {{ warehouse }} · UJI</p>
+      <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div><dt class="font-semibold">Pemasok</dt><dd>{{ item.source?.supplier_code ?? 'Kode belum tersedia' }} · {{ item.source?.supplier_name ?? 'Nama belum tercatat' }}</dd></div>
+        <div><dt class="font-semibold">Kode dan nama material</dt><dd>{{ item.source?.material_code ?? 'Kode belum tersedia' }} · {{ item.source?.material_name ?? 'Nama belum tersedia' }}</dd></div>
+        <div><dt class="font-semibold">Jumlah rusak dan diterima</dt><dd>{{ formatQuantity(report.damaged_quantity, report.uom) }} dari {{ formatQuantity(report.received_quantity, report.uom) }}</dd></div>
+        <div><dt class="font-semibold">Kondisi dan karantina</dt><dd class="break-words">{{ report.condition }} · {{ report.quarantine_reference ?? 'Referensi karantina belum tercatat' }}</dd></div>
+        <div><dt class="font-semibold">Pesanan dan baris</dt><dd>{{ report.source_ref }} · PO {{ item.source?.po_ref ?? 'belum tercatat' }} · baris {{ item.source?.line_ref ?? 'belum tercatat' }}</dd></div>
+        <div><dt class="font-semibold">Tanggal pemesanan dan kebutuhan</dt><dd>{{ item.source?.order_date ? formatDate(item.source.order_date) : 'Pemesanan belum tercatat' }} · {{ item.source?.requested_date ? formatDate(item.source.requested_date) : 'Kebutuhan belum tersedia' }}</dd></div>
+        <div><dt class="font-semibold">Penerimaan</dt><dd>{{ item.source?.receipt_ref ?? shortId('TRM', report.receipt_id) }} · {{ item.source?.received_at ? formatDateTime(item.source.received_at) : 'Waktu belum tersedia' }}</dd></div>
+        <div><dt class="font-semibold">Pelapor dan waktu kejadian</dt><dd>{{ shortId('USR', report.reported_by) }} · {{ formatDateTime(report.occurred_at) }}</dd></div>
+        <div><dt class="font-semibold">Pembaruan laporan</dt><dd>{{ formatDateTime(report.updated_at) }}</dd></div>
+      </dl>
+      <p><span class="font-semibold">Kasus {{ shortId('KAS', item.case.id) }}</span> · {{ workflowStateLabel(item.case.state) }} · versi {{ item.case.version }}</p>
+      <p>Pemilik {{ shortId('USR', item.case.owner_id) }} · PIC {{ item.case.assignee_id ? shortId('USR', item.case.assignee_id) : 'Belum ditugaskan' }} · target {{ item.case.due_at ? formatDateTime(item.case.due_at) : 'Belum dijadwalkan' }}</p>
+      <p class="text-sm text-siris-muted">Pembaruan kasus {{ formatDateTime(item.case.updated_at) }}. Gunakan muat ulang untuk melihat catatan terbaru.</p>
+      <div class="flex flex-wrap gap-3">
+        <RouterLink v-if="can('supplier.metrics.read')" :to="{ path: '/management/inbound', query: { ...scope, inbound_id: report.inbound_id } }" class="text-siris-primary underline">Buka evaluasi pesanan</RouterLink>
+        <RouterLink v-if="can('recommendation.assign')" :to="{ path: '/management/recommendations', query: { ...scope, source_case_id: item.case.id } }" class="text-siris-primary underline">Siapkan penugasan dari kasus</RouterLink>
+        <RouterLink v-if="can('audit.operational.read')" :to="{ path: '/audit', query: { ...scope, entity_type: 'CASE', entity_id: item.case.id } }" class="text-siris-primary underline">Buka audit kasus</RouterLink>
+        <a v-if="evidenceLabels.size" :href="'#' + evidenceSection" class="text-siris-primary underline">Buka bukti privat kasus</a>
+      </div>
+    </section>
+
+    <TableSection title="Keputusan Disposisi dan Konfirmasi Pemasok">
+      <template #head><tr><th scope="col" class="p-3">Keputusan dan versi</th><th scope="col" class="p-3">Jumlah dan alasan</th>
+        <th scope="col" class="p-3">Pengambil keputusan dan waktu</th><th scope="col" class="p-3">Konfirmasi dan target</th></tr></template>
+      <tr v-for="row in item.dispositions" :key="row.version">
+        <th scope="row" class="p-3">{{ dispositionLabels[row.option] }} · versi {{ row.version }}<span v-if="row.previous_version" class="block font-normal">Mengikuti versi {{ row.previous_version }}</span></th>
+        <td class="p-3">{{ formatQuantity(row.quantity, row.uom) }}<span class="block break-words">{{ row.reason }}</span></td>
+        <td class="p-3">{{ shortId('USR', row.decided_by) }} · {{ formatDateTime(row.effective_at) }}</td>
+        <td class="p-3">{{ row.supplier_confirmation_ref }}<span class="block">Target {{ row.due_at ? formatDateTime(row.due_at) : 'belum dijadwalkan' }}</span></td>
+      </tr>
+      <tr v-if="!item.dispositions.length"><td colspan="4" class="p-3 text-siris-muted">Belum ada keputusan disposisi untuk laporan ini.</td></tr>
+    </TableSection>
+
+    <TableSection title="Histori Verifikasi Fisik Warehouse">
+      <template #head><tr><th scope="col" class="p-3">Verifikasi dan pelaksanaan</th><th scope="col" class="p-3">Hasil, kuantitas dan catatan</th>
+        <th scope="col" class="p-3">Pemeriksa dan waktu verifikasi</th><th scope="col" class="p-3">Bukti verifikasi</th></tr></template>
+      <tr v-for="row in item.verifications" :key="row.id">
+        <th scope="row" class="p-3">{{ shortId('VRF', row.id) }}<span class="block font-normal">Disposisi versi {{ row.disposition_version }} · {{ row.execution_reference }} · {{ formatDateTime(row.executed_at) }}</span>
+          <span v-if="row.return_id" class="block font-normal">{{ shortId('RET', row.return_id) }}</span></th>
+        <td class="p-3">{{ damageState(row.outcome) }} · {{ formatQuantity(row.quantity, row.uom) }}<span class="block break-words">{{ row.reason }}</span>
+          <span v-if="row.condition" class="block break-words">{{ row.condition }}</span></td>
+        <td class="p-3">{{ shortId('USR', row.verifier_id) }} · {{ formatDateTime(row.verified_at) }}</td>
+        <td class="p-3"><a v-if="evidenceFor('VERIFICATION', row.id)" :href="'#' + evidenceSection" class="text-siris-primary underline">{{ evidenceFor('VERIFICATION', row.id) }}</a><span v-else>Belum ada bukti tertaut</span></td>
+      </tr>
+      <tr v-if="!item.verifications.length"><td colspan="4" class="p-3 text-siris-muted">Belum ada hasil verifikasi fisik yang tercatat.</td></tr>
+    </TableSection>
+
+    <TableSection title="Pemantauan Retur dan Waktu Kejadian yang Dicatat">
+      <template #head><tr><th scope="col" class="p-3">Retur dan referensi Erasoft</th><th scope="col" class="p-3">Status, kuantitas dan disposisi</th>
+        <th scope="col" class="p-3">Pengiriman</th><th scope="col" class="p-3">Konfirmasi</th><th scope="col" class="p-3">Penutupan</th><th scope="col" class="p-3">Bukti retur</th></tr></template>
+      <tr v-for="row in item.returns" :key="row.id">
+        <th scope="row" class="p-3">{{ row.erp_reference }}<span class="block font-normal">{{ shortId('RET', row.id) }} · versi {{ row.version }}</span></th>
+        <td class="p-3">{{ RETURN_STATES[row.state] ?? workflowStateLabel(row.state) }} · {{ formatQuantity(row.quantity, row.uom) }}<span class="block">Disposisi versi {{ row.disposition_version }}</span></td>
+        <td class="p-3">{{ row.sent_at ? formatDateTime(row.sent_at) : 'Belum tercatat' }}</td>
+        <td class="p-3">{{ row.confirmed_at ? formatDateTime(row.confirmed_at) : 'Belum tercatat' }}</td>
+        <td class="p-3">{{ row.closed_at ? formatDateTime(row.closed_at) : 'Belum tercatat' }}</td>
+        <td class="p-3"><a v-if="evidenceFor('RETURN', row.id)" :href="'#' + evidenceSection" class="text-siris-primary underline">{{ evidenceFor('RETURN', row.id) }}</a><span v-else>Belum ada bukti tertaut</span></td>
+      </tr>
+      <tr v-if="!item.returns.length"><td colspan="6" class="p-3 text-siris-muted">Belum ada retur yang tercatat.</td></tr>
+    </TableSection>
+    <TableSection v-if="returnHistory.length" title="Riwayat Status Retur" :has-next="returnHistory.length > visibleReturnEvents" @next="visibleReturnEvents += 25">
+      <template #head><tr><th scope="col" class="p-3">Referensi dan versi retur</th><th scope="col" class="p-3">Status dan alasan</th><th scope="col" class="p-3">Waktu dan pelaku</th></tr></template>
+      <tr v-for="row in returnHistory.slice(0, visibleReturnEvents)" :key="row.returnId + '-' + row.return_version">
+        <th scope="row" class="p-3">{{ row.reference }} · versi {{ row.return_version }}</th>
+        <td class="p-3">{{ RETURN_STATES[row.state] ?? workflowStateLabel(row.state) }}<span class="block break-words">{{ row.reason }}</span></td>
+        <td class="p-3">{{ formatDateTime(row.occurred_at) }} · {{ shortId('USR', row.actor_id) }}</td>
+      </tr>
+    </TableSection>
+
+    <TableSection title="Histori Komunikasi, Disposisi dan Tindakan Kasus" :has-next="item.case_actions.length > visibleActions" @next="visibleActions += 25">
+      <template #head><tr><th scope="col" class="p-3">Aksi dan versi kasus</th><th scope="col" class="p-3">Waktu dan pelaku</th>
+        <th scope="col" class="p-3">Catatan dan rujukan pemasok</th><th scope="col" class="p-3">Bukti pada aksi</th></tr></template>
+      <tr v-for="row in item.case_actions.slice(0, visibleActions)" :key="row.case_version">
+        <th scope="row" class="p-3">{{ activity(row.action) }} · versi {{ row.case_version }}</th>
+        <td class="p-3">{{ formatDateTime(row.occurred_at) }} · {{ shortId('USR', row.actor_id) }}</td>
+        <td class="p-3 break-words">{{ row.reason }}<span v-if="row.channel || row.contact_occurred_at" class="block">{{ row.channel ? channels[row.channel] ?? row.channel : 'Kanal belum tercatat' }} · {{ formatDateTime(row.contact_occurred_at) }}</span>
+          <span v-if="row.summary" class="block">{{ row.summary }}</span><span v-if="row.supplier_reference" class="block">Referensi pemasok {{ row.supplier_reference }}</span></td>
+        <td class="p-3"><a v-if="evidenceFor('CASE_ACTION', item.case.id, row.case_version)" :href="'#' + evidenceSection" class="text-siris-primary underline">{{ evidenceFor('CASE_ACTION', item.case.id, row.case_version) }}</a><span v-else>Belum ada bukti tertaut</span></td>
+      </tr>
+      <tr v-if="!item.case_actions.length"><td colspan="4" class="p-3 text-siris-muted">Belum ada riwayat tindakan pada kasus ini.</td></tr>
+    </TableSection>
+    <TableSection title="Histori Revisi Laporan Kerusakan">
+      <template #head><tr><th scope="col" class="p-3">Versi laporan</th><th scope="col" class="p-3">Kuantitas, kondisi dan karantina</th><th scope="col" class="p-3">Alasan, kejadian dan pelaku</th></tr></template>
+      <tr v-for="row in item.report_revisions" :key="row.revision">
+        <th scope="row" class="p-3">Versi {{ row.revision }}</th><td class="p-3 break-words">{{ formatQuantity(row.damaged_quantity, report.uom) }} · {{ row.condition }}
+          <span class="block">{{ row.quarantine_reference ?? 'Referensi karantina belum tercatat' }}</span></td>
+        <td class="p-3 break-words">{{ row.reason }}<span class="block">{{ formatDateTime(row.occurred_at) }} · {{ shortId('USR', row.actor_id) }}</span></td>
+      </tr>
+      <tr v-if="!item.report_revisions.length"><td colspan="3" class="p-3 text-siris-muted">Belum ada catatan revisi laporan.</td></tr>
+    </TableSection>
+    <TableSection v-if="item.follow_up_tasks.length" title="Penugasan yang Terkait dengan Kasus">
+      <template #head><tr><th scope="col" class="p-3">Referensi tugas</th><th scope="col" class="p-3">PIC Purchasing</th><th scope="col" class="p-3">Status dan target</th></tr></template>
+      <tr v-for="row in item.follow_up_tasks" :key="row.id">
+        <th scope="row" class="p-3"><RouterLink v-if="can('dashboard.operational.read')" :to="{ path: '/management/recommendations/' + row.id, query: scope }"
+          class="text-siris-primary underline">{{ shortId('TGS', row.id) }}</RouterLink><span v-else>{{ shortId('TGS', row.id) }}</span> · versi {{ row.version }}</th>
+        <td class="p-3">{{ shortId('USR', row.assigned_to) }}</td><td class="p-3">{{ workflowStateLabel(row.state) }} · {{ row.due_at ? formatDateTime(row.due_at) : 'Belum dijadwalkan' }}</td>
+      </tr>
+    </TableSection>
+    <div :id="evidenceSection">
+      <WorkflowEvidencePanel v-model="evidenceIds" :target="{ case_id: item.case.id }" :receipt-id="report.receipt_id"
+        :editable="false" :damage-associations="evidenceLabels" management />
+    </div>
+  </section>
+</template>

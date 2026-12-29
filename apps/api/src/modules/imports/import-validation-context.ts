@@ -9,14 +9,14 @@ import { importDependencies, lockImportDependencies } from './import-dependencie
 import { PostgresImportStagingRepository, type PersistedBatch } from './import-staging.repository.js';
 import { normalizedContractForAdapter, readUjiReferenceSnapshot, referenceSnapshotHash } from './postgres-reference-snapshot.js';
 
-export const UJI_VALIDATION_VERSION = 'siris-uji-import/4';
+export const UJI_VALIDATION_VERSION = 'siris-uji-import/5';
 
 export function hashImportValue(value: unknown): string {
   return createHash('sha256').update(stableJson(value)).digest('hex');
 }
 
-/** Shared by preview, read-back and commit. Only commit takes the writer locks. */
-export async function validateStagedImport(client: PoolClient, batch: PersistedBatch, lock = false) {
+/** Preview, read-back and writers use the same rules and reference selectors. */
+export async function validateStagedImport(client: PoolClient, batch: PersistedBatch, lock = false, expectedReleaseCorrectionRef?: string) {
   const rows = await PostgresImportStagingRepository.readRows(client, batch.batch_id);
   if (rows.length !== batch.row_count || rows.some((row) => !row.normalized || !row.raw)) {
     throw new ConflictError('Data staging batch tidak lengkap.', 'STAGING_INCOMPLETE');
@@ -50,6 +50,7 @@ export async function validateStagedImport(client: PoolClient, batch: PersistedB
       normalized: row.normalized as unknown as NormalizedRowsByKind[typeof batch.kind],
     })),
     validationVersion: UJI_VALIDATION_VERSION,
+    expectedReleaseCorrectionRef,
     referenceSnapshot: snapshot,
   });
   return {
@@ -58,6 +59,8 @@ export async function validateStagedImport(client: PoolClient, batch: PersistedB
     inventoryContentHash: dependencies.inventoryContentHash ?? null,
     matchingInventoryBatchId: snapshot.matchingInventoryBatchId ?? null,
     referenceHash: referenceSnapshotHash(snapshot),
-    validationFingerprint: hashImportValue([result.fingerprint, rows.map((row) => [row.id, row.raw]), result.issues]),
+    validationFingerprint: hashImportValue([batch.source_adapter_version, result.fingerprint,
+      rows.map((row) => [row.id, row.raw]), result.issues,
+      ...(expectedReleaseCorrectionRef ? [expectedReleaseCorrectionRef] : [])]),
   };
 }

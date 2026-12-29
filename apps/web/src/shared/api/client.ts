@@ -29,6 +29,7 @@ let sessionGeneration = 0;
 export function invalidateApiSession(): void { sessionGeneration++; }
 
 let unauthorizedHandler: (() => void) | null = null;
+let forbiddenHandler: (() => void) | null = null;
 
 /**
  * Daftarkan penanganan sesi kedaluwarsa global. Pemanggilan terjadi untuk
@@ -38,6 +39,10 @@ let unauthorizedHandler: (() => void) | null = null;
  */
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
+}
+
+export function setForbiddenHandler(handler: (() => void) | null): void {
+  forbiddenHandler = handler;
 }
 
 export class ApiClientError extends Error {
@@ -107,12 +112,20 @@ export class ApiClient {
   }
 
   public async post<T>(path: string, body?: unknown, options?: RequestOptions): Promise<HttpApiResponse<T>> {
+    return this.write<T>('POST', path, body, options);
+  }
+
+  public async patch<T>(path: string, body: unknown, options?: RequestOptions): Promise<HttpApiResponse<T>> {
+    return this.write<T>('PATCH', path, body, options);
+  }
+
+  private write<T>(method: 'POST' | 'PATCH', path: string, body: unknown, options?: RequestOptions) {
     const headers = new Headers(options?.headers);
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
     if (body !== undefined && !isFormData && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     return this.request<T>(path, {
       ...options,
-      method: 'POST',
+      method,
       body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
       headers,
     });
@@ -170,8 +183,14 @@ export class ApiClient {
       response = await fetch(url, { ...requestOptions, signal, headers, credentials: 'include' });
       const correlationId = response.headers?.get('x-correlation-id') ?? undefined;
       if (!response.ok) {
-        if (response.status === 401 && !path.startsWith('/auth/') && !signal.aborted && generation === sessionGeneration) {
-          try { unauthorizedHandler?.(); } catch { /* Preserve the API error. */ }
+        if (!signal.aborted && generation === sessionGeneration) {
+          const authenticatedRequest = !['/auth/login', '/auth/session', '/auth/logout'].includes(decodedPath);
+          if (response.status === 401 && authenticatedRequest) {
+            try { unauthorizedHandler?.(); } catch { /* Preserve the API error. */ }
+          }
+          if (response.status === 403 && authenticatedRequest && decodedPath !== '/auth/permissions') {
+            try { forbiddenHandler?.(); } catch { /* Preserve the API error. */ }
+          }
         }
         const outcome = mutation && (response.status === 408 || response.status >= 500) ? 'unknown' : 'failed';
         const payload: unknown = await response.json().catch(() => null);

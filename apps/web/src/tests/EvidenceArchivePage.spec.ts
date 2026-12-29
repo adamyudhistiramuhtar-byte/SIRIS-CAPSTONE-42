@@ -69,7 +69,7 @@ describe('EvidenceArchivePage', () => {
     await attachAndUpload(wrapper);
     expect(wrapper.text()).toContain('Menunggu finalisasi');
     expect(wrapper.text()).not.toContain('tersimpan dan siap diunduh');
-    expect(findButton(wrapper, 'Unduh').attributes('disabled')).toBeDefined();
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Unduh' && !(button.element as HTMLButtonElement).disabled)).toBe(false);
     await vi.advanceTimersByTimeAsync(2_000);
     const detailPath = `/evidence/${evidenceId}`;
     expect(get).toHaveBeenCalledWith(detailPath, expect.objectContaining({ signal: expect.any(AbortSignal) }));
@@ -77,7 +77,7 @@ describe('EvidenceArchivePage', () => {
       expect(findButton(wrapper, 'Unduh').attributes('disabled')).toBeUndefined();
     } else {
       expect(wrapper.text()).toContain('Finalisasi bukti');
-      expect(findButton(wrapper, 'Unduh').attributes('disabled')).toBeDefined();
+      expect(wrapper.findAll('button').some((button) => button.text() === 'Unduh' && !(button.element as HTMLButtonElement).disabled)).toBe(false);
     }
     await vi.advanceTimersByTimeAsync(8_000);
     expect(get.mock.calls.filter(([path]) => path === detailPath)).toHaveLength(1);
@@ -90,7 +90,7 @@ describe('EvidenceArchivePage', () => {
     await attachAndUpload(wrapper);
     await vi.advanceTimersByTimeAsync(40_000);
     expect(get.mock.calls.filter(([path]) => path === `/evidence/${evidenceId}`)).toHaveLength(10);
-    expect(findButton(wrapper, 'Unduh').attributes('disabled')).toBeDefined();
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Unduh' && !(button.element as HTMLButtonElement).disabled)).toBe(false);
     expect(wrapper.text()).toContain('Finalisasi masih perlu diperiksa');
     wrapper.unmount();
   });

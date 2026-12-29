@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { createRouter, createMemoryHistory } from 'vue-router';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import type { Permission, UserRole } from '@siris/contracts';
 import HomePage from '../pages/HomePage.vue';
-import { ApiClientError, apiClient } from '../shared/api/client';
+import { apiClient } from '../shared/api/client';
 import { DEFAULT_UJI_CONTEXT, sessionStore } from '../shared/session/session-context';
 
 const router = createRouter({
@@ -11,72 +12,93 @@ const router = createRouter({
 });
 const first = DEFAULT_UJI_CONTEXT.warehouses[0];
 const other = { id: 'WH-OTHER', code: 'OTHER', name: 'Gudang lainnya' };
-const inbound = { as_of: '2026-12-12', summary: { total: 4, operational_exception_count: 2, open_overdue: ['a'],
-  time_exception_count: 1, quantity_exception_count: 1 } };
+const grants: Record<UserRole, Permission[]> = {
+  PURCHASING: ['inbound.plan.write', 'inbound.read'],
+  WAREHOUSE: ['reconciliation.write', 'inbound.read'],
+  PRODUCTION: ['work_order.read'],
+  MANAGEMENT: ['supplier.metrics.read'],
+};
+const period = { from: '2026-12-01', to: '2026-12-12', asOf: '2026-12-12' };
+
+function response(path: string, warehouse: string, role: UserRole, count = 4) {
+  const scope = { warehouse_id: warehouse, mode: 'UJI' };
+  if (path === '/auth/permissions') return { data: { ...scope, permissions: [
+    ...grants[role], 'dashboard.operational.read',
+  ].map((permission) => ({ permission, projection: 'OPERATIONAL' })) } } as never;
+  if (path !== '/dashboard') throw new Error('Dashboard requested an endpoint outside the fixture');
+  const context = { ...scope, role, period, refreshed_at: '2026-12-12T08:00:00Z' };
+  if (role === 'PRODUCTION') return { data: { ...context, work_orders: {
+    reference_count: 0, linked_reference_count: 0, latest_recorded_at: null,
+    risk: { reason: 'NO_SOURCE', prerequisite: 'WO' },
+  } } } as never;
+  return { data: { ...context,
+    inbound: { source_count: count, open_backlog_count: 0, open_overdue_count: 0,
+      final_exception_count: count ? 2 : 0, time_exception_count: 0, quantity_exception_count: 0 },
+    charts: { inbound: { unit: 'COUNT', series: [] } },
+    inventory: null, supplier: null, cases: { open: 0, overdue: 0, priority_items: [] }, tasks: null,
+    freshness: { latest_source_commit_at: null, pending: 0, failed: 0, delivery_basis: 'POLLING' },
+  } } as never;
+}
 
 function mountHome() {
-  return mount(HomePage, { global: { plugins: [router] } });
+  return mount(HomePage, { global: { plugins: [router], stubs: ['PurchasingDashboardDetails', 'ManagementDashboardDetails'] } });
 }
 
 describe('Beranda', () => {
   beforeEach(() => {
     sessionStore.setAccount({ ...DEFAULT_UJI_CONTEXT, warehouses: [first, other] });
-    vi.spyOn(apiClient, 'get').mockImplementation(async (path) => {
-      if (path === '/inbound/exceptions') return { data: inbound, status: 200 } as never;
-      if (path === '/inbound/metrics') return { data: { metrics: { quantity_mismatch_rate: { value: null } } }, status: 200 } as never;
-      if (path === '/inventory/metrics') return { data: { summary: { i_exact: { value: null } } }, status: 200 } as never;
-      return { data: { items: [] }, status: 200 } as never;
-    });
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path, options) =>
+      response(path, String(options?.params?.warehouse_id), sessionStore.state.role!));
   });
   afterEach(() => { vi.restoreAllMocks(); sessionStore.clearAccount(); });
 
   it.each([
-    ['PURCHASING', '/inbound/import-reference', '/inventory/import-stock', ['/inbound/exceptions', '/materials/work-orders', '/inbound/metrics']],
-    ['WAREHOUSE', '/inventory/reconcile', '/inbound/import-reference', ['/inbound/exceptions', '/inventory/metrics']],
-    ['PRODUCTION', '/materials/work-orders', '/inbound/import-reference', ['/materials/work-orders']],
-    ['MANAGEMENT', '/inbound/metrics', '/audit', ['/inventory/metrics', '/inbound/metrics']],
-  ] as const)('menampilkan pintasan dan hanya memanggil ringkasan yang diizinkan untuk %s', async (role, shown, hidden, paths) => {
+    ['PURCHASING', '/inbound/import-reference', '/inventory/import-stock'],
+    ['WAREHOUSE', '/inventory/reconcile', '/inbound/import-reference'],
+    ['PRODUCTION', '/materials/work-orders', '/inbound/import-reference'],
+    ['MANAGEMENT', '/inbound/metrics', '/audit'],
+  ] as const)('menampilkan pintasan dengan izin server untuk %s', async (role, shown, hidden) => {
     sessionStore.setRole(role);
     const wrapper = mountHome();
+    await flushPromises();
     const links = wrapper.findAll('a').map((link) => link.attributes('href'));
     expect(links).toContain(shown);
     expect(links).not.toContain(hidden);
-    expect(vi.mocked(apiClient.get).mock.calls.map(([path]) => path)).toEqual(paths);
-    await flushPromises();
+    const paths = vi.mocked(apiClient.get).mock.calls.map(([path]) => path);
+    expect(new Set(paths)).toEqual(new Set(['/auth/permissions', '/dashboard']));
+    wrapper.unmount();
   });
 
-  it('menampilkan hasil inbound dan memisahkan sumber inventori yang tidak tersedia', async () => {
+  it('menampilkan jumlah penyimpangan dan menjelaskan sumber stok yang belum tersedia', async () => {
     sessionStore.setRole('WAREHOUSE');
-    vi.mocked(apiClient.get)
-      .mockResolvedValueOnce({ data: inbound, status: 200 })
-      .mockRejectedValueOnce(new ApiClientError(422, { code: 'SOURCE_NOT_AVAILABLE', message: 'Sumber inventori belum tersedia.', correlation_id: 'uji' }));
     const wrapper = mountHome();
     await flushPromises();
-    expect(wrapper.text()).toContain(first.name);
-    expect(wrapper.text()).toContain('Mode UJI');
-    expect(wrapper.text()).toContain('2 inbound unik');
-    expect(wrapper.get('[role=alert]').text()).toBe('Sumber inventori belum tersedia.');
+    expect(wrapper.text()).toContain('Penerimaan final dengan penyimpangan2');
+    expect(wrapper.text()).toContain('Snapshot belum tersedia');
     expect(wrapper.text()).not.toContain('0%');
-    expect(wrapper.findAll('a').find((link) => link.text() === 'Tinjau exception inbound')?.attributes('href')).toContain('as_of=2026-12-12');
+    expect(wrapper.findAll('a').find((link) => link.text() === 'Tinjau pemantauan penerimaan')?.attributes('href')).toContain('as_of=2026-12-12');
+    wrapper.unmount();
   });
 
-  it('menampilkan empty state dan membuang respons lama saat gudang berganti', async () => {
+  it('menampilkan data gudang baru dan membuang respons lama saat gudang berganti', async () => {
     sessionStore.setRole('WAREHOUSE');
-    let resolveOld!: (result: unknown) => void;
-    const pending = new Promise((resolve) => { resolveOld = resolve; });
+    let resolveOld!: (result: never) => void;
+    const pending = new Promise<never>((resolve) => { resolveOld = resolve; });
     const get = vi.mocked(apiClient.get).mockImplementation(async (path, options) => {
-      if (path === '/inbound/exceptions' && options?.params?.warehouse_id === first.id) return pending as never;
-      if (path === '/inbound/exceptions') return { data: { ...inbound, summary: { ...inbound.summary, total: 0 } }, status: 200 } as never;
-      return { data: { as_of: inbound.as_of, summary: { i_exact: { value: null } }, cutoff_population: {} }, status: 200 } as never;
+      const warehouse = String(options?.params?.warehouse_id);
+      if (path === '/dashboard' && warehouse === first.id) return pending;
+      return response(path, warehouse, 'WAREHOUSE', 0);
     });
     const wrapper = mountHome();
-    const previous = get.mock.calls[0][1]?.signal;
+    await flushPromises();
+    const previous = get.mock.calls.find(([path]) => path === '/dashboard')?.[1]?.signal;
     sessionStore.setActiveWarehouse(other.id);
-    resolveOld({ data: inbound, status: 200 });
+    resolveOld(response('/dashboard', first.id, 'WAREHOUSE'));
     await flushPromises();
     expect(previous?.aborted).toBe(true);
-    expect(wrapper.text()).toContain(other.name);
-    expect(wrapper.text()).toContain('Belum ada pesanan masuk untuk dievaluasi');
-    expect(wrapper.text()).not.toContain('2 inbound unik');
+    expect(get).toHaveBeenCalledWith('/dashboard', expect.objectContaining({ params: expect.objectContaining({ warehouse_id: other.id }) }));
+    expect(wrapper.text()).toContain('Pesanan pada periode ini0');
+    expect(wrapper.text()).not.toContain('Penerimaan final dengan penyimpangan2');
+    wrapper.unmount();
   });
 });

@@ -47,7 +47,7 @@ describe('SupplierMetricsPage', () => {
       params: expect.objectContaining({ warehouse_id: warehouseId }), responseFormat: 'envelope',
     }));
     expect(wrapper.text()).toContain('75%');
-    expect(wrapper.text()).toContain('OTD-R');
+    expect(wrapper.text()).toContain('Tepat waktu terhadap kebutuhan');
     expect(wrapper.text()).toContain('UJI-SUP-A');
     expect(wrapper.text()).toContain('OD-06');
     expect(wrapper.text()).toContain('Gudang aktif:');

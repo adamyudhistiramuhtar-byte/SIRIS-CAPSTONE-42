@@ -1,15 +1,16 @@
 import { z } from 'zod';
+import { IMPORT_KINDS, type ImportKind, type UserRole } from '@siris/contracts';
 import { inventoryBasisSchema, readInventoryBasis } from '../inventory/inventory-basis.js';
+import { sourceReference, uuid } from '../../shared/identifiers.js';
 
-export const importKinds = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'] as const;
-export type ImportKind = typeof importKinds[number];
+export { IMPORT_KINDS as importKinds, type ImportKind } from '@siris/contracts';
 export const stageMetadata = z.object({
-  kind: z.enum(importKinds), warehouse_id: z.string().uuid(), mode: z.literal('UJI'),
+  kind: z.enum(IMPORT_KINDS), warehouse_id: uuid, mode: z.literal('UJI'),
   contract_version: z.string().min(1).max(64),
   source_name: z.string().min(1).max(255).refine((v) => ![...v].some((c) => c.charCodeAt(0) < 32 || c === '/' || c === '\\')),
-  source_reference: z.string().min(1).max(128),
+  source_reference: sourceReference,
   source_timezone: z.string().min(1).max(64).optional(),
-  cutoff_id: z.string().uuid().optional(),
+  cutoff_id: uuid.optional(),
   inventory_basis: inventoryBasisSchema.optional(),
 }).strict().refine((v) => (!['STOCK', 'COUNT'].includes(v.kind) || !!v.cutoff_id) &&
   (!v.inventory_basis || readInventoryBasis(v, v.kind) !== null));
@@ -18,8 +19,9 @@ export type StageMetadata = z.infer<typeof stageMetadata>;
 /** Hanya provider SRS-47/48 boleh membentuk konteks ini; bukan body/header actor. */
 export interface StageActor {
   actor_id: string;
-  role: 'PURCHASING' | 'WAREHOUSE' | 'PRODUCTION' | 'MANAGEMENT';
+  role: UserRole;
   warehouse_ids: readonly string[];
+  session_id?: string;
 }
 export interface StageAuthorizer {
   authorizeStage(scope: Pick<StageMetadata, 'kind' | 'warehouse_id' | 'mode'>): Promise<StageActor>;

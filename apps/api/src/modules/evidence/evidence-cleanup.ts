@@ -23,7 +23,7 @@ async function claimObject(
       'SELECT * FROM evidence_cleanup_claims WHERE object_key=$1 FOR UPDATE', [key],
     );
     const { rows: [job] } = await client.query<{
-      id: string; warehouse_id: string; batch_id: string; state: string; live: boolean;
+      id: string; warehouse_id: string; batch_id: string | null; state: string; live: boolean;
     }>(
       `SELECT id::text,warehouse_id::text,batch_id::text,state,COALESCE(lease_until>clock_timestamp(),false) AS live
        FROM evidence_upload_jobs WHERE staging_key=$1 OR id=$1 FOR UPDATE`, [key],

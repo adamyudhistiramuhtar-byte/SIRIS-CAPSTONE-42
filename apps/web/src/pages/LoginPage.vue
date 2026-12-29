@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Eye, EyeOff, AlertCircle } from 'lucide-vue-next';
 import { apiClient, ApiClientError } from '../shared/api/client';
-import { sessionStore } from '../shared/session/session-context';
+import { sessionRestoreUnavailable, sessionStore } from '../shared/session/session-context';
 import { safeInternalRedirect } from '../shared/navigation/safe-redirect';
 import type { AuthSessionResponse } from '@siris/contracts';
 
@@ -16,14 +16,17 @@ const showPassword = ref(false);
 const errorMessage = ref(
   route.query.reason === 'session-expired'
     ? 'Sesi Anda berakhir. Silakan masuk kembali untuk melanjutkan.'
-    : '',
+    : sessionRestoreUnavailable.value
+      ? 'Sesi belum dapat diperiksa. Silakan masuk kembali saat server tersedia.'
+      : '',
 );
 const isLoading = ref(false);
 
 async function handleSubmit() {
+  if (isLoading.value) return;
   errorMessage.value = '';
 
-  if (!username.value.trim() || !password.value.trim()) {
+  if (!username.value.trim() || !password.value) {
     errorMessage.value = 'Nama pengguna dan kata sandi wajib diisi.';
     return;
   }
@@ -35,16 +38,14 @@ async function handleSubmit() {
       { username: username.value.trim(), password: password.value },
       { responseFormat: 'envelope' },
     );
-    const actor = response.data.actor;
-    const result = sessionStore.setAccount({
-      accountId: actor.account_id,
-      displayName: actor.display_name,
-      role: actor.role,
-      warehouses: actor.warehouses,
-      activeWarehouseId: actor.warehouses[0]?.id ?? null,
-      mode: 'UJI',
-    });
+    password.value = '';
+    const result = sessionStore.applyAuthResponse(response.data);
     if (!result.ok) throw new Error('Konteks akun UJI tidak valid.');
+    await sessionStore.ensurePermissions();
+    if (!sessionStore.state.accountId) {
+      errorMessage.value = 'Sesi masuk tidak dapat dikonfirmasi. Silakan masuk kembali.';
+      return;
+    }
     await router.replace(safeInternalRedirect(router.currentRoute.value.query.redirect));
   } catch (error) {
     if (error instanceof ApiClientError && error.statusCode === 401) {
@@ -53,10 +54,12 @@ async function handleSubmit() {
       sessionStore.clearAccount();
       errorMessage.value = 'Nama pengguna atau kata sandi tidak sesuai.';
     } else {
-      errorMessage.value =
-        error instanceof ApiClientError && error.statusCode === 503
-          ? 'Autentikasi UJI belum diaktifkan atau belum siap pada server.'
-          : 'Login gagal. Periksa koneksi server dan konfigurasi UJI.';
+      errorMessage.value = 'Login gagal. Periksa koneksi server dan konfigurasi UJI.';
+      if (error instanceof ApiClientError) {
+        if (error.code === 'INVALID_LOGIN_REQUEST') errorMessage.value = 'Periksa nama pengguna dan kata sandi yang diisi.';
+        if (error.statusCode === 503) errorMessage.value = 'Autentikasi UJI belum diaktifkan atau belum siap pada server.';
+        if (error.statusCode === 403) errorMessage.value = 'Permintaan masuk ditolak. Buka SIRIS dari alamat aplikasi yang diizinkan.';
+      }
     }
   } finally {
     isLoading.value = false;
@@ -120,6 +123,7 @@ async function handleSubmit() {
               v-model="username"
               type="text"
               required
+              maxlength="64"
               autocomplete="username"
               :aria-invalid="errorMessage ? 'true' : undefined"
               :aria-describedby="errorMessage ? 'login-error' : undefined"
@@ -141,6 +145,7 @@ async function handleSubmit() {
                 v-model="password"
                 :type="showPassword ? 'text' : 'password'"
                 required
+                maxlength="256"
                 autocomplete="current-password"
                 :aria-invalid="errorMessage ? 'true' : undefined"
                 :aria-describedby="errorMessage ? 'login-error' : undefined"

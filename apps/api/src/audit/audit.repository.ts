@@ -7,12 +7,15 @@ export const CANONICAL_AUDIT_ACTIONS = [
   'import.cancel',
   'import.recovery',
   'notification.read',
+  'notification.mark_read',
   'work_order.read',
   'evidence.read',
   'evidence.cleanup',
   'audit.lineage.read',
   'reconciliation.create',
   'reconciliation.preview',
+  'report.create',
+  'report.export',
   'evidence.create',
   'evidence.accept',
   'evidence.upload',
@@ -20,8 +23,17 @@ export const CANONICAL_AUDIT_ACTIONS = [
   'evidence.integrity',
 ] as const;
 export const LEGACY_AUDIT_ACTIONS = ['IMPORT_STAGED', 'IMPORT_VALIDATED', 'IMPORT_COMMITTED', 'IMPORT_CANCELLED'] as const;
-export const AUDIT_ACTIONS = [...CANONICAL_AUDIT_ACTIONS, ...LEGACY_AUDIT_ACTIONS] as const;
-export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+export const ADMINISTRATIVE_AUDIT_ACTIONS = [
+  'account.create', 'account.access.update', 'account.reset', 'account.reset.target.read', 'account.permission.update', 'account.bootstrap',
+] as const;
+const OPERATIONAL_WORKFLOW_ACTIONS = ['correction.request', 'correction.revise', 'correction.review', 'correction.apply', 'correction.cancel',
+  'case.create', 'case.action', 'case.damage.report', 'case.damage.revise', 'case.disposition.decide',
+  'case.disposition.execute', 'case.return.track', 'case.damage.verify', 'recommendation.assign',
+  'recommendation.respond', 'recommendation.verify', 'kpi.propose', 'kpi.decide'] as const;
+export const AUDIT_ACTIONS = [...CANONICAL_AUDIT_ACTIONS, ...LEGACY_AUDIT_ACTIONS, ...OPERATIONAL_WORKFLOW_ACTIONS] as const;
+export type WorkflowAuditAction = 'import.commit' | (typeof OPERATIONAL_WORKFLOW_ACTIONS)[number] |
+  Exclude<(typeof ADMINISTRATIVE_AUDIT_ACTIONS)[number], 'account.reset.target.read'>;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number] | (typeof ADMINISTRATIVE_AUDIT_ACTIONS)[number];
 
 const CANONICAL_BY_LEGACY: Partial<Record<AuditAction, (typeof CANONICAL_AUDIT_ACTIONS)[number]>> = {
   IMPORT_STAGED: 'import.stage',
@@ -86,8 +98,8 @@ export interface AuditEventInput {
 }
 
 const numericAuditFields = new Set(['row_count','error_count','warning_count','committed_count','evidence_count',
-  'line_count','notification_count','event_count','removed_objects','attempt_count','task_age_seconds']);
-const idAuditFields = new Set(['warehouse_id','batch_id','preview_revision_id','run_id','evidence_id','stock_line_id']);
+  'line_count','notification_count','event_count','removed_objects','attempt_count','task_age_seconds','access_version','correction_version','case_version','recommendation_version','policy_version']);
+const idAuditFields = new Set(['warehouse_id','batch_id','preview_revision_id','run_id','evidence_id','stock_line_id','account_id','correction_id','case_id','recommendation_id','notification_id','policy_id','report_id']);
 const codeAuditFields = new Set(['kind','failure_code','source_status','mode','outcome','previous_state','stage']);
 const versionAuditFields = new Set(['contract_version','source_adapter_version','validation_version','rules_version']);
 const uuidValue = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,13 +112,15 @@ export function sanitizeAuditContext(context: Record<string, unknown>) {
     if (idAuditFields.has(key) && typeof value === 'string' && uuidValue.test(value)) sanitized[key] = value;
     if (codeAuditFields.has(key) && typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,47}$/.test(value)) sanitized[key] = value;
     if (versionAuditFields.has(key) && typeof value === 'string' && versionValue.test(value)) sanitized[key] = value;
+    if (key === 'permission' && typeof value === 'string' && /^[a-z.]{1,64}$/.test(value)) sanitized[key] = value;
+    if (key === 'granted' && typeof value === 'boolean') sanitized[key] = value;
     if (key === 'action' && (value === 'REVALIDATE' || value === 'CANCEL')) sanitized[key] = value;
   }
   return sanitized;
 }
 
 /** Add only scoped source associations and append within the caller's transaction. */
-export async function appendAuditEvent(client: PoolClient, event: AuditEventInput): Promise<void> {
+export async function appendAuditEvent(client: PoolClient, event: AuditEventInput): Promise<string | null> {
   if (event.reasonCode && !(AUDIT_REASON_CODES as readonly string[]).includes(event.reasonCode)) {
     throw new Error('INVALID_AUDIT_REASON_CODE');
   }
@@ -129,6 +143,7 @@ export async function appendAuditEvent(client: PoolClient, event: AuditEventInpu
       [inserted.id, batches, event.warehouseId, event.mode],
     );
   }
+  return inserted?.id ?? null;
 }
 
 /**

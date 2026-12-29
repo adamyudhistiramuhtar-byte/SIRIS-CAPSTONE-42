@@ -50,3 +50,9 @@ bash scripts/test-backend-release.sh frontend
 | 5. Evidence access | Dengan aktor tanpa assignment gudang A, buka tautan bukti dari gudang A. | File privat ditolak. Pada akun authorized, hanya bukti READY yang tersedia dan checksum diverifikasi saat pembacaan. |
 
 Catat nomor batch, inbound, cutoff, run, tanggal evaluasi, dan correlation ID yang perlu ditinjau. Untuk pertanyaan teknis gunakan [buku pembelaan arsitektur](SIRIS_ARCHITECTURE_DEFENSE.md), lalu dokumentasikan observasi pada [checklist UAT](SIRIS_UAT_CHECKLIST.md).
+
+## Demo tambahan improvement v2.0
+
+Gunakan kandidat dan fixture UJI yang tercantum dalam laporan Phase 15. Pakai sesi terpisah untuk setiap aktor dan akun pemeriksa independen pada langkah yang memerlukan keputusan. Untuk koreksi, buka pengajuan Purchasing atau Warehouse dan cocokkan data sebelum/sesudah, keputusan Management, serta versi sumber. Untuk barang rusak, mulai dari penerimaan Warehouse, catat komunikasi dan disposisi pada Purchasing, lalu periksa pelaksanaan serta verifikasi fisik pada Warehouse. Gunakan referensi retur sintetis untuk cabang RETURN. Untuk penugasan dan kebijakan KPI, perlihatkan sumber penugasan, bukti Purchasing, keputusan Management, dan versi kebijakan yang efektif.
+
+Rekam hasil observasi pada daftar penerimaan stakeholder. Laporan Phase 15 mencatat skenario yang benar-benar dijalankan dan keterbatasan bukti teknis. [Laporan gate](../../development-docs/improvement/v2/FINAL_SYSTEM_GATE_REPORT.md) · [Checklist stakeholder](../../development-docs/improvement/v2/FINAL_STAKEHOLDER_ACCEPTANCE_CHECKLIST.md)

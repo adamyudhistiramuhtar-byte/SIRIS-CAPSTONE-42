@@ -711,7 +711,7 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
     expect(replay.response.status, JSON.stringify(replay.response.body)).toBe(200);
     expect(replay.response.body.data).toMatchObject({ batch_id: first.batchId, replayed: true });
     const changedRequest = await commit(purchasing, first.batchId, first.fingerprint, [
-      ...first.issues, { severity: 'WARNING', id: 'different-acknowledgement' },
+      ...first.issues, { severity: 'WARNING', id: randomUUID() },
     ], first.key);
     expect(changedRequest.response.status).toBe(409);
     expect(changedRequest.response.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
@@ -938,7 +938,10 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
     const replayStock = await validate(warehouse, repeatedStock, 'INVALID');
     expect(replayStock).toMatchObject({ duplicate_of_batch_id: stock.batchId });
     const changedStock = await upload(warehouse, 'STOCK', warehouseId, tag, {
-      cutoffId, mutateRows(rows) { rows[0].normalized.system_quantity = '11'; },
+      cutoffId, mutateRows(rows) {
+        rows[0].normalized.system_quantity = '11';
+        rows[0].raw = { ...rows[0].raw, 'QTY AKHIR': '11' };
+      },
     });
     expect((await validate(warehouse, changedStock, 'INVALID')).issues)
       .toContainEqual(expect.objectContaining({ code: 'DUPLICATE_SOURCE', severity: 'ERROR', field: 'source_reference' }));
@@ -1094,6 +1097,9 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
 
     await pool.query('DELETE FROM user_warehouses WHERE user_id=$1 AND warehouse_id=$2',
       [actor.actorId, firstScope.warehouseId]);
+    const hiddenActual = await request(app).get(`/api/v1/imports/${actual.id}/preview`).set(authHeaders(actor));
+    expect(hiddenActual.status).toBe(404);
+    expect(hiddenActual.body.error.code).toBe('NOT_FOUND');
     const denied = await commit(actor, first, firstPreview.fingerprint, firstPreview.issues, key);
     expect(denied.response.status).toBe(404);
     expect(denied.response.body.error.code).toBe('NOT_FOUND');

@@ -94,3 +94,5 @@ npm run check:repo        # Pemeriksaan file ter-track (scripts/check_repository
 - [Panduan Kontribusi](CONTRIBUTING.md)
 - [Panduan Agen AI](AGENTS.md)
 - [Panduan Database](database/README.md)
+- [Handoff improvement v2.0](development-docs/improvement/v2/PHASE_LEDGER.md) dan [catatan fondasi Phase 01](development-docs/improvement/v2/PHASE01_FOUNDATION_NOTES.md)
+- [Hasil gate sistem Phase 15](development-docs/improvement/v2/FINAL_SYSTEM_GATE_REPORT.md) dan [bukti screenshot UJI](development-docs/improvement/v2/FINAL_SCREENSHOT_INDEX.md)

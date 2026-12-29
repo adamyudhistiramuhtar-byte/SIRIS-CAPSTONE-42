@@ -3,6 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { ImportKind, StageActor, StageMetadata, StageResult, NormalizedSourceRow } from './staging-contract.js';
 import { StageError } from './staging-contract.js';
+import { lockImportAuthorization } from './import-authorization.js';
 import { assertLockedCutoff } from './cutoff-lock.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import { appendAuditEvent, recordAuditEvent } from '../../audit/audit.repository.js';
@@ -125,6 +126,7 @@ export class PostgresImportStagingRepository {
     let conflictBatchId: string | null = null;
     try {
       await client.query('BEGIN');
+      await lockImportAuthorization(client, input.actor, input.metadata);
       if (input.idempotencyKey) {
         const inserted = await client.query(
           `INSERT INTO idempotency_records
@@ -150,11 +152,6 @@ export class PostgresImportStagingRepository {
               status: string;
               response_payload: { batch_id?: string; fingerprint?: string } | null;
             };
-            await PostgresImportStagingRepository.assertTransactionalAuthorization(
-              client,
-              input.actor.actor_id,
-              input.metadata.warehouse_id,
-            );
             const storedBatchId = existing.response_payload?.batch_id ?? null;
             const storedFingerprint = existing.response_payload?.fingerprint ?? null;
             if (storedBatchId) conflictBatchId = storedBatchId;
@@ -176,11 +173,6 @@ export class PostgresImportStagingRepository {
           }
         }
       }
-      await PostgresImportStagingRepository.assertTransactionalAuthorization(
-        client,
-        input.actor.actor_id,
-        input.metadata.warehouse_id,
-      );
       if (['STOCK', 'COUNT'].includes(input.metadata.kind)) {
         await assertLockedCutoff(client, {
           batchId,
@@ -320,7 +312,7 @@ export class PostgresImportStagingRepository {
       `SELECT id::text AS batch_id, kind, warehouse_id::text AS warehouse_id, mode, status, preview_state,
               contract_version, source_adapter_version, source_hash, row_count, created_by::text AS actor_id
        FROM import_batches
-       WHERE id = $1 AND created_by = $2 AND warehouse_id = ANY($3::uuid[])`,
+       WHERE id = $1 AND created_by = $2 AND warehouse_id = ANY($3::uuid[]) AND mode='UJI'`,
       [batchId, actor.actor_id, actor.warehouse_ids],
     );
     const row = result.rows[0];
@@ -348,7 +340,7 @@ export class PostgresImportStagingRepository {
               metadata, preview_state, preview_fingerprint, preview_expires_at,
               reference_snapshot_hash, validation_version, created_at
        FROM import_batches
-       WHERE id = $1 AND created_by = $2 AND warehouse_id = ANY($3::uuid[])
+       WHERE id = $1 AND created_by = $2 AND warehouse_id = ANY($3::uuid[]) AND mode='UJI'
        ${lock ? 'FOR UPDATE' : ''}`,
       [batchId, actor.actor_id, actor.warehouse_ids],
     );
@@ -374,10 +366,10 @@ export class PostgresImportStagingRepository {
     }));
   }
 
-  static async readRows(client: PoolClient, batchId: string): Promise<StoredValidationRow[]> {
+  static async readRows(client: PoolClient, batchId: string, rowId?: string): Promise<StoredValidationRow[]> {
     const result = await client.query(
       `SELECT id::text, row_number, component, raw_payload AS raw, normalized_payload AS normalized
-       FROM staging_rows WHERE batch_id = $1 ORDER BY component, row_number`, [batchId],
+       FROM staging_rows WHERE batch_id = $1 AND ($2::uuid IS NULL OR id=$2) ORDER BY component, row_number`, [batchId, rowId ?? null],
     );
     return result.rows;
   }

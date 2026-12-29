@@ -14,6 +14,7 @@ import {
   formatNumber,
   formatQuantity,
   formatSignedQuantity,
+  readBusinessDate,
   reconciliationStatusLabel,
   shortId,
 } from '../../shared/display/format';
@@ -118,10 +119,11 @@ interface MetricsResponse {
 }
 
 const route = inject(routeLocationKey, null);
-const initialAsOf = route?.query.as_of;
-const asOf = ref(typeof initialAsOf === 'string' ? initialAsOf : '');
-const from = ref('');
-const to = ref('');
+const query = route?.query;
+const linkedPeriod = !query?.warehouse_id || query.warehouse_id === sessionStore.state.activeWarehouseId ? query : undefined;
+const asOf = ref(readBusinessDate(linkedPeriod?.as_of));
+const from = ref(readBusinessDate(linkedPeriod?.from));
+const to = ref(readBusinessDate(linkedPeriod?.to));
 const canTraceRun = computed(() => canViewPage(sessionStore.state.role, 'UC-13', sessionStore.state.mode));
 let applied: Record<string, string> = {};
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
@@ -497,7 +499,7 @@ onMounted(applyFilters);
         class="space-y-3"
       >
         <h2 class="text-lg font-bold text-siris-ink">
-          I-VAR · Ringkasan selisih per satuan
+          Ringkasan Selisih Stok per Satuan
         </h2>
         <p class="text-sm text-siris-muted">
           {{ data.summary.i_var.eligible_count }} pasangan sebanding · {{ data.summary.i_var.excluded_count }} tanpa selisih numerik
@@ -514,7 +516,7 @@ onMounted(applyFilters);
         >
           <table class="w-full min-w-[40rem] text-left text-sm">
             <caption class="sr-only">
-              Agregat I-VAR berdasarkan satuan
+              Ringkasan selisih stok berdasarkan satuan
             </caption>
             <thead class="bg-siris-canvas">
               <tr>

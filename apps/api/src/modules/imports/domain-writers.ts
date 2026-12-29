@@ -1,6 +1,7 @@
 import { readInventoryBasis } from '../inventory/inventory-basis.js';
 import type { PoolClient } from 'pg';
-import { parseQuantity } from '../../shared/quantity.js';
+import { normalizedRowSchemas, sourceDecimal } from '../import-validation/normalized-row-schemas.js';
+import { isStockSupport, stockSupportShapes } from '../import-validation/stock-components.js';
 import { AppError, ConflictError } from '../../errors/app-error.js';
 import type { DomainCommitContext, DomainCommitWriter } from './domain-commit.js';
 import type { ImportKind } from './staging-contract.js';
@@ -25,10 +26,11 @@ function requiredString(value: unknown, field: string): string {
 }
 
 function requiredDecimal(value: unknown, field: string): string {
-  if (typeof value !== 'string' || /^-?0[0-9]/.test(value) || parseQuantity(value) === null) {
+  const parsed = sourceDecimal.safeParse(value);
+  if (!parsed.success) {
     throw invalidMetadata(`Field ${field} wajib berupa desimal yang valid.`);
   }
-  return value;
+  return parsed.data;
 }
 
 async function readRows(client: PoolClient, context: DomainCommitContext): Promise<StoredValidationRow[]> {
@@ -90,8 +92,8 @@ async function writeExpected(client: PoolClient, context: DomainCommitContext): 
         `INSERT INTO inbound_references
            (warehouse_id, mode, source_ref, material_id, supplier_id, uom,
             requested_date, expected_quantity, source_row_id, material_code_at_import,
-            supplier_code_at_import, supplier_name_at_import, release_date)
-         VALUES ($1, 'UJI', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+            supplier_code_at_import, supplier_name_at_import, release_date,created_at)
+         VALUES ($1, 'UJI', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,clock_timestamp())`,
         [context.batch.warehouse_id, sourceRef, materialId, supplier.id, uom,
           requestedDate, expectedQuantity, row.id, materialCode, supplierCode, supplier.name ?? null,
           normalized.release_date ?? null],
@@ -130,8 +132,8 @@ async function writeCommitment(client: PoolClient, context: DomainCommitContext)
     try {
       await client.query(
         `INSERT INTO commitment_events
-           (inbound_id, event_ref, event_type, promised_date, event_at, source_row_id)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+           (inbound_id, event_ref, event_type, promised_date, event_at, source_row_id,created_at)
+         VALUES ($1, $2, $3, $4, $5, $6,clock_timestamp())`,
         [inboundId, eventRef, eventType, promisedDate, eventAt, row.id],
       );
     } catch (error) {
@@ -184,15 +186,30 @@ async function writeReceiving(client: PoolClient, context: DomainCommitContext):
       supersedesId = target.rows[0].id;
     }
     try {
-      await client.query(
+      const { rows: [receipt] } = await client.query<{ id: string }>(
         `INSERT INTO receiving_events
            (inbound_id, event_ref, received_quantity, uom, received_at, is_closing,
-            closing_reference, source_row_id, supersedes_receiving_id, correction_event_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            closing_reference, source_row_id, supersedes_receiving_id, correction_event_at,created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,clock_timestamp()) RETURNING id::text`,
         [inboundId, eventRef, receivedQuantity, uom, receivedAt, isClosing,
           isClosing ? closingReference : null, row.id, supersedesId, normalized.correction_event_at ?? null],
       );
+      if (normalized.inspection !== undefined) {
+        const parsed = normalizedRowSchemas.RECEIVING.safeParse(normalized);
+        if (!parsed.success || !parsed.data.inspection) throw invalidMetadata('Rincian inspeksi penerimaan tidak sah.');
+        const inspection = parsed.data.inspection;
+        await client.query(
+          `INSERT INTO receipt_inspections(inbound_id,receipt_id,warehouse_id,mode,inspection_ref,evidence_ref,
+             inspected_at,inspected_quantity,good_quantity,damaged_quantity)
+           VALUES ($1,$2,$3,'UJI',$4,$5,$6,$7,$8,$9)`,
+          [inboundId, receipt.id, context.batch.warehouse_id, inspection.inspection_ref, inspection.evidence_ref,
+            inspection.inspected_at, inspection.inspected_quantity, inspection.good_quantity, inspection.damaged_quantity],
+        );
+      }
     } catch (error) {
+      if ((error as { code?: string }).code === '42P01') {
+        throw new AppError(503, 'SOURCE_REQUIRED', 'Penyimpanan inspeksi penerimaan UJI belum tersedia.');
+      }
       if ((error as { code?: string }).code === '23505') {
         throw stateConflict(`Event penerimaan ${eventRef} duplikat atau closing ganda.`);
       }
@@ -203,6 +220,33 @@ async function writeReceiving(client: PoolClient, context: DomainCommitContext):
     }
     if (isClosing) closedInBatch.add(inboundId);
   }
+}
+
+async function writeWorkOrderProvenance(client: PoolClient, batch: DomainCommitContext['batch'], row: StoredValidationRow) {
+  const source = stockSupportShapes.wo.parse(row.normalized);
+  if (source.required_quantity === undefined) return;
+  const materialId = await resolveMaterialId(client, source.material_code, 'UJI');
+  const inboundId = source.inbound_source_ref ? await resolveInboundId(client, batch.warehouse_id, source.inbound_source_ref) : null;
+  const keys = [batch.warehouse_id, source.work_order_ref, materialId, source.uom, source.required_quantity];
+  await client.query(
+    `INSERT INTO work_order_materials(warehouse_id,work_order_ref,material_id,uom,required_quantity,data_status)
+     VALUES ($1,$2,$3,$4,$5,'UJI') ON CONFLICT (warehouse_id,work_order_ref,material_id,uom) DO NOTHING`, keys,
+  );
+  const { rows: [target] } = await client.query<{ id: string }>(
+    `SELECT id::text FROM work_order_materials WHERE warehouse_id=$1 AND work_order_ref=$2 AND material_id=$3
+       AND uom=$4 AND data_status='UJI' AND required_quantity=$5::numeric`, keys,
+  );
+  if (!target) throw stateConflict('Referensi material WO sudah terdaftar dengan basis berbeda.');
+  await client.query(
+    `INSERT INTO work_order_material_provenance(work_order_material_id,warehouse_id,mode,source_batch_id,source_row_id,inbound_id)
+     VALUES ($1,$2,'UJI',$3,$4,$5) ON CONFLICT (work_order_material_id) DO NOTHING`,
+    [target.id, batch.warehouse_id, batch.batch_id, row.id, inboundId],
+  );
+  const linked = await client.query(
+    `SELECT 1 FROM work_order_material_provenance WHERE work_order_material_id=$1 AND inbound_id IS NOT DISTINCT FROM $2::uuid`,
+    [target.id, inboundId],
+  );
+  if (!linked.rowCount) throw stateConflict('Inbound untuk material WO sudah terikat pada referensi lain.');
 }
 
 async function writeStock(client: PoolClient, context: DomainCommitContext): Promise<void> {
@@ -216,7 +260,26 @@ async function writeStock(client: PoolClient, context: DomainCommitContext): Pro
   if (!snapshotId) throw invalidMetadata('Snapshot stok gagal dibuat.');
   const seen = new Set<string>();
   for (const row of await readRows(client, context)) {
-    const normalized = row.normalized as Record<string, unknown>;
+    if (isStockSupport(row.component)) {
+      const payload = stockSupportShapes[row.component].safeParse(row.normalized);
+      if (!payload.success) throw invalidMetadata('Komponen pendukung stok tidak sah.');
+      await client.query(
+        'INSERT INTO stock_support_rows (snapshot_id, component, payload, source_row_id) VALUES ($1,$2,$3::jsonb,$4)',
+        [snapshotId, row.component, JSON.stringify(payload.data), row.id],
+      );
+      if (row.component === 'wo') {
+        try {
+          await writeWorkOrderProvenance(client, context.batch, row);
+        } catch (error) {
+          const dbError = error as { code?: string; constraint?: string };
+          if (dbError.code === '42P01') throw new AppError(503, 'SOURCE_REQUIRED', 'Penyimpanan provenance WO UJI belum tersedia.');
+          if (dbError.constraint === 'ck_work_order_provenance_scope') throw stateConflict('Tautan inbound untuk material WO tidak sah.');
+          throw error;
+        }
+      }
+      continue;
+    }
+    const normalized = row.normalized;
     const materialCode = requiredString(normalized.material_code, 'material_code');
     const uom = requiredString(normalized.uom, 'uom');
     const systemQuantity = requiredDecimal(normalized.system_quantity, 'system_quantity');

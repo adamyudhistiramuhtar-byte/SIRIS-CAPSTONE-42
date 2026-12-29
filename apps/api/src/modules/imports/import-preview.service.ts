@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { requireUjiMode, assertTransactionalWarehouseAccess } from '../../auth/data-scope.js';
+import { assertCurrentSessionScope } from '../../auth/session-scope.js';
+import { requireImportPermission } from '../../auth/permissions.js';
+import { requireUjiMode } from '../../auth/data-scope.js';
 import { isTransactionConflict, withTransaction } from '../../shared/db/transaction.js';
+import { isStockSupport } from '../import-validation/stock-components.js';
 import type { ImportValidationResult } from '../import-validation/types.js';
 import { AppError, ConflictError, NotFoundError } from '../../errors/app-error.js';
 import { PostgresImportStagingRepository, type PersistedBatch, type StoredValidationRow } from './import-staging.repository.js';
 import type { StageActor } from './staging-contract.js';
 import { appendAuditEvent } from '../../audit/audit.repository.js';
+import { lockImportAuthorization } from './import-authorization.js';
 import { isPreviewableDbStatus, toApiPreviewState } from './batch-status.js';
 import { hashImportValue, UJI_VALIDATION_VERSION, validateStagedImport } from './import-validation-context.js';
 
@@ -28,6 +32,7 @@ export interface PersistedPreview {
   warning_count: number;
   issues: ImportValidationResult['issues'];
   normalized_rows: Array<{ row_number: number; component: string; normalized: Record<string, unknown> }>;
+  source_components?: Array<{ component: string; row_count: number }>;
   fingerprint: string;
   fingerprint_status: 'PROPOSED';
   validation_version: string;
@@ -65,6 +70,8 @@ function response(batch: PersistedBatch, revision: PreviewRevision, rows: readon
     for (const number of issue.affectedRowNumbers) group.rows.add(number);
     warningGroups.set(key, group);
   }
+  const components = new Map<string, number>();
+  for (const row of rows) components.set(row.component, (components.get(row.component) ?? 0) + 1);
   return {
     batch_id: batch.batch_id,
     kind: batch.kind,
@@ -82,7 +89,9 @@ function response(batch: PersistedBatch, revision: PreviewRevision, rows: readon
     error_count: result.errorCount,
     warning_count: result.warningCount,
     issues: result.issues,
-    normalized_rows: rows.map(({ row_number, component, normalized }) => ({ row_number, component, normalized })),
+    normalized_rows: rows.filter(({ component }) => batch.kind !== 'STOCK' || !isStockSupport(component))
+      .map(({ row_number, component, normalized }) => ({ row_number, component, normalized })),
+    ...(batch.kind === 'STOCK' ? { source_components: [...components].map(([component, row_count]) => ({ component, row_count })) } : {}),
     fingerprint: revision.fingerprint,
     fingerprint_status: result.fingerprintStatus,
     validation_version: result.validationVersion,
@@ -130,7 +139,7 @@ export class PostgresImportPreviewService {
       return await withTransaction(client, 'REPEATABLE READ', async () => {
         const batch = await PostgresImportStagingRepository.findOwnedBatch(client, batchId, actor, true);
         if (!batch) throw new NotFoundError('Batch UJI tidak ditemukan.');
-        await assertTransactionalWarehouseAccess(client, actor.actor_id, batch.warehouse_id, actor.role);
+        await lockImportAuthorization(client, actor, batch);
         return this.persistRevision(client, actor, batch, correlationId);
       });
     } catch (error) {
@@ -140,20 +149,30 @@ export class PostgresImportPreviewService {
   }
 
   /** Caller owns the transaction and has locked and authorized the batch. */
-  async persistRevision(client: PoolClient, actor: StageActor, batch: PersistedBatch, correlationId: string, lockDependencies = false): Promise<PersistedPreview> {
+  async persistRevision(client: PoolClient, actor: StageActor, batch: PersistedBatch, correlationId: string,
+    lockDependencies = false, expectedReleaseCorrectionRef?: string): Promise<PersistedPreview> {
     requireUjiMode(batch.mode);
     if (!isPreviewableDbStatus(batch.status) || !batch.source_hash || !batch.source_adapter_version || !batch.contract_version) {
       throw new ConflictError('State batch tidak dapat divalidasi.', 'BATCH_STATE_INVALID');
     }
+    const { rows: [schema] } = await client.query<{ available: boolean }>(
+      "SELECT to_regclass('correction_replacement_batches') IS NOT NULL AS available",
+    );
+    if (schema.available) {
+      const reserved = await client.query(
+        `SELECT 1 FROM correction_replacement_batches link JOIN correction_requests c ON c.id=link.request_id
+         WHERE link.batch_id=$1 AND c.workflow_kind='COMMITTED' AND c.state='REQUESTED'`, [batch.batch_id],
+      );
+      if (reserved.rowCount) throw new ConflictError('Preview terikat ke permintaan koreksi yang sedang ditinjau.', 'APPROVAL_REQUIRED');
+    }
     if (!Number.isSafeInteger(this.previewTtlSeconds) || this.previewTtlSeconds <= 0) {
       throw new AppError(503, 'PREVIEW_EXPIRY_NOT_CONFIGURED', 'Masa berlaku preview UJI belum dikonfigurasi.');
     }
-    const { rows, result, referenceHash, validationFingerprint, inventoryContentHash, matchingInventoryBatchId } = await validateStagedImport(client, batch, lockDependencies);
+    const { rows, result, referenceHash, validationFingerprint, inventoryContentHash, matchingInventoryBatchId } =
+      await validateStagedImport(client, batch, lockDependencies, expectedReleaseCorrectionRef);
     const id = randomUUID();
     const fingerprint = hashImportValue([id, validationFingerprint]);
-    const issues = result.issues.map((issue) => issue.severity === 'WARNING'
-      ? { ...issue, id: `warn_${hashImportValue([id, issue])}` }
-      : issue);
+    const issues = result.issues.map((issue) => ({ ...issue, id: randomUUID() }));
     const duplicate = result.issues.some((issue) => issue.diagnosticOrigin === 'COMMITTED_SNAPSHOT' && issue.code === 'DUPLICATE_SOURCE')
       ? (await client.query<{ id: string }>(
         `SELECT id::text FROM import_batches WHERE warehouse_id=$1 AND mode='UJI' AND kind=$2
@@ -175,18 +194,17 @@ export class PostgresImportPreviewService {
         JSON.stringify(revisionResult), actor.actor_id, this.previewTtlSeconds],
     );
 
-    // Keep the existing validation_issues read projection for current clients and scripts.
-    await client.query('DELETE FROM validation_issues WHERE batch_id = $1', [batch.batch_id]);
+    // Keep each projection revision addressable by downstream cases.
     const stagedByPosition = new Map(rows.map((row) => [JSON.stringify([row.component, row.row_number]), row.id]));
     const issueProjection = issues.map((issue, ordinal) => ({
       staging_row_id: stagedByPosition.get(JSON.stringify([issue.component, issue.rowNumber])) ?? null,
       severity: issue.severity, code: issue.code, field_name: issue.field ?? null, message: issue.message,
-      issue_key: issue.id, issue_payload: issue, ordinal,
+      issue_key: issue.id, issue_payload: { ...issue, preview_revision_id: id }, ordinal,
     }));
     await client.query(
       `INSERT INTO validation_issues
          (id,batch_id,staging_row_id,severity,code,field_name,message,issue_key,issue_payload,ordinal)
-       SELECT uuid_generate_v4(),$1,i.staging_row_id,i.severity,i.code,i.field_name,i.message,i.issue_key,i.issue_payload,i.ordinal
+       SELECT i.issue_key::uuid,$1,i.staging_row_id,i.severity,i.code,i.field_name,i.message,i.issue_key,i.issue_payload,i.ordinal
        FROM jsonb_to_recordset($2::jsonb) AS i(staging_row_id uuid, severity text, code text, field_name text,
           message text, issue_key text, issue_payload jsonb, ordinal integer)`,
       [batch.batch_id, JSON.stringify(issueProjection)],
@@ -224,6 +242,10 @@ export class PostgresImportPreviewService {
       const batch = await PostgresImportStagingRepository.findOwnedBatch(client, batchId, actor);
       if (!batch) throw new NotFoundError('Preview UJI tidak ditemukan.');
       requireUjiMode(batch.mode);
+      requireImportPermission(actor.role, batch.kind);
+      if (actor.session_id) await assertCurrentSessionScope(client, {
+        sessionId: actor.session_id, accountId: actor.actor_id, role: actor.role,
+      }, batch);
       if (!batch.preview_fingerprint) throw new NotFoundError('Preview UJI belum tersedia.');
       if (!isPreviewableDbStatus(batch.status)) throw new ConflictError('State batch tidak dapat ditampilkan.', 'BATCH_STATE_INVALID');
       const revision = await readPreviewRevision(client, batch);

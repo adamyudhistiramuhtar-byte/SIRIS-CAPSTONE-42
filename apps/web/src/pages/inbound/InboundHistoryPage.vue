@@ -427,13 +427,14 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
 
       <section
         class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6"
-        aria-label="Timeline inbound"
+        aria-label="Riwayat kejadian pesanan masuk"
       >
         <h2 class="text-lg font-bold text-siris-ink">
-          Timeline inbound
+          Riwayat Kejadian Pesanan Masuk
         </h2>
         <div class="overflow-x-auto">
           <table class="w-full min-w-max text-left text-sm">
+            <caption class="sr-only">Riwayat referensi pesanan, perubahan janji, dan penerimaan</caption>
             <thead class="bg-siris-canvas">
               <tr>
                 <th
@@ -465,10 +466,10 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
                 :key="event.event_id"
                 class="border-t border-siris-border align-top transition-colors hover:bg-siris-canvas"
               >
-                <td class="p-3">
+                <th scope="row" class="p-3 font-normal">
                   <strong>{{ eventLabel(event) }}</strong>
                   <div>{{ compactTechnicalRefs(event.event_ref ?? event.source_ref) }}</div>
-                </td>
+                </th>
                 <td class="p-3">
                   <time :datetime="event.occurred_at_exact">{{ event.event_time_basis === 'REQUESTED_DATE' ? formatDate(event.requested_date) : formatDateTime(event.occurred_at_exact) }}</time>
                   <div class="text-xs text-siris-muted">

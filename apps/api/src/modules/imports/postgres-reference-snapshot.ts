@@ -41,7 +41,7 @@ async function findExistingInventorySource(
      WHERE b.warehouse_id=$1 AND b.mode=$2 AND b.kind=$3 AND b.cutoff_id=$4
        AND b.status='COMMITTED' AND (b.inventory_content_hash IS NULL OR b.validation_version IS DISTINCT FROM 'siris-uji-import/4')
        AND b.metadata->'inventory_basis' IS NULL
-       AND b.source_adapter_version IN ('uji-fixture/proposed-0.1','uji-tabular/candidate-0.1')
+       AND b.source_adapter_version IN ('uji-fixture/proposed-0.1','uji-tabular/candidate-0.1','uji-tabular/candidate-0.2','uji-tabular/candidate-0.3')
      ORDER BY b.id, r.component, r.row_number`,
     scope,
   );
@@ -102,12 +102,12 @@ export async function readUjiReferenceSnapshot(
             to_char(c.event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS event_at
      FROM commitment_events c JOIN inbound_references r ON r.id=c.inbound_id
      WHERE r.warehouse_id=$1 AND r.mode=$2 AND r.source_ref=ANY($3::text[])
-       AND (r.source_ref=ANY($5::text[]) OR c.event_type='INITIAL' OR EXISTS (
+       AND ($6='COMMITMENT' OR r.source_ref=ANY($5::text[]) OR c.event_type='INITIAL' OR EXISTS (
          SELECT 1 FROM jsonb_to_recordset($4::jsonb) AS k(inbound_ref text, event_ref text)
          WHERE k.inbound_ref=r.source_ref AND k.event_ref=c.event_ref
        ))
      ORDER BY r.source_ref, c.event_at, c.event_ref`,
-    [...scopeParams, dependencies.inboundRefs, JSON.stringify(dependencies.events), dependencies.closingInboundRefs ?? []],
+    [...scopeParams, dependencies.inboundRefs, JSON.stringify(dependencies.events), dependencies.closingInboundRefs ?? [], context.kind],
   )).rows : [];
   const receipts = (context.kind === 'RECEIVING' || context.kind === 'COMMITMENT') ? (await client.query<{
     inbound_source_ref: string; event_ref: string; is_closing: boolean;
@@ -129,6 +129,10 @@ export async function readUjiReferenceSnapshot(
       [...(dependencies.closingInboundRefs ?? []), ...(dependencies.correctionInboundRefs ?? [])], context.kind],
   )).rows : [];
   const existingSource = await findExistingInventorySource(client, context, dependencies);
+  const committedInspectionRefs = dependencies.inspectionRefs ? (await client.query<{ inspection_ref: string }>(
+    `SELECT inspection_ref FROM receipt_inspections WHERE warehouse_id=$1 AND mode=$2 AND inspection_ref=ANY($3::text[])
+     ORDER BY inspection_ref`, [...scopeParams, dependencies.inspectionRefs],
+  )).rows.map((row) => row.inspection_ref) : undefined;
   const basis = dependencies.inventoryBasis;
   const target = basis?.supersedes_revision ? (await client.query<{ id: string; superseded: boolean }>(
     `SELECT b.id::text, uji_inventory_revision_superseded(b) AS superseded FROM import_batches b
@@ -140,6 +144,7 @@ export async function readUjiReferenceSnapshot(
 
   const version = createHash('sha256').update(stableJson({
     dependencies, materials, suppliers, cutoffs, expected, commitments, receipts, existingSource, target,
+    ...(committedInspectionRefs ? { committedInspectionRefs } : {}),
   })).digest('hex');
   return {
     version,
@@ -157,6 +162,7 @@ export async function readUjiReferenceSnapshot(
     cutoffs: cutoffs.map(({ id, status, cutoff_date }) => ({ ...scope, id, status, businessDate: cutoff_date })),
     inventoryReplacement: basis?.supersedes_revision ? target ? target.superseded ? 'SUPERSEDED' : 'ACTIVE' : 'NOT_FOUND' : undefined,
     existingSource: existingSource ? (existingSource.same_file ? 'DUPLICATE' : 'CONFLICT') : undefined,
+    ...(committedInspectionRefs ? { committedInspectionRefs } : {}),
     matchingInventoryBatchId: existingSource?.same_file ? existingSource.id : undefined,
   };
 }
@@ -169,7 +175,9 @@ export function normalizedContractForAdapter(kind: ImportKind, sourceAdapterVers
   if (
     ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'].includes(kind) &&
     (sourceAdapterVersion === 'uji-fixture/proposed-0.1' ||
-      (kind === 'STOCK' ? sourceAdapterVersion === 'uji-tabular/stock-0.2' : sourceAdapterVersion === 'uji-tabular/candidate-0.1'))
+      (kind === 'STOCK' && sourceAdapterVersion === 'uji-fixture/stock-0.2') ||
+      (kind === 'STOCK' ? ['uji-tabular/stock-0.2', 'uji-tabular/stock-0.3', 'uji-tabular/stock-0.4'].includes(sourceAdapterVersion)
+        : ['uji-tabular/candidate-0.1', 'uji-tabular/candidate-0.2', 'uji-tabular/candidate-0.3'].includes(sourceAdapterVersion)))
   ) return 'proposed-0.1';
   return undefined;
 }

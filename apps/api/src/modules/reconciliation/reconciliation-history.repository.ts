@@ -16,6 +16,7 @@ const runProjection = `
   to_char(rr.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_exact,
   b.warehouse_id::text, b.mode, b.id::text AS stock_batch_id, cb.id::text AS count_batch_id,
   rr.pair_context, rr.pair_fingerprint, rr.result_summary,
+  rr.created_by::text AS created_by,
   x.id::text AS cutoff_id, COALESCE(rr.pair_context->>'cutoff_date',x.cutoff_date::text) AS cutoff_date,
   COALESCE(rr.pair_context->>'cutoff_time',x.cutoff_time::text) AS cutoff_time,
   CASE WHEN rr.pair_fingerprint IS NULL THEN 'LEGACY_UNVERIFIED'
@@ -43,16 +44,28 @@ interface RunRow {
   cutoff_date: string | null;
   cutoff_time: string | null;
   source_revision_status: string;
+  created_by: string;
 }
 
 const ordering = "(rr.commit_order IS NOT NULL), COALESCE(rr.commit_order,0), rr.created_at, rr.id";
 
 export async function listReconciliationRuns(
-  pool: Pool, scope: { warehouseId: string; mode: 'UJI' }, filters: { from?: string; to?: string; limit: number },
+  pool: Pool, scope: { warehouseId: string; mode: 'UJI' }, filters: { from?: string; to?: string; limit: number;
+    cutoff_id?: string; actor_id?: string; run_id?: string; material_code?: string },
   cursor: { order: string | null; time: string; id: string } | null,
 ) {
   const conditions = ['b.warehouse_id=$1', 'b.mode=$2'];
   const values: unknown[] = [scope.warehouseId, scope.mode];
+  for (const [value, column] of [[filters.cutoff_id,'x.id'],[filters.actor_id,'rr.created_by'],[filters.run_id,'rr.id']] as const) {
+    if (!value) continue;
+    values.push(value);
+    conditions.push(`${column}=$${values.length}::uuid`);
+  }
+  if (filters.material_code) {
+    values.push(filters.material_code);
+    conditions.push(`EXISTS (SELECT 1 FROM reconciliation_lines line JOIN materials material ON material.id=line.material_id
+      AND material.mode=b.mode WHERE line.run_id=rr.id AND material.code=$${values.length})`);
+  }
   if (filters.from) {
     values.push(filters.from);
     conditions.push(`rr.created_at >= ($${values.length}::date::timestamp AT TIME ZONE '${BUSINESS_TIME_ZONE}')`);
@@ -92,23 +105,32 @@ export async function readReconciliationRun(pool: Pool, runId: string, warehouse
   return run;
 }
 
-export async function readReconciliationLines(pool: Pool, run: RunRow, limit: number, after: string | null) {
+export async function readReconciliationLines(pool: Pool, run: RunRow, limit: number, after: string | null,
+  filter: { material_code?: string; status?: string; uom?: string } = {}) {
+  const { rows: [schema] } = await pool.query<{ available: boolean }>("SELECT to_regclass('resolution_cases') IS NOT NULL AS available");
+  const cases = schema?.available ? `LEFT JOIN resolution_cases c ON c.reconciliation_line_id=rl.id
+      AND c.warehouse_id=$12 AND c.mode=$4 AND c.issue='STOCK_DISCREPANCY'` : '';
   return (await pool.query<{ material_id: string }>(
-    `SELECT rl.material_id::text, m.code AS material_code, m.name AS material_name,
+    `SELECT rl.id::text AS line_id,rl.material_id::text, m.code AS material_code, m.name AS material_name,
             rl.status, rl.reason, rl.variance::text, rl.stock_line_id::text, rl.count_line_id::text,
             sl.system_quantity::text, cl.physical_quantity::text, sl.uom AS stock_uom, cl.uom AS count_uom,
-            sr.id::text AS stock_source_row_id, cr.id::text AS count_source_row_id
+            sr.id::text AS stock_source_row_id, cr.id::text AS count_source_row_id,
+            ${schema?.available ? 'c.id::text AS case_id,c.state AS case_state' : 'NULL::text AS case_id,NULL::text AS case_state'}
      FROM reconciliation_lines rl
      JOIN materials m ON m.id=rl.material_id AND m.mode=$4
      LEFT JOIN stock_lines sl ON sl.id=rl.stock_line_id AND sl.snapshot_id=$2 AND sl.material_id=rl.material_id
      LEFT JOIN count_lines cl ON cl.id=rl.count_line_id AND cl.session_id=$3 AND cl.material_id=rl.material_id
      LEFT JOIN staging_rows sr ON sr.id=sl.source_row_id AND sr.batch_id=$5
      LEFT JOIN staging_rows cr ON cr.id=cl.source_row_id AND cr.batch_id=$6
+     ${cases}
      WHERE rl.run_id=$1 AND ($7::uuid IS NULL OR rl.material_id>$7)
        AND (rl.stock_line_id IS NULL OR sl.id IS NOT NULL)
        AND (rl.count_line_id IS NULL OR cl.id IS NOT NULL)
+       AND ($9::text IS NULL OR m.code=$9) AND ($10::text IS NULL OR rl.status=$10)
+       AND ($11::text IS NULL OR sl.uom=$11 OR cl.uom=$11)
      ORDER BY rl.material_id
      LIMIT $8`,
-    [run.id, run.stock_snapshot_id, run.count_session_id, run.mode, run.stock_batch_id, run.count_batch_id, after, limit + 1],
+    [run.id, run.stock_snapshot_id, run.count_session_id, run.mode, run.stock_batch_id, run.count_batch_id, after, limit + 1,
+      filter.material_code ?? null, filter.status ?? null, filter.uom ?? null, ...(schema?.available ? [run.warehouse_id] : [])],
   )).rows;
 }

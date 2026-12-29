@@ -52,7 +52,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeydown); });
     >
       <!-- Dialog Horizon: sudut 1rem, judul tebal, tombol aksi rata kanan di footer -->
       <div
-        class="w-full max-w-md rounded-2xl border border-siris-border bg-siris-card p-5 shadow-xl"
+        class="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-siris-border bg-siris-card p-5 shadow-xl"
         role="dialog"
         aria-modal="true"
         aria-labelledby="siris-confirm-title"

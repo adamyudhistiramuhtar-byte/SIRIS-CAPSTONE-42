@@ -5,13 +5,16 @@ import { readFile, rm } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { Router, type Request, type RequestHandler } from 'express';
 import formidable, { type File, type Fields, type Files } from 'formidable';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { isDatabaseConnectionLoss, withTransaction } from '../../shared/db/transaction.js';
 import { executeIdempotently } from '../../shared/db/idempotency.js';
-import { assertTransactionalWarehouseAccess, requireUjiMode } from '../../auth/data-scope.js';
+import { requireUjiMode } from '../../auth/data-scope.js';
 import { z } from 'zod';
+import { sha256, uuid, warningId } from '../../shared/identifiers.js';
 import { authCsrfMiddleware, authMiddleware } from '../../auth/auth.routes.js';
-import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
+import { allowedImportKinds, requireImportPermission } from '../../auth/permissions.js';
+import { assertCurrentSessionScope, lockCurrentSessionScope } from '../../auth/session-scope.js';
+import { lockImportAuthorization } from './import-authorization.js';
 import { AppError, BadRequestError, ConflictError, ForbiddenError } from '../../errors/app-error.js';
 import { appendAuditEvent, recordAuditEvent, AUDIT_REASON_CODES, type AuditAction, type AuditOutcome, type AuditReasonCode } from '../../audit/audit.repository.js';
 import { env } from '../../config/env.js';
@@ -21,8 +24,9 @@ import { TabularFormatError, TabularSourceAdapter } from './tabular-source-adapt
 import { assessRecovery, readRecoverySnapshot } from './recovery.js';
 import { PostgresImportStagingRepository, computeImportStageFingerprint, sourceHash } from './import-staging.repository.js';
 import { PostgresImportPreviewService } from './import-preview.service.js';
+import { readImportIssueProjection } from './import-issue-projection.js';
 import { commitDomainBatch } from './domain-commit.js';
-import { importKinds, StageError, stageMetadata, type ImportKind, type StageActor, type StageMetadata } from './staging-contract.js';
+import { importKinds, StageError, stageMetadata, type StageActor, type StageMetadata } from './staging-contract.js';
 import { isPreviewableDbStatus, toApiHistoryState } from './batch-status.js';
 
 interface UploadPayload { fields: Fields; files: Files; }
@@ -34,10 +38,7 @@ interface ImportsRouterDependencies {
   csrf: RequestHandler;
 }
 
-const useCaseByKind: Record<ImportKind, string> = {
-  EXPECTED: 'UC-01', COMMITMENT: 'UC-02', RECEIVING: 'UC-03', STOCK: 'UC-09', COUNT: 'UC-10',
-};
-const batchIdSchema = z.string().uuid();
+const batchIdSchema = uuid;
 
 function parseForm(req: Request, maxBytes: number): Promise<UploadPayload> {
   const form = formidable({
@@ -100,18 +101,36 @@ function assertMetadataMatchesFixture(metadata: StageMetadata, fixture: Record<s
   }
 }
 
-function trustedActor(req: Request): StageActor {
+function trustedActor(req: Request): StageActor & { session_id: string } {
   const session = req.authContext;
   if (!session) throw new AppError(401, 'UNAUTHORIZED', 'Sesi tidak sah atau tidak ditemukan.');
   const warehouseIds = session.actor.warehouses.map((warehouse) => warehouse.id);
-  return { actor_id: session.actor.accountId, role: session.actor.role, warehouse_ids: warehouseIds };
+  return { actor_id: session.actor.accountId, role: session.actor.role, warehouse_ids: warehouseIds,
+    session_id: session.sessionId };
 }
 
 function actorFor(req: Request, metadata: Pick<StageMetadata, 'kind' | 'warehouse_id'>): StageActor {
   const actor = trustedActor(req);
-  if (!isUseCaseRoleAllowed(useCaseByKind[metadata.kind], actor.role)) throw new ForbiddenError();
+  requireImportPermission(actor.role, metadata.kind);
   if (!actor.warehouse_ids.includes(metadata.warehouse_id)) throw new ForbiddenError('Gudang berada di luar assignment sesi.');
   return actor;
+}
+
+async function rejectUnavailableBatch(
+  client: PoolClient, actor: ReturnType<typeof trustedActor>, batchId: string, message: string,
+): Promise<never> {
+  const { rows: [disabled] } = await client.query<{ warehouse_id: string }>(
+    `SELECT warehouse_id::text FROM import_batches
+     WHERE id=$1 AND created_by=$2 AND warehouse_id=ANY($3::uuid[]) AND kind=ANY($4::text[]) AND mode='ACTUAL'`,
+    [batchId, actor.actor_id, actor.warehouse_ids, allowedImportKinds(actor.role)],
+  );
+  if (disabled) {
+    await assertCurrentSessionScope(client, {
+      sessionId: actor.session_id, accountId: actor.actor_id, role: actor.role,
+    }, { warehouse_id: disabled.warehouse_id, mode: 'UJI' });
+    throw new AppError(422, 'MODE_NOT_ENABLED', 'Mode ACTUAL tidak diizinkan.');
+  }
+  throw new AppError(404, 'NOT_FOUND', message);
 }
 
 function errorForFormidable(error: unknown): AppError {
@@ -175,7 +194,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
   router.get('/imports', dependencies.authenticate, async (req, res, next) => {
     try {
       const query = z.object({
-        kind: z.enum(importKinds), warehouse_id: z.string().uuid(), limit: z.coerce.number().int().min(1).max(50).default(20),
+        kind: z.enum(importKinds), warehouse_id: uuid, limit: z.coerce.number().int().min(1).max(50).default(20),
       }).strict().safeParse(req.query);
       if (!query.success) throw new BadRequestError('Filter riwayat impor UJI tidak valid.', 'INVALID_IMPORT_HISTORY_QUERY');
       const actor = trustedActor(req);
@@ -222,6 +241,8 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       } else if (lowerName.endsWith('.json')) {
         parsed = new FixtureSourceAdapter(metadata.kind).parsePackage(bytes, component);
         assertMetadataMatchesFixture(metadata, parsed.metadata);
+      } else if (lowerName.endsWith('.xls')) {
+        throw new AppError(422, 'SOURCE_REQUIRED', 'Kontrak sumber XLS biner belum tersedia. Pilih ekspor resmi dalam format CSV UTF-8 atau XLSX.');
       } else {
         throw new BadRequestError('Jenis file tidak didukung. Gunakan CSV UTF-8, XLSX, atau JSON fixture UJI.', 'INVALID_FILE_TYPE');
       }
@@ -230,10 +251,11 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       }
       const repository = new PostgresImportStagingRepository(dependencies.getPool());
       const idempotencyKeyHeader = req.get('idempotency-key');
-      const idempotencyKey = idempotencyKeyHeader?.trim() ? idempotencyKeyHeader.trim() : null;
-      if (idempotencyKey && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-        throw new BadRequestError('Idempotency key tidak valid.', 'INVALID_IDEMPOTENCY_KEY');
+      const parsedKey = uuid.safeParse(idempotencyKeyHeader);
+      if (idempotencyKeyHeader !== undefined && !parsedKey.success) {
+        throw new BadRequestError('Idempotency-Key wajib berupa UUID.', 'INVALID_IDEMPOTENCY_KEY');
       }
+      const idempotencyKey = parsedKey.success ? parsedKey.data : null;
       const staged = await repository.createBatch({
         actor, metadata, rows: parsed.rows, fileName,
         fileSize: file.size, sourceAdapterVersion: parsed.source_adapter_version,
@@ -296,7 +318,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       const repository = new PostgresImportStagingRepository(dependencies.getPool());
       const result = await repository.withClient(async (client) => {
         const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor);
-        if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
+        if (!batch) return rejectUnavailableBatch(client, actor, parsedBatchId.data, 'Batch UJI tidak ditemukan.');
         const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
         validationContextRef.current = { batchId: batch.batch_id, kind: batch.kind, warehouseId: batch.warehouse_id, previousState: null };
         return previews.validate(client, authorizedActor, batch.batch_id, req.correlationId);
@@ -313,7 +335,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         await recordImportAudit({
           actorId: req.authContext?.actor.accountId ?? '',
           warehouseId: context.warehouseId,
-          batchId: securityDenial ? null : context.batchId,
+          batchId: securityDenial || !context.warehouseId ? null : context.batchId,
           action: 'import.validate',
           correlationId: req.correlationId,
           outcome: securityDenial ? 'DENIED' : 'FAILURE',
@@ -332,14 +354,14 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
       if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
       const input = z.object({
-        preview_fingerprint: z.string().min(1).max(64),
-        acknowledged_warnings: z.array(z.string().min(1).max(128)).default([]),
-        warning_set_hash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+        preview_fingerprint: sha256,
+        acknowledged_warnings: z.array(warningId).max(50_000).default([]),
+        warning_set_hash: sha256.optional(),
       }).strict().safeParse(req.body);
       if (!input.success) throw new BadRequestError('Permintaan commit UJI tidak valid.', 'INVALID_COMMIT_REQUEST');
-      const idempotencyKey = req.get('idempotency-key')?.trim() ?? '';
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-        throw new BadRequestError('Idempotency-Key wajib berupa UUID v4.', 'INVALID_IDEMPOTENCY_KEY');
+      const parsedKey = uuid.safeParse(req.get('idempotency-key'));
+      if (!parsedKey.success) {
+        throw new BadRequestError('Idempotency-Key wajib berupa UUID.', 'INVALID_IDEMPOTENCY_KEY');
       }
       const actor = trustedActor(req);
       const repository = new PostgresImportStagingRepository(dependencies.getPool());
@@ -353,7 +375,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         batchId: batch.batch_id,
         previewFingerprint: input.data.preview_fingerprint,
         correlationId: req.correlationId,
-        idempotencyKey,
+        idempotencyKey: parsedKey.data,
         acknowledgeWarnings: input.data.acknowledged_warnings.length > 0,
         acknowledgedWarnings: input.data.acknowledged_warnings,
         warningSetHash: input.data.warning_set_hash,
@@ -367,11 +389,16 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
       if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
       const actor = trustedActor(req);
-      const expectedSourceHash = typeof req.query.source_hash === 'string' ? req.query.source_hash : undefined;
+      const query = z.object({ source_hash: sha256.optional() }).strict().safeParse(req.query);
+      if (!query.success) throw new BadRequestError('Filter recovery tidak valid.', 'INVALID_RECOVERY_REQUEST');
+      const expectedSourceHash = query.data.source_hash;
       const assessment = await withTransaction(dependencies.getPool(), 'REPEATABLE READ READ ONLY', async (client) => {
         const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor);
         if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
         actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
+        await assertCurrentSessionScope(client, {
+          sessionId: actor.session_id, accountId: actor.actor_id, role: actor.role,
+        }, batch);
         const now = new Date();
         return assessRecovery(await readRecoverySnapshot(client, batch, now), now, expectedSourceHash);
       });
@@ -385,12 +412,12 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
       const input = z.object({
         action: z.enum(['REVALIDATE', 'NEW_UPLOAD', 'VALIDATE', 'QUERY_STATUS']),
-        source_hash: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
+        source_hash: sha256.optional(),
       }).strict().safeParse(req.body);
       if (!input.success) throw new BadRequestError('Permintaan recovery tidak valid.', 'INVALID_RECOVERY_REQUEST');
-      const key = req.get('idempotency-key')?.trim() ?? '';
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) {
-        throw new BadRequestError('Idempotency-Key wajib berupa UUID v4.', 'INVALID_IDEMPOTENCY_KEY');
+      const parsedKey = uuid.safeParse(req.get('idempotency-key'));
+      if (!parsedKey.success) {
+        throw new BadRequestError('Idempotency-Key wajib berupa UUID.', 'INVALID_IDEMPOTENCY_KEY');
       }
       const actor = trustedActor(req);
       const result = await withTransaction(dependencies.getPool(), 'READ COMMITTED', async (client) => {
@@ -398,7 +425,9 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
         actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
         requireUjiMode(batch.mode);
-        await assertTransactionalWarehouseAccess(client, actor.actor_id, batch.warehouse_id, actor.role);
+        await lockCurrentSessionScope(client, {
+          sessionId: actor.session_id, accountId: actor.actor_id, role: actor.role,
+        }, { warehouse_id: batch.warehouse_id, mode: batch.mode });
 
         const apply = async () => {
           const now = new Date();
@@ -411,10 +440,10 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
           }
           const performed = input.data.action === 'REVALIDATE';
           const preview = performed ? await previews.persistRevision(client, actor, batch, req.correlationId, true) : undefined;
-          await appendAuditEvent(client, {
+          if (preview) await appendAuditEvent(client, {
             actorId: actor.actor_id, warehouseId: batch.warehouse_id, mode: 'UJI', batchId: batch.batch_id,
-            action: 'import.recovery', correlationId: req.correlationId, outcome: performed ? 'SUCCESS' : 'CANCELLED',
-            contextSafe: { outcome: assessment.outcome, action: input.data.action, preview_revision_id: preview?.preview_revision_id ?? null },
+            action: 'import.recovery', correlationId: req.correlationId, outcome: 'SUCCESS',
+            contextSafe: { outcome: assessment.outcome, action: input.data.action, preview_revision_id: preview.preview_revision_id },
           });
           return { ...assessment, performed, ...(preview ? { preview } : {}) };
         };
@@ -422,15 +451,19 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         if (input.data.action !== 'REVALIDATE') return { result: await apply(), replayed: false };
         return executeIdempotently(client, {
           actorId: actor.actor_id, warehouseId: batch.warehouse_id, mode: batch.mode, operation: 'import.recovery',
-          key, requestFields: [batch.batch_id, input.data.action, input.data.source_hash ?? ''], retainCompleted: true,
-        }, (payload) => payload.batch_id === batch.batch_id && payload.performed === true &&
-          (!input.data.source_hash || payload.source_hash === input.data.source_hash), apply);
+          key: parsedKey.data, requestFields: [batch.batch_id, input.data.action, input.data.source_hash ?? ''], retainCompleted: true,
+        }, () => false, apply);
       });
       res.status(result.result.performed ? 200 : 202).json({
         data: { ...result.result, ...(result.replayed ? { replayed: true } : {}) },
         meta: { correlation_id: req.correlationId },
       });
-    } catch (error) { next(error); }
+    } catch (error) {
+      if (isDatabaseConnectionLoss(error)) {
+        return next(new AppError(503, 'OUTCOME_UNKNOWN', 'Hasil recovery belum diketahui. Gunakan Idempotency-Key yang sama.'));
+      }
+      next(error);
+    }
   });
 
   router.post('/imports/:batchId/cancellation', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
@@ -453,15 +486,11 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         await client.query('BEGIN');
         try {
           const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor, true);
-          if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
+          if (!batch) return await rejectUnavailableBatch(client, actor, parsedBatchId.data, 'Batch UJI tidak ditemukan.');
           cancellationContextRef.current = { batchId: batch.batch_id, kind: batch.kind, warehouseId: batch.warehouse_id, previousState: batch.status };
           if (batch.mode !== 'UJI') throw new AppError(422, 'MODE_NOT_ENABLED', 'Mode ACTUAL tidak diizinkan.');
-          await PostgresImportStagingRepository.assertTransactionalAuthorization(
-            client,
-            actor.actor_id,
-            batch.warehouse_id,
-          );
-          const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
+          await lockImportAuthorization(client, actor, batch);
+          const authorizedActor = actor;
           if (batch.status === 'CANCELLED') {
             await client.query('COMMIT');
             return { batch_id: batch.batch_id, state: 'CANCELLED' as const };
@@ -502,6 +531,9 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       if (isDatabaseConnectionLoss(error)) {
         return next(new AppError(503, 'OUTCOME_UNKNOWN', 'Hasil pembatalan belum diketahui. Periksa status batch.'));
       }
+      if ((error as { constraint?: string } | null)?.constraint === 'ck_import_correction_replacement') {
+        return next(new ConflictError('Batalkan permintaan koreksi untuk melepas batch pengganti.', 'STATE_CONFLICT'));
+      }
       const context = cancellationContextRef.current;
       if (context) {
         const securityDenial = error instanceof ForbiddenError
@@ -510,20 +542,43 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         await recordImportAudit({
           actorId: req.authContext?.actor.accountId ?? '',
           warehouseId: context.warehouseId,
-          batchId: securityDenial ? null : context.batchId,
+          batchId: securityDenial || !context.warehouseId ? null : context.batchId,
           action: 'import.cancel',
           correlationId: req.correlationId,
           outcome: auditOutcome,
           reasonCode: securityDenial ? 'ACCESS_DENIED' : reasonCodeForError(error),
           contextSafe: {
             kind: context.kind,
-            ...(securityDenial ? {} : { batch_id: context.batchId }),
+            ...(securityDenial || !context.warehouseId ? {} : { batch_id: context.batchId }),
             previous_state: context.previousState,
           },
         });
       }
       next(error);
     }
+  });
+
+  router.get('/imports/:batchId/issues', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const batchId = batchIdSchema.safeParse(req.params.batchId);
+      const query = z.object({ preview_revision_id: batchIdSchema.optional(),
+        comparison_fingerprint: sha256.optional(),
+        offset: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
+        limit: z.coerce.number().int().min(1).max(200).default(50),
+      }).strict().refine((input) => input.offset === 0 || input.preview_revision_id !== undefined).safeParse(req.query);
+      if (!batchId.success || !query.success) throw new BadRequestError('Filter isu impor tidak valid.', 'INVALID_IMPORT_ISSUE_QUERY');
+      const actor = trustedActor(req);
+      const result = await withTransaction(dependencies.getPool(), 'REPEATABLE READ READ ONLY', async (client) => {
+        const batch = await PostgresImportStagingRepository.findOwnedBatch(client, batchId.data, actor);
+        if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
+        requireImportPermission(actor.role, batch.kind);
+        await assertCurrentSessionScope(client, { sessionId: actor.session_id, accountId: actor.actor_id,
+          role: actor.role }, batch);
+        return readImportIssueProjection(client, batch, query.data.preview_revision_id, query.data.offset, query.data.limit,
+          query.data.comparison_fingerprint);
+      });
+      res.json({ data: result, meta: { correlation_id: req.correlationId } });
+    } catch (error) { next(error); }
   });
 
   router.get('/imports/:batchId/preview', dependencies.authenticate, async (req, res, next) => {
@@ -534,7 +589,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       const result = await repository.withClient(async (client) => {
         const actor = trustedActor(req);
         const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor);
-        if (!batch) throw new AppError(404, 'NOT_FOUND', 'Preview UJI tidak ditemukan.');
+        if (!batch) return rejectUnavailableBatch(client, actor, parsedBatchId.data, 'Preview UJI tidak ditemukan.');
         const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
         return previews.getPreview(client, authorizedActor, batch.batch_id);
       });

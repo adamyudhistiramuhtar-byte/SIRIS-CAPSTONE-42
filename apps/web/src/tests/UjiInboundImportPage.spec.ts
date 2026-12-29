@@ -117,7 +117,7 @@ describe('ImportWorkflowPanel', () => {
     expect(wrapper.text()).toContain('UJI-SRC-EXP-001');
     expect(wrapper.text()).toContain('Preview tersimpan');
     expect(wrapper.text()).toContain('Tercatat');
-    expect(wrapper.text()).toContain('Commit: dinonaktifkan');
+    expect(wrapper.text()).toContain('Penyimpanan tersedia setelah pratinjau memenuhi syarat.');
     expect(wrapper.text()).toContain('UJI-IN-001');
     expect(wrapper.text()).toContain('Referensi sumber sudah ada.');
     expect(wrapper.findAll('button').some((item) => item.text().includes('Simpan data UJI'))).toBe(false);
@@ -252,9 +252,9 @@ describe('ImportWorkflowPanel', () => {
     if (stale) {
       expect(wrapper.text()).toContain('Jalankan validasi ulang');
       expect(wrapper.findAll('button').some((item) => item.text().includes('Simpan data UJI'))).toBe(false);
-      expect(wrapper.text()).not.toContain('tercatat COMMITTED');
+      expect(wrapper.text()).not.toContain('Data UJI tersimpan');
     } else {
-      expect(wrapper.text()).toContain('COMMITTED');
+      expect(wrapper.text()).toContain('Data UJI tersimpan');
     }
     wrapper.unmount();
   });
@@ -309,7 +309,7 @@ describe('ImportWorkflowPanel', () => {
     await flushPromises();
     expect(post.mock.calls.filter(([path]) => path.endsWith('/commit'))).toHaveLength(1);
     expect(post.mock.calls[2][1]).toEqual({ preview_fingerprint: preview.fingerprint, warning_set_hash: preview.warning_set_hash });
-    expect(wrapper.text()).toContain('120 baris domain');
+    expect(wrapper.text()).toContain('120 baris');
   });
 
   it('memulihkan preview stale, mewajibkan konfirmasi baru dan mengirim sidik revisi baru', async () => {
@@ -374,12 +374,12 @@ describe('ImportWorkflowPanel', () => {
     await action(wrapper, 'Simpan data UJI').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Hasil commit belum diketahui');
-    expect(wrapper.text()).not.toContain('tercatat COMMITTED');
-    await action(wrapper, 'Coba ulang commit yang sama').trigger('click');
+    expect(wrapper.text()).not.toContain('Data UJI tersimpan');
+    await action(wrapper, 'Ulangi penyimpanan yang sama').trigger('click');
     await flushPromises();
     expect(post.mock.calls[3][1]).toEqual(post.mock.calls[2][1]);
     expect(idempotencyKeyOf(post, 3)).toBe(idempotencyKeyOf(post, 2));
-    expect(wrapper.text()).toContain('tercatat COMMITTED');
+    expect(wrapper.text()).toContain('Data UJI tersimpan');
   });
 
   it('retry memakai ulang kunci yang sama untuk submission logis yang sama', async () => {

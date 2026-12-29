@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useScopeRequests } from '../shared/composables/useScopeRequests';
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import AuditLineagePanel from '../components/patterns/AuditLineagePanel.vue';
 import { AlertCircle, LoaderCircle, RefreshCw } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../shared/api/client';
@@ -21,6 +22,9 @@ interface AuditEvent {
   batch_ids?: string[];
   run_id?: string | null;
   evidence_id?: string | null;
+  case_id?: string | null;
+  correction_id?: string | null;
+  recommendation_id?: string | null;
   rules_version?: string | null;
   warehouse_id: string | null;
   batch_id: string | null;
@@ -33,13 +37,18 @@ interface AuditEvent {
 }
 
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
+const route = useRoute();
+const linkedWarehouse = route?.query.warehouse_id;
+const validLinkScope = !linkedWarehouse || linkedWarehouse === warehouseId.value;
 const events = ref<AuditEvent[]>([]);
-const action = ref('');
+const action = ref(validLinkScope && (route.query.action === 'kpi.propose' || route.query.action === 'kpi.decide') ? route.query.action : '');
 const outcome = ref('');
 const from = ref('');
 const to = ref('');
-const entityType = ref('');
-const entityId = ref('');
+const linkedEntity = validLinkScope && typeof route?.query.entity_type === 'string' &&
+  ['RUN', 'EVIDENCE', 'CASE', 'CORRECTION', 'RECOMMENDATION'].includes(route.query.entity_type) && typeof route.query.entity_id === 'string';
+const entityType = ref(linkedEntity ? String(route.query.entity_type) : '');
+const entityId = ref(linkedEntity ? String(route.query.entity_id) : '');
 type Target = { key: 'batch_id' | 'run_id' | 'evidence_id'; id: string };
 const target = ref<Target | null>(null);
 const period = ref<{ from?: string; to?: string; outcome?: string }>({});
@@ -52,7 +61,8 @@ function close() {
   target.value = null;
   void nextTick(() => trigger?.focus());
 }
-const batchId = ref('');
+const batchId = ref(validLinkScope && typeof route?.query.batch_id === 'string' ? route.query.batch_id : '');
+const actorId = ref('');
 const correlationId = ref('');
 const loading = ref(false);
 const error = ref('');
@@ -65,7 +75,7 @@ function messageFor(errorValue: unknown) {
   if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses riwayat aktivitas sistem ditolak untuk role atau gudang sesi ini.';
   if (errorValue instanceof ApiClientError && errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat riwayat aktivitas sistem.';
   if (errorValue instanceof ApiClientError && errorValue.code === 'INVALID_CURSOR') return 'Halaman sudah berubah. Muat ulang dari halaman pertama.';
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 400) return 'Filter riwayat aktivitas tidak valid. Periksa format UUID pada ID batch atau Correlation ID, lalu coba kembali.';
+  if (errorValue instanceof ApiClientError && errorValue.statusCode === 400) return 'Periksa rentang tanggal serta format UUID pada filter referensi riwayat aktivitas.';
   return 'Riwayat aktivitas sistem UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
 }
 
@@ -75,6 +85,7 @@ const scoped = useScopeRequests(() => {
   appliedFilters = {};
   hasMore.value = false;
   batchId.value = '';
+  actorId.value = '';
   from.value = '';
   to.value = '';
   action.value = '';
@@ -114,6 +125,7 @@ async function loadEvents(append = false) {
         entity_type: entityType.value || undefined,
         entity_id: entityType.value ? entityId.value.trim() || undefined : undefined,
         batch_id: batchId.value.trim() || undefined,
+        actor_id: actorId.value.trim() || undefined,
         correlation_id: correlationId.value.trim() || undefined,
         limit: 50,
       };
@@ -155,16 +167,46 @@ function safeContext(event: AuditEvent): string {
     .join(' · ');
 }
 function related(event: AuditEvent): Target[] {
+  // The frozen lineage endpoint still requires the Warehouse UC-15 actor.
+  if (sessionStore.state.role !== 'WAREHOUSE') return [];
   const targets: Target[] = [...new Set(event.batch_ids ?? (event.batch_id ? [event.batch_id] : []))]
     .map((id) => ({ id, key: 'batch_id' }));
   if (event.evidence_id) targets.unshift({ key: 'evidence_id', id: event.evidence_id });
   if (event.run_id) targets.unshift({ key: 'run_id', id: event.run_id });
   return targets;
 }
+function purchasingReference(event: AuditEvent) {
+  if (sessionStore.state.role !== 'PURCHASING') return null;
+  const query = { warehouse_id: event.warehouse_id };
+  if (event.correction_id && sessionStore.hasPermission('correction.request')) {
+    return { path: '/purchasing/corrections/' + event.correction_id, query };
+  }
+  if (event.recommendation_id && sessionStore.hasPermission('recommendation.respond')) {
+    return { path: '/purchasing/recommendations/' + event.recommendation_id, query };
+  }
+  if (event.case_id && sessionStore.hasPermission('case.read')) return { path: '/purchasing/supplier-cases/' + event.case_id, query };
+  return null;
+}
 function outcomeClass(outcome: string): string {
   if (outcome === 'SUCCESS') return 'border-siris-success bg-siris-success-bg text-siris-success';
   if (outcome === 'PENDING' || outcome === 'REPLAYED' || outcome === 'CANCELLED') return 'border-siris-info bg-siris-info-bg text-siris-info';
   return 'border-siris-danger bg-siris-danger-bg text-siris-danger';
+}
+
+const workflowActions = {
+  'correction.request': 'Pengajuan koreksi', 'correction.revise': 'Penggantian draf koreksi',
+  'correction.review': 'Keputusan Management atas koreksi', 'correction.apply': 'Penerapan koreksi', 'correction.cancel': 'Pembatalan koreksi',
+  'case.create': 'Pembukaan kasus', 'case.action': 'Tindak lanjut kasus',
+  'case.damage.report': 'Laporan barang rusak', 'case.damage.revise': 'Revisi laporan kerusakan',
+  'case.disposition.decide': 'Keputusan disposisi Purchasing', 'case.disposition.execute': 'Pelaksanaan disposisi',
+  'case.return.track': 'Pembaruan retur', 'case.damage.verify': 'Verifikasi barang rusak',
+  'recommendation.assign': 'Penugasan Management', 'recommendation.respond': 'Tindak lanjut penugasan',
+  'recommendation.verify': 'Hasil pemeriksaan Management', 'notification.mark_read': 'Notifikasi ditandai dibaca',
+  'kpi.propose': 'Usulan kebijakan KPI', 'kpi.decide': 'Keputusan kebijakan KPI',
+} as const;
+
+function activityLabel(action: string) {
+  return workflowActions[action as keyof typeof workflowActions] ?? actionLabel(action);
 }
 
 onMounted(() => { void loadEvents(); });
@@ -205,7 +247,11 @@ onMounted(() => { void loadEvents(); });
             <option value="IMPORT_VALIDATED">Validasi impor (format lama)</option>
             <option value="IMPORT_COMMITTED">Simpan data impor (format lama)</option>
             <option value="IMPORT_CANCELLED">Batalkan impor (format lama)</option>
+            <option v-for="(label, code) in workflowActions" :key="code" :value="code">{{ label }}</option>
           </select>
+        </label>
+        <label class="grid gap-1 text-sm text-siris-ink">ID pengguna
+          <input v-model="actorId" maxlength="36" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3" placeholder="UUID pengguna (opsional)">
         </label>
         <label class="text-sm text-siris-ink">
           Hasil
@@ -253,7 +299,9 @@ onMounted(() => { void loadEvents(); });
             v-model="entityType"
             class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
-            <option value="">Semua entitas</option><option value="RUN">Run rekonsiliasi</option><option value="EVIDENCE">Bukti kartu stok</option>
+            <option value="">Semua entitas</option><option value="RUN">Run rekonsiliasi</option><option value="EVIDENCE">Bukti</option>
+            <option value="CASE">Kasus</option><option value="CORRECTION">Permintaan koreksi</option>
+            <option value="RECOMMENDATION">Penugasan Management</option>
           </select>
         </label>
         <label
@@ -316,7 +364,7 @@ onMounted(() => { void loadEvents(); });
       >
         <table class="min-w-full text-left text-sm">
           <caption class="sr-only">
-            Event audit UJI pada gudang aktif
+            Riwayat Aktivitas Operasional Gudang Aktif
           </caption>
           <thead class="bg-siris-canvas text-sm text-siris-ink">
             <tr>
@@ -373,9 +421,9 @@ onMounted(() => { void loadEvents(); });
               >
                 {{ actorLabel(event) }}
               </td>
-              <td class="px-3 py-3 font-medium">
-                {{ actionLabel(event.action) }}
-              </td>
+              <th scope="row" class="px-3 py-3 font-medium">
+                {{ activityLabel(event.action) }}
+              </th>
               <td class="px-3 py-3">
                 {{ moduleLabel(event.action) }}
               </td>
@@ -400,6 +448,7 @@ onMounted(() => { void loadEvents(); });
                     {{ relatedTarget.key === 'run_id' ? 'Run' : relatedTarget.key === 'batch_id' ? 'Batch' : 'Bukti' }} {{ shortId(relatedTarget.key === 'run_id' ? 'RUN' : relatedTarget.key === 'batch_id' ? 'BAT' : 'EV', relatedTarget.id) }}
                   </button>
                 </template>
+                <RouterLink v-else-if="purchasingReference(event)" :to="purchasingReference(event)!" class="text-siris-primary underline">Buka riwayat workflow</RouterLink>
                 <p
                   v-else-if="event.association_status === 'UNKNOWN'"
                   class="text-siris-muted"

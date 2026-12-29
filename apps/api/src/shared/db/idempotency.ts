@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { ConflictError } from '../../errors/app-error.js';
+import type { WorkflowAuditAction } from '../../audit/audit.repository.js';
 
-type Operation = 'import.commit' | 'import.recovery' | 'reconciliation.create';
+type Operation = WorkflowAuditAction | 'import.recovery' | 'reconciliation.create' | 'report.create';
 
-interface IdempotentRequest {
+export interface IdempotentRequest {
   actorId: string;
   warehouseId: string;
   mode: 'UJI' | 'ACTUAL';

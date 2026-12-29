@@ -4,9 +4,11 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { AlertCircle, ChevronDown, ChevronUp, History, LoaderCircle, RefreshCw } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
+import TargetEvidencePanel from '../../components/warehouse/TargetEvidencePanel.vue';
 import { sessionStore } from '../../shared/session/session-context';
 import {
   formatDateTime,
+  formatQuantity,
   formatSignedQuantity,
   reconciliationStatusLabel,
   shortId,
@@ -43,6 +45,7 @@ interface RunsResponse {
 }
 
 interface RunLine {
+  line_id: string;
   material_id: string;
   material_code: string | null;
   material_name: string | null;
@@ -52,6 +55,11 @@ interface RunLine {
   count_line_id: string | null;
   stock_source_row_id?: string | null;
   count_source_row_id?: string | null;
+  system_quantity: string | null;
+  physical_quantity: string | null;
+  stock_uom: string | null;
+  count_uom: string | null;
+  case_id: string | null;
 }
 
 interface RunDetailResponse extends RunSource {
@@ -61,6 +69,7 @@ interface RunDetailResponse extends RunSource {
   count_session_id: string;
   rule_version: string;
   created_at: string;
+  created_by: string;
   lines: RunLine[];
   next_cursor: string | null;
   data_status: string;
@@ -70,6 +79,18 @@ const route = useRoute();
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
 const linkScopeMatches = computed(() => !route?.query.warehouse_id || route.query.warehouse_id === warehouseId.value);
 const linkedRunId = computed(() => linkScopeMatches.value && typeof route?.query.run_id === 'string' ? route.query.run_id : '');
+const materialCode = ref(linkScopeMatches.value && typeof route?.query.material_code === 'string' ? route.query.material_code : '');
+const appliedMaterial = ref('');
+const lineStatus = ref('');
+const lineUom = ref('');
+let detailFilters: { material_code?: string; status?: string; uom?: string } = {};
+const lineStatuses = ['MATCHED', 'DISCREPANCY', 'COUNT_MISSING', 'NOT_COUNTED', 'STOCK_MISSING', 'UOM_MISMATCH', 'OUTSIDE_COUNT_POPULATION'];
+const selectedEvidence = ref<RunLine | null>(null);
+const canInvestigate = computed(() => sessionStore.state.role === 'WAREHOUSE' && sessionStore.hasPermission('case.investigate') && sessionStore.hasPermission('reconciliation.write'));
+const managementCase = computed(() => sessionStore.state.role === 'MANAGEMENT' && sessionStore.hasPermission('reconciliation.summary.read'));
+const canReadCase = computed(() => managementCase.value || sessionStore.state.role === 'WAREHOUSE' && sessionStore.hasPermission('case.read'));
+const casePath = computed(() => managementCase.value ? '/management/discrepancies' : '/inventory/discrepancy-cases');
+const canReadEvidence = computed(() => sessionStore.state.role === 'WAREHOUSE' && sessionStore.hasPermission('inventory.evidence.access'));
 const runs = ref<RunItem[]>([]);
 const nextCursor = ref<string | null>(null);
 const loading = ref(false);
@@ -122,6 +143,8 @@ const scoped = useScopeRequests(() => {
   loadingMore.value = false;
   fromDate.value = '';
   toDate.value = '';
+  materialCode.value = '';
+  selectedEvidence.value = null;
   void load();
 });
 
@@ -138,9 +161,11 @@ async function load() {
   loading.value = true;
   error.value = '';
   selected.value = null;
+  selectedEvidence.value = null;
   detailError.value = '';
   appliedFrom.value = fromDate.value;
   appliedTo.value = toDate.value;
+  appliedMaterial.value = materialCode.value.trim();
   try {
     const response = await apiClient.get<RunsResponse>('/inventory/reconciliations', {
       params: {
@@ -148,6 +173,7 @@ async function load() {
         mode: sessionStore.state.mode,
         from: appliedFrom.value || undefined,
         to: appliedTo.value || undefined,
+        material_code: appliedMaterial.value || undefined,
         limit: 20,
       },
       responseFormat: 'envelope', signal: request.signal,
@@ -177,6 +203,7 @@ async function loadMore() {
         mode: sessionStore.state.mode,
         from: appliedFrom.value || undefined,
         to: appliedTo.value || undefined,
+        material_code: appliedMaterial.value || undefined,
         cursor: nextCursor.value,
         limit: 20,
       },
@@ -198,6 +225,8 @@ function toggleDetail(run: RunItem) {
   if (selected.value?.run_id === run.id) {
     closeDetail();
   } else if (run.warehouse_id === warehouseId.value) {
+    lineStatus.value = '';
+    lineUom.value = '';
     void openDetail(run.id);
   }
 }
@@ -206,19 +235,24 @@ function closeDetail() {
   scoped.cancel('detail');
   detailLoadingId.value = null;
   selected.value = null;
+  selectedEvidence.value = null;
   detailError.value = '';
 }
 
 async function openDetail(runId: string, append = false) {
   if (!warehouseId.value || !runId || (append && (!selected.value?.next_cursor || detailLoadingId.value))) return;
   const current = selected.value;
-  if (!append) selected.value = null;
+  if (!append) {
+    selected.value = null;
+    selectedEvidence.value = null;
+    detailFilters = { material_code: appliedMaterial.value || undefined, status: lineStatus.value || undefined, uom: lineUom.value.trim() || undefined };
+  }
   detailError.value = '';
   const request = scoped.start('detail');
   detailLoadingId.value = runId;
   try {
     const response = await apiClient.get<RunDetailResponse>(`/inventory/reconciliations/${encodeURIComponent(runId)}`, {
-      params: { limit: 100, mode: sessionStore.state.mode, cursor: append ? current?.next_cursor ?? undefined : undefined },
+      params: { ...detailFilters, limit: 100, mode: sessionStore.state.mode, cursor: append ? current?.next_cursor ?? undefined : undefined },
       responseFormat: 'envelope', signal: request.signal,
     });
     if (!request.current()) return;
@@ -278,6 +312,9 @@ onMounted(() => {
       </div>
 
       <div class="flex flex-wrap items-end gap-3 rounded-lg border border-siris-border bg-siris-canvas p-3">
+        <label class="grid gap-1 text-sm">Kode barang
+          <input v-model="materialCode" maxlength="128" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3">
+        </label>
         <label class="flex flex-col gap-1 text-sm text-siris-ink">
           <span>Dari tanggal</span>
           <input
@@ -557,6 +594,16 @@ onMounted(() => {
             </dd>
           </div>
         </dl>
+        <div v-if="sessionStore.state.role === 'WAREHOUSE' || managementCase" class="flex flex-wrap gap-3 text-sm">
+          <RouterLink v-if="canReadCase" :to="{ path: casePath, query: { run_id: selected.run_id, warehouse_id: warehouseId } }"
+            class="text-siris-primary underline">Lihat kasus selisih untuk hasil ini</RouterLink>
+          <RouterLink v-if="selected.stock_batch_id && sessionStore.hasPermission('correction.request')"
+            :to="{ path: '/corrections/new', query: { warehouse_id: warehouseId, kind: 'STOCK', source_batch_id: selected.stock_batch_id } }"
+            class="text-siris-primary underline">Tinjau koreksi saldo milik saya</RouterLink>
+          <RouterLink v-if="selected.count_batch_id && sessionStore.hasPermission('correction.request')"
+            :to="{ path: '/corrections/new', query: { warehouse_id: warehouseId, kind: 'COUNT', source_batch_id: selected.count_batch_id } }"
+            class="text-siris-primary underline">Tinjau koreksi hitung fisik milik saya</RouterLink>
+        </div>
         <p
           v-if="selected.source_revision_status"
           class="text-sm text-siris-muted"
@@ -569,6 +616,17 @@ onMounted(() => {
         >
           Urutan commit historis belum terverifikasi.
         </p>
+        <form class="flex flex-wrap items-end gap-3" @submit.prevent="openDetail(selected.run_id)">
+          <label class="grid gap-1 text-sm">Status baris
+            <select v-model="lineStatus" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2">
+              <option value="">Semua status</option><option v-for="status in lineStatuses" :key="status" :value="status">{{ reconciliationStatusLabel(status) }}</option>
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">Satuan
+            <input v-model="lineUom" maxlength="32" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3">
+          </label>
+          <button type="submit" class="min-h-9 rounded-lg border border-siris-primary px-3 font-semibold text-siris-primary">Terapkan filter baris</button>
+        </form>
         <div class="flex gap-3">
           <button
             v-if="selected.next_cursor"
@@ -592,7 +650,7 @@ onMounted(() => {
           v-if="selected.lines.length === 0"
           class="rounded-lg border border-dashed border-siris-border bg-siris-card p-4 text-sm text-siris-muted"
         >
-          Run ini tidak memiliki baris material.
+          Tidak ada baris material yang cocok pada hasil ini.
         </div>
         <div
           v-else
@@ -632,14 +690,15 @@ onMounted(() => {
                   scope="col"
                   class="px-3 py-3 font-bold"
                 >
-                  Baris stok / hitung
+                  Saldo sistem / hitung fisik
                 </th>
+                <th v-if="canReadCase || canReadEvidence" scope="col" class="px-3 py-3 font-bold">Kasus dan bukti</th>
               </tr>
             </thead>
             <tbody>
               <tr
                 v-for="line in selected.lines"
-                :key="line.material_id"
+                :key="line.line_id"
                 class="border-t border-siris-border transition-colors hover:bg-siris-canvas"
               >
                 <td class="px-3 py-3 font-mono text-xs">
@@ -654,16 +713,30 @@ onMounted(() => {
                   </span>
                 </td>
                 <td class="px-3 py-3 text-right tabular-nums">
-                  {{ formatSignedQuantity(line.variance) }}
+                  {{ formatSignedQuantity(line.variance, line.stock_uom ?? line.count_uom) }}
                 </td>
-                <td class="px-3 py-3 font-mono text-xs text-siris-muted">
-                  {{ line.stock_line_id ? shortId('STK', line.stock_line_id) : '—' }} /
-                  {{ line.count_line_id ? shortId('CNT', line.count_line_id) : '—' }}
+                <td class="px-3 py-3">
+                  {{ formatQuantity(line.system_quantity, line.stock_uom) }} / {{ formatQuantity(line.physical_quantity, line.count_uom) }}
+                  <span class="block text-xs text-siris-muted">{{ shortId('STK', line.stock_line_id) }} / {{ shortId('CNT', line.count_line_id) }}</span>
+                </td>
+                <td v-if="canReadCase || canReadEvidence" class="space-y-1 px-3 py-3">
+                  <RouterLink v-if="canReadCase && line.case_id" :to="{ path: casePath + '/' + line.case_id, query: { warehouse_id: warehouseId } }"
+                    class="block text-siris-primary underline">Lihat investigasi</RouterLink>
+                  <RouterLink v-else-if="canInvestigate && line.status === 'DISCREPANCY' && selected.created_by === sessionStore.state.accountId"
+                    :to="{ path: '/inventory/discrepancy-cases/new', query: { run_id: selected.run_id, line_id: line.line_id, material_code: line.material_code, warehouse_id: warehouseId } }"
+                    class="block text-siris-primary underline">Buka investigasi</RouterLink>
+                  <button v-if="canReadEvidence && (line.stock_line_id || line.count_line_id)" type="button" class="text-siris-primary underline"
+                    @click="selectedEvidence = selectedEvidence?.line_id === line.line_id ? null : line">{{ selectedEvidence?.line_id === line.line_id ? 'Tutup bukti' : 'Buka bukti' }}</button>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
+        <template v-if="selectedEvidence && canReadEvidence">
+          <h4 class="font-bold">Bukti sumber {{ selectedEvidence.material_code }}</h4>
+          <TargetEvidencePanel v-if="selectedEvidence.stock_line_id" :key="selectedEvidence.stock_line_id" :target="{ field: 'stock_line_id', id: selectedEvidence.stock_line_id }" :allow-upload="true" />
+          <TargetEvidencePanel v-if="selectedEvidence.count_line_id" :key="selectedEvidence.count_line_id" :target="{ field: 'count_line_id', id: selectedEvidence.count_line_id }" :allow-upload="true" />
+        </template>
         <p
           v-if="selected.next_cursor"
           class="text-xs text-siris-muted"

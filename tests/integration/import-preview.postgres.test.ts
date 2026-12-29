@@ -80,9 +80,6 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .field('metadata', JSON.stringify(requestMetadata))
         .attach('file', bytes, 'expected.proposed-0.1.json');
       expect(productionDenied.status).toBe(403);
-      const purchasingAuditDenied = await request(app).get(`/api/v1/audit/events?warehouse_id=${purchasing.warehouseIds[0]}`)
-        .set('Cookie', purchasing.cookie);
-      expect(purchasingAuditDenied.status).toBe(403);
 
       const wrongWarehouseMetadata = {
         ...requestMetadata,
@@ -114,6 +111,10 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       expect(warehouseAudit.body.data.events).toEqual(expect.arrayContaining([
         expect.objectContaining({ action: 'import.stage', outcome: 'SUCCESS', batch_id: batchId }),
       ]));
+      const purchasingAudit = await request(app).get(`/api/v1/audit/events?warehouse_id=${sharedWarehouseId}&correlation_id=${staged.body.data.correlation_id}`)
+        .set('Cookie', purchasing.cookie);
+      expect(purchasingAudit.status).toBe(200);
+      expect(purchasingAudit.body.data.events).toEqual(warehouseAudit.body.data.events);
 
       const persisted = await getDbPool().query(
         `SELECT b.id, b.created_by, b.warehouse_id, b.source_hash, b.row_count,
@@ -201,11 +202,16 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       expect(revisions.rows.map((row) => row.fingerprint)).toEqual([
         validation.body.data.fingerprint, refreshed.body.data.fingerprint,
       ]);
-      // The current-issues projection follows the newest preview, with both immutable revisions retained.
+      // Both preview revisions retain their own issue projection.
       const retainedIssues = await getDbPool().query(
-        'SELECT count(*)::int AS total FROM validation_issues WHERE batch_id=$1', [batchId],
+        `SELECT issue_payload->>'preview_revision_id' AS revision_id,count(*)::int AS total
+         FROM validation_issues WHERE batch_id=$1 GROUP BY issue_payload->>'preview_revision_id'`, [batchId],
       );
-      expect(retainedIssues.rows[0]?.total).toBe((refreshed.body.data.issues as unknown[]).length);
+      expect(retainedIssues.rows).toEqual(expect.arrayContaining([
+        {revision_id:validation.body.data.preview_revision_id,total:validation.body.data.issues.length},
+        {revision_id:refreshed.body.data.preview_revision_id,total:refreshed.body.data.issues.length},
+      ]));
+      expect(retainedIssues.rows).toHaveLength(2);
       const validateAuditCount = await getDbPool().query(
         "SELECT count(*)::int AS total FROM audit_events WHERE batch_id=$1 AND action='import.validate'", [batchId],
       );
@@ -241,6 +247,10 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .set(csrfHeaders(purchasing)).send({ reason: 'uji mode guard' });
       expect(actualCancellation.status).toBe(422);
       expect(actualCancellation.body.error.code).toBe('MODE_NOT_ENABLED');
+      const hiddenActual = await request(app).get(`/api/v1/imports/${actual.id}/preview`).set('Cookie', warehouse.cookie);
+      expect(hiddenActual.status).toBe(404);
+      const actualAuditLinks = await getDbPool().query('SELECT 1 FROM audit_events WHERE batch_id=$1', [actual.id]);
+      expect(actualAuditLinks.rowCount).toBe(0);
 
       const wrongOwner = await request(app).get(`/api/v1/imports/${batchId}/preview`)
         .set('Cookie', management.cookie);

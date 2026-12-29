@@ -39,6 +39,26 @@ const cutoff = '40000000-0000-4000-8000-000000000001';
 const otherCutoff = '40000000-0000-4000-8000-000000000003';
 const finalizationGate = join(process.env.PRIVATE_STORAGE_ROOT, 'phase11-release-finalize');
 const timings = [];
+const captures = [];
+const captureDirectory = process.env.SIRIS_PHASE15_SMOKE_EVIDENCE;
+const candidate = process.env.SIRIS_PHASE15_CANDIDATE;
+if (captureDirectory) {
+  assert.match(candidate, /^[a-f0-9]{64}$/);
+  await mkdir(captureDirectory, { mode: 0o700, recursive: true });
+}
+async function captureSmoke(page, role, plan, name, state, warehouseId = warehouse) {
+  if (!captureDirectory) return;
+  const id = `UJI-WF-${String(captures.length + 1).padStart(3, '0')}`;
+  const filename = `${role}_${id}_${name}_${state}.png`;
+  const route = new URL(page.url());
+  const size = page.viewportSize();
+  await page.screenshot({ path: join(captureDirectory, filename), fullPage: true, animations: 'disabled' });
+  captures.push({ id, role, plan, name, state, filename, route: route.pathname + route.search,
+    size: size.width >= 1024 ? 'desktop' : size.width >= 600 ? 'tablet' : 'mobile',
+    width: size.width, height: size.height, candidate, warehouse: warehouseId === warehouse ? 'Frontend UJI A' : 'Frontend UJI B',
+    timestamp: new Date().toISOString(), status: 'PASS' });
+}
+const importPlan = { expected: 'S-04', commitment: 'S-05', receiving: 'S-06', stock: 'S-12', count: 'S-13' };
 const exportDirectory = process.env.SIRIS_UAT_EXPORT_DIR;
 const exportedSources = [];
 if (exportDirectory) {
@@ -199,6 +219,8 @@ try {
         if (kind === 'count') await page.getByLabel('Revisi saldo stok').fill(importBasis.revision);
       }
     }
+    const role = ['expected', 'commitment'].includes(kind) ? 'PURCHASING' : 'WAREHOUSE';
+    await captureSmoke(page, role, importPlan[kind], kind, 'source-selected', warehouseId);
     const staged = waitApi('/imports', 'POST');
     await button('Unggah untuk diperiksa').click();
     const stagedResponse = await measure(`stage-${kind}-${format}`, staged);
@@ -218,6 +240,8 @@ try {
     assert.equal(preview.status, invalid ? 'INVALID' : 'VALID');
     assert.ok(preview.preview_revision_id);
     if (inspect) await inspect(preview);
+    if (captureDirectory) await page.getByText('Preview tersimpan', { exact: true }).first().waitFor();
+    await captureSmoke(page, role, importPlan[kind], kind, invalid ? 'invalid' : preview.warning_count ? 'warning' : 'valid', warehouseId);
     if (invalid) {
       assert.ok(preview.error_count > 0);
       assert.equal(await button('Simpan data UJI').count() === 0 || await button('Simpan data UJI').isDisabled(), true);
@@ -229,6 +253,7 @@ try {
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Periksa lagi', exact: true }).waitFor();
       assert.ok(await dialog.evaluate((element) => element.contains(document.activeElement)));
+      await captureSmoke(page, role, 'S-66', kind, 'warning-confirmation', warehouseId);
       await page.keyboard.press('Tab');
       assert.equal(await dialog.getByRole('button', { name: 'Commit batch', exact: true })
         .evaluate((element) => element === document.activeElement), true);
@@ -248,7 +273,7 @@ try {
 
     async function sendCommit() {
       const committed = waitApi(`/imports/${batchId}/commit`, 'POST');
-      await button(loseCommitResponse ? 'Coba ulang commit yang sama' : 'Simpan data UJI').click();
+      await button(loseCommitResponse ? 'Ulangi penyimpanan yang sama' : 'Simpan data UJI').click();
       if (preview.warning_count > 0) await page.getByRole('dialog').getByRole('button', { name: 'Commit batch', exact: true }).click();
       return measure(`commit-${kind}`, committed);
     }
@@ -257,6 +282,7 @@ try {
       const stale = await sendCommit();
       assert.equal(stale.status(), 409, await snippet(stale));
       assert.equal(await snippet(stale), 'PREVIEW_STALE');
+      await captureSmoke(page, role, 'S-72', kind, 'stale', warehouseId);
       const status = waitApi(`/imports/${batchId}/recovery`);
       await button('Periksa status batch').click();
       assert.equal((await status).status(), 200);
@@ -286,7 +312,8 @@ try {
       assert.ok(original, 'Commit reached the live API before response interruption');
       assert.equal(original.status, 200);
       interruptedKey = original.key;
-      await button('Coba ulang commit yang sama').waitFor();
+      await button('Ulangi penyimpanan yang sama').waitFor();
+      await captureSmoke(page, role, 'S-66', kind, 'uncertain-outcome', warehouseId);
     }
     const commitResponse = await sendCommit();
     if (loseCommitResponse) {
@@ -299,6 +326,8 @@ try {
     if (preview.warning_count > 0) assert.equal(request.warning_set_hash, preview.warning_set_hash);
     const persisted = await db.query('SELECT status,kind,row_count FROM import_batches WHERE id=$1 AND warehouse_id=$2', [batchId, warehouseId]);
     assert.deepEqual(persisted.rows, [{ status: 'COMMITTED', kind: kind.toUpperCase(), row_count: fixture.rows.length }]);
+    await page.getByText(/Data UJI tersimpan/).first().waitFor();
+    await captureSmoke(page, role, importPlan[kind], kind, 'committed', warehouseId);
     return { batchId, preview, request, key: commitResponse.request().headers()['idempotency-key'] };
   }
 
@@ -461,8 +490,11 @@ try {
   assert.equal(pair.fallback, true);
   assert.equal(pair.cutoff_id, cutoff);
   await page.getByText(/Pratinjau menggunakan cutoff sebelumnya/).waitFor();
+  await captureSmoke(page, 'WAREHOUSE', 'S-15', 'reconciliation', 'preview');
+  await page.getByText(/Pratinjau menggunakan cutoff sebelumnya/).waitFor();
   const saved = waitApi('/inventory/reconciliations', 'POST');
   await button('Jalankan dan simpan rekonsiliasi').evaluate((element) => { element.click(); element.click(); });
+  await page.getByRole('dialog').getByRole('button', { name: 'Simpan hasil', exact: true }).click();
   const saveResponse = await measure('reconciliation-save', saved);
   assert.equal(saveResponse.status(), 201, await snippet(saveResponse));
   assert.deepEqual(saveResponse.request().postDataJSON(), {
@@ -480,6 +512,7 @@ try {
   assert.equal((await history).status(), 200);
   await page.getByRole('heading', { name: /Rincian run/ }).waitFor();
   await page.getByText('Hasil historis dengan revisi UJI yang tercatat.', { exact: true }).waitFor();
+  await captureSmoke(page, 'WAREHOUSE', 'S-16', 'reconciliation', 'persisted');
 
   await openWarehousePage('/inventory/evidence');
   const evidenceBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
@@ -492,7 +525,8 @@ try {
   assert.equal(uploadResponse.status(), 202);
   assert.equal(evidence.status, 'PENDING_FINALIZE');
   await page.getByText('Menunggu finalisasi', { exact: true }).first().waitFor();
-  assert.equal(await button('Unduh bukti').isDisabled(), true);
+  assert.equal(await button('Unduh bukti').count(), 0);
+  await captureSmoke(page, 'WAREHOUSE', 'S-14', 'evidence', 'pending');
   const prematureDownload = await browserApi(`/evidence/${evidence.evidence_id}/content`);
   assert.equal(prematureDownload.code, 'EVIDENCE_NOT_READY');
   const pending = await db.query(
@@ -507,6 +541,7 @@ try {
   assert.equal((await requestDownload).status(), 200);
   const path = await (await downloaded).path();
   assert.equal(sha256(await readFile(path)), sha256(evidenceBytes));
+  await captureSmoke(page, 'WAREHOUSE', 'S-14', 'evidence', 'ready');
   const finalized = await db.query(
     `SELECT e.storage_state,j.attempts,j.state,e.file_hash FROM evidence e JOIN evidence_upload_jobs j ON j.id=e.id WHERE e.id=$1`,
     [evidence.evidence_id]);
@@ -522,10 +557,8 @@ try {
   }, warehouse);
   assert.deepEqual([status, code], [422, 'SOURCE_NOT_AVAILABLE']);
 
-  await openWarehousePage('/');
-  await page.getByRole('heading', { name: 'Ringkasan operasional' }).waitFor();
-  const inboundPanel = page.getByRole('article').filter({ hasText: 'Pesanan masuk perlu perhatian' });
-  await inboundPanel.getByText(/inbound unik/).waitFor();
+  // The consolidated dashboard depends on v2 relations. Exercise it in
+  // phase15-route-evidence.mjs with those migrations and persisted v2 fixtures.
   const distinctCount = await page.evaluate(async (id) => {
     const response = await fetch(`/api/v1/inbound/exceptions?warehouse_id=${id}&mode=UJI&limit=1`);
     return (await response.json()).data.summary.operational_exception_count;
@@ -534,8 +567,7 @@ try {
     JOIN receiving_events r ON r.inbound_id=i.id AND r.is_closing WHERE i.warehouse_id=$1 AND i.mode='UJI'`, [warehouse]);
   assert.equal(dbFinalCount.rows[0].total, 1);
   assert.equal(distinctCount, 2);
-  await inboundPanel.getByText(`${distinctCount} inbound unik`).waitFor();
-  await page.getByRole('link', { name: 'Tinjau exception inbound' }).click();
+  await openWarehousePage('/inbound/exceptions');
   await page.getByText('Terlambat menurut penutupan administratif', { exact: true }).waitFor();
   await page.getByRole('link', { name: 'UJI-IN-001', exact: true }).click();
   await page.getByText('SHORT · Kurang', { exact: true }).waitFor();
@@ -555,7 +587,7 @@ try {
   await page.getByText('SHORT · Kurang', { exact: true }).waitFor();
 
   await openWarehousePage('/inventory/metrics');
-  const varianceTable = page.getByRole('table', { name: 'Agregat I-VAR berdasarkan satuan' });
+  const varianceTable = page.getByRole('table', { name: 'Ringkasan selisih stok berdasarkan satuan' });
   const kgRow = varianceTable.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'KG', exact: true }) });
   await kgRow.waitFor();
   assert.deepEqual(await kgRow.getByRole('cell').allTextContents(), ['0 KG', '10 KG', '5 KG', '5 KG', '2 dari 2']);
@@ -671,12 +703,12 @@ try {
   await loginAs('PURCHASING', '/inbound/metrics');
   await page.getByTestId('warehouse-switcher-mobile').selectOption(warehouse);
   await page.getByText('Data waktu pengiriman fisik belum terverifikasi.', { exact: true }).first().waitFor();
-  const metricCard = page.getByRole('article').filter({ hasText: 'OTD-R' });
+  const metricCard = page.getByRole('article').filter({ hasText: 'Tepat waktu terhadap kebutuhan' });
   await metricCard.locator('p').filter({ hasText: /^Belum tersedia$/ }).waitFor();
   await page.getByRole('heading', { name: 'Backlog menurut tanggal kebutuhan' }).waitFor();
   await go('/materials/work-orders');
   await page.getByTestId('warehouse-switcher-mobile').selectOption(warehouse);
-  const nextDemand = page.getByRole('button', { name: 'Muat kebutuhan berikutnya', exact: true });
+  const nextDemand = page.getByRole('button', { name: 'Muat lainnya', exact: true });
   const demandPage = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.pathname === '/api/v1/materials/work-orders' && Boolean(url.searchParams.get('cursor'));
@@ -692,7 +724,9 @@ try {
   });
   await button('Terapkan filter').press('Enter');
   assert.equal((await measure('work-order-filter', demandRead)).status(), 200);
-  await page.getByRole('cell', { name: '30 PCS', exact: true }).waitFor();
+  const materialCells = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'WO-P10-001', exact: true }) });
+  await materialCells.getByRole('cell', { name: '30', exact: true }).waitFor();
+  await materialCells.getByRole('cell', { name: 'PCS', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
   for (const width of [768, 1280, 1440]) {
     await page.setViewportSize({ width, height: 880 });
@@ -731,7 +765,9 @@ try {
   await loginAs('PRODUCTION', '/materials/work-orders');
   await selectWarehouse();
   await page.getByRole('rowheader', { name: 'WO-P10-001', exact: true }).waitFor();
-  await page.getByRole('row').filter({ hasText: 'WO-P10-001' }).getByRole('cell', { name: '30 PCS', exact: true }).waitFor();
+  const productionDemand = page.getByRole('row').filter({ hasText: 'WO-P10-001' });
+  await productionDemand.getByRole('cell', { name: '30', exact: true }).waitFor();
+  await productionDemand.getByRole('cell', { name: 'PCS', exact: true }).waitFor();
   await go('/inventory/reconcile');
   await page.waitForURL(/\/akses-ditolak/);
   await page.close();
@@ -741,8 +777,11 @@ try {
   await loginAs('MANAGEMENT', '/inventory/metrics');
   await selectWarehouse();
   await page.getByText('Run historis', { exact: true }).first().waitFor();
-  await go('/audit');
-  await page.waitForURL(/\/akses-ditolak/);
+  await openWarehousePage('/audit');
+  const audit = await browserApi(`/audit/events?warehouse_id=${warehouse}&mode=UJI`);
+  assert.equal(audit.status, 200);
+  assert.ok(audit.data.events.every((event) => event.warehouse_id === warehouse));
+  await page.getByRole('heading', { name: 'Riwayat Aktivitas', exact: true }).first().waitFor();
   await page.close();
   page = warehousePage;
 
@@ -772,10 +811,12 @@ try {
   } finally { releaseOldRead(); }
   await oldReadFinished;
   assert.equal(await uploadRow.count(), 0);
+  await captureSmoke(page, 'WAREHOUSE', 'S-71', 'evidence', 'scope-changed', warehouseOther);
   await db.query(`UPDATE auth_sessions SET revoked_at=CURRENT_TIMESTAMP
     WHERE user_id=(SELECT id FROM users WHERE username=$1)`, [process.env.SIRIS_UJI_WAREHOUSE_USERNAME]);
   await button('Muat ulang').click();
   await page.waitForURL(/\/login(?:\?|$)/, { waitUntil: 'domcontentloaded' });
+  await captureSmoke(page, 'WAREHOUSE', 'S-01', 'login', 'session-revoked', warehouseOther);
   if (exportDirectory) {
     await writeFile(join(exportDirectory, 'manifest.json'), JSON.stringify(exportedSources, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
     await writeFile(join(exportDirectory, 'uji-bukti.png'), evidenceBytes, { flag: 'wx', mode: 0o600 });
@@ -797,6 +838,9 @@ try {
   console.info(`PHASE10_BROWSER_UJI_PASSED dashboard vs API/DB, linked exceptions and notices, supplier KPI and backlog, inventory I-VAR, scoped audit and lineage, evidence navigation, 390px WO, keyboard filters`);
   console.info(`PHASE9_BROWSER_UJI_PASSED auth, five imports, duplicate rejection and stale recovery, inbound correction and as_of, STOCK CSV, COUNT zero/null, cutoff fallback, fingerprint, saved detail, evidence HTTP ${uploadResponse.status()}, download, KPI null, scope reset, session expiry`);
 } finally {
+  if (captureDirectory) {
+    await writeFile(join(captureDirectory, 'browser-results.json'), JSON.stringify(captures, null, 2) + '\n', { mode: 0o600 });
+  }
   await browser?.close();
   await web?.close();
   if (api && api.exitCode === null) api.kill('SIGTERM');

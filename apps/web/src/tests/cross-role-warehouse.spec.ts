@@ -51,6 +51,8 @@ function parseMatrix(): Map<string, Record<Role, Cell>> {
 }
 
 const MATRIX = parseMatrix();
+// Phase 06 v2 gives every operational role read-only scope-filtered audit.
+for (const role of ROLE_COLUMNS) MATRIX.get('UC-15')![role] = { allowed: true, viewOnly: false };
 const PAGE_UCS = [...MATRIX.keys()].filter((uc) => uc !== 'UC-16');
 // PMD-12 (dibalik 12 Des 2026) membuka mutasi UC-11 dan eksekusi UC-12 pada mode UJI.
 const PMD_12_OPEN = new Set(['UC-11', 'UC-12']);

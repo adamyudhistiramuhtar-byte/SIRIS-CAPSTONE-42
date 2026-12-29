@@ -150,7 +150,7 @@ export function assessInbound(input: InboundExceptionInput) {
   const observed = comparableUom ? (byUom.values().next().value ?? 0n) : null;
   const incomparable = !comparableUom || quality.has('INVALID_CORRECTION');
   const variance = !incomparable && observed !== null && byUom.size ? observed - expected : null;
-  const quantityStatus = incomparable ? 'NOT_COMPARABLE'
+  const quantityStatus: 'NOT_COMPARABLE' | 'UNKNOWN' | 'PENDING' | 'SHORT' | 'OVER' | 'MATCH' = incomparable ? 'NOT_COMPARABLE'
     : variance === null ? 'UNKNOWN'
     : !closing ? 'PENDING'
     : variance < 0n ? 'SHORT' : variance > 0n ? 'OVER' : 'MATCH';

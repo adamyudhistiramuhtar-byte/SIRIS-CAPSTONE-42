@@ -54,7 +54,7 @@ describe.skipIf(!enabled)('Unggah CSV/XLSX UJI dengan validasi tipe, ukuran, dan
       .field('metadata', JSON.stringify(metadata))
       .attach('file', content, { filename: 'uji-expected.csv', contentType: 'text/csv' });
     expect(response.status, JSON.stringify(response.body)).toBe(201);
-    expect(response.body.data).toMatchObject({ kind: 'EXPECTED', status: 'STAGED', row_count: 2, source_adapter_version: 'uji-tabular/candidate-0.1' });
+      expect(response.body.data).toMatchObject({ kind: 'EXPECTED', status: 'STAGED', row_count: 2, source_adapter_version: 'uji-tabular/candidate-0.3' });
     const rows = await pool.query("SELECT row_number, normalized_payload->>'expected_quantity' AS quantity FROM staging_rows WHERE batch_id=$1 ORDER BY row_number", [response.body.data.batch_id]);
     expect(rows.rows).toHaveLength(2);
     expect(rows.rows[0].quantity).toBe('10.250000');

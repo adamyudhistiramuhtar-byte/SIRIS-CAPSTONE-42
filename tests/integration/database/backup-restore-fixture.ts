@@ -12,13 +12,25 @@ import { closeDbPool } from '../../../apps/api/src/shared/db/pool.js';
 
 const execFile = promisify(execFileCallback);
 
-const monitoredTables = [
+const canonicalTables = [
   'import_batches', 'staging_rows', 'import_preview_revisions', 'inbound_references',
   'commitment_events', 'receiving_events', 'reconciliation_runs', 'reconciliation_lines',
   'evidence', 'evidence_upload_jobs', 'audit_events', 'audit_event_batches', 'idempotency_records',
 ];
+const workflowTables = [
+  'account_permission_grants', 'audit_events', 'audit_event_batches', 'case_actions',
+  'case_action_evidence', 'correction_requests', 'correction_revisions', 'correction_recompute_jobs',
+  'evidence', 'evidence_upload_jobs', 'idempotency_records', 'notification_inbox', 'reconciliation_assessment_revisions',
+  'reconciliation_lines', 'reconciliation_runs', 'recommendation_action_evidence', 'recommendation_actions',
+  'resolution_cases', 'workflow_evidence_links', 'workflow_outbox',
+];
 
-export async function verifyBackupRestore(checkApi: () => Promise<unknown>, checkReplay: () => Promise<void>) {
+export async function verifyBackupRestore(
+  checkApi: () => Promise<unknown>,
+  checkReplay: () => Promise<void>,
+  profile: 'canonical' | 'v2' = 'canonical',
+) {
+  const monitoredTables = profile === 'v2' ? workflowTables : canonicalTables;
   const source = new URL(process.env.DATABASE_MIGRATION_URL ?? '');
   const target = new URL(process.env.SIRIS_RESTORE_DATABASE_URL ?? '');
   const runtime = new URL(env.DATABASE_URL);
@@ -101,7 +113,7 @@ export async function verifyBackupRestore(checkApi: () => Promise<unknown>, chec
     env.PRIVATE_STORAGE_ROOT = restoreRoot;
     expect(await checkApi()).toEqual(baseline);
     await checkReplay();
-    console.info(`UJI_RESTORE_VERIFIED ${JSON.stringify({ counts: before, pk_fk: constraints.length, verified_files: manifest.length })}`);
+    console.info(`UJI_RESTORE_VERIFIED ${JSON.stringify({ profile, counts: before, pk_fk: constraints.length, verified_files: manifest.length })}`);
   } finally {
     await closeDbPool();
     env.DATABASE_URL = originalRuntimeUrl;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, toRaw, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert, XCircle } from 'lucide-vue-next';
 import { generateIdempotencyKey } from '../../shared/api/idempotency';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
@@ -85,6 +86,20 @@ type ImportHistoryItem = {
 };
 
 const session = computed(() => sessionStore.state);
+const route = useRoute();
+const warehouseCorrection = computed(() => session.value.role === 'WAREHOUSE' && sessionStore.hasPermission('correction.request') &&
+  ['RECEIVING', 'STOCK', 'COUNT'].includes(props.kind));
+const purchasingCorrection = computed(() => session.value.role === 'PURCHASING' && sessionStore.hasPermission('correction.request') &&
+  ['EXPECTED', 'COMMITMENT'].includes(props.kind));
+const correctionImport = computed(() => (warehouseCorrection.value || purchasingCorrection.value) && route?.query.correction === 'replacement');
+const correctionScopeMatches = computed(() => !correctionImport.value || route?.query.warehouse_id === session.value.activeWarehouseId);
+function correctionLink(batchId?: string, replacementId?: string, committed = false) {
+  return { path: purchasingCorrection.value ? '/purchasing/corrections/new' : '/corrections/new', query: { kind: props.kind, warehouse_id: session.value.activeWarehouseId,
+    source_batch_id: batchId ?? (correctionImport.value ? route.query.source_batch_id : undefined),
+    source_row_id: correctionImport.value ? route.query.source_row_id : undefined,
+    workflow: purchasingCorrection.value && committed ? 'COMMITTED' : undefined,
+    replacement_batch_id: replacementId } };
+}
 
 interface RecoveryState {
   batch_id: string;
@@ -103,7 +118,7 @@ const requiredColumns: Record<ImportKind, string> = {
 };
 
 const tabular = ref(false);
-const emptyTabularInputs = { sourceReference: '', cutoffId: '', scenario: '', population: '', at: '', revision: '', stockRevision: '', plannedMaterials: '' };
+const emptyTabularInputs = { sourceReference: '', cutoffId: '', scenario: '', population: '', at: '', revision: '', supersedesRevision: '', stockRevision: '', plannedMaterials: '' };
 const inputs = ref({ ...emptyTabularInputs });
 const inventoryKind = computed(() => props.kind === 'STOCK' || props.kind === 'COUNT');
 type StockPeriod = { cutoff_id: string; cutoff_date: string; cutoff_time: string };
@@ -113,12 +128,12 @@ const periodsLoading = ref(false);
 const periodsError = ref('');
 const tabularMetadataError = computed(() => {
   if (!tabular.value) return '';
-  const { sourceReference, cutoffId, scenario, population, at, revision, stockRevision, plannedMaterials } = inputs.value;
+  const { sourceReference, cutoffId, scenario, population, at, revision, supersedesRevision, stockRevision, plannedMaterials } = inputs.value;
   if (!sourceReference.trim()) return 'Isi referensi sumber.';
   if (!inventoryKind.value) return '';
   if (!cutoffId) return 'Pilih periode stok.';
   const basisFields = [scenario, population, at, revision, ...(props.kind === 'COUNT' ? [stockRevision] : [])];
-  if (!basisFields.some((value) => value.trim()) && !plannedMaterials.trim()) return '';
+  if (!basisFields.some((value) => value.trim()) && !plannedMaterials.trim() && !supersedesRevision.trim()) return '';
   if (!basisFields.every((value) => value.trim())) return 'Lengkapi semua kolom deklarasi basis pembandingan.';
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(at.trim())) return 'Gunakan UTC untuk waktu efektif, misalnya 2026-12-12T07:00:00Z.';
   return '';
@@ -126,7 +141,7 @@ const tabularMetadataError = computed(() => {
 const sourceMetadata = computed<FixtureMetadata | null>(() => {
   if (!tabular.value) return fixtureMetadata.value;
   if (!file.value || tabularMetadataError.value) return null;
-  const { sourceReference, cutoffId, scenario, population, at, revision, stockRevision, plannedMaterials } = inputs.value;
+  const { sourceReference, cutoffId, scenario, population, at, revision, supersedesRevision, stockRevision, plannedMaterials } = inputs.value;
   const planned = [...new Set(plannedMaterials.split(/[,\n]/).map((code) => code.trim()).filter(Boolean))];
   return {
     source_name: file.value.name,
@@ -136,6 +151,7 @@ const sourceMetadata = computed<FixtureMetadata | null>(() => {
     ...(inventoryKind.value && scenario.trim() ? { inventory_basis: {
       type: 'UJI_ALIGNED_ON_HAND', scenario_ref: scenario.trim(), population_ref: population.trim(),
       effective_at: at.trim(), revision: revision.trim(),
+      ...(supersedesRevision.trim() ? { supersedes_revision: supersedesRevision.trim() } : {}),
       ...(props.kind === 'COUNT' ? { stock_revision: stockRevision.trim(), ...(planned.length ? { planned_material_codes: planned } : {}) } : {}),
     } } : {}),
   };
@@ -267,7 +283,7 @@ const canCancelBatch = computed(
 );
 const canCommit = computed(() =>
   Boolean(
-    batch.value &&
+    !correctionImport.value && batch.value &&
       preview.value?.status === 'VALID' &&
       preview.value.commit_enabled &&
       preview.value.fingerprint &&
@@ -388,6 +404,7 @@ function requestError(error: unknown): string {
 }
 
 async function stageFixture() {
+  if (!correctionScopeMatches.value) return;
   if (!canStage.value || !file.value || !sourceMetadata.value || !warehouse.value) return;
   const source = sourceMetadata.value;
   const request = scoped.start('mutation');
@@ -538,7 +555,7 @@ async function commitBatch() {
   try {
     if (currentPreview.warning_count > 0 && !(await askForConfirmation({
       title: 'Simpan data UJI?',
-      message: `Preview memiliki ${currentPreview.warning_count} peringatan. Lanjutkan commit batch UJI ${shortId('BAT', currentBatch.batch_id)}?`,
+      message: `Pratinjau memiliki ${currentPreview.warning_count} peringatan. Simpan data dari berkas UJI ${shortId('BAT', currentBatch.batch_id)}?`,
       confirmLabel: 'Commit batch',
       cancelLabel: 'Periksa lagi',
     }))) return;
@@ -567,8 +584,8 @@ async function commitBatch() {
     if (!request.current()) return;
     unknownCommit.value = false;
     batch.value = { ...currentBatch, status: response.data.state };
-    successMessage.value = `Batch UJI ${shortId('BAT', response.data.batch_id)} tercatat COMMITTED (${response.data.committed_count} baris domain).`;
-    pushToast({ variant: 'success', title: 'Batch berhasil di-commit', message: `${response.data.committed_count} baris masuk ke domain UJI.` });
+    successMessage.value = `Data UJI tersimpan · ${response.data.committed_count} baris · ${shortId('BAT', response.data.batch_id)}.`;
+    pushToast({ variant: 'success', title: 'Data impor tersimpan', message: `${response.data.committed_count} baris tersimpan di UJI.` });
     void loadHistory();
   } catch (error) {
     if (!request.current()) return;
@@ -691,6 +708,7 @@ async function revalidate() {
 }
 
 async function loadHistory() {
+  if (!correctionScopeMatches.value) return;
   if (!warehouse.value) {
     historyError.value = 'Sesi tidak memiliki gudang aktif.';
     return;
@@ -759,6 +777,10 @@ useAutoRefresh(() => loadHistory());
     class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="isLoading"
   >
+    <p v-if="correctionImport" role="status" class="rounded-xl border border-siris-border bg-siris-card p-4 text-sm">
+      {{ correctionScopeMatches ? 'Mode pengganti koreksi. Validasi berkas, lalu kembali ke pengajuan koreksi.' : 'Pengajuan ini berasal dari gudang lain. Pilih gudang asal sebelum melanjutkan.' }}
+    </p>
+    <template v-if="correctionScopeMatches">
     <section class="space-y-5 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
       <div>
         <h2 class="text-lg font-bold text-siris-ink">
@@ -890,6 +912,11 @@ useAutoRefresh(() => loadHistory());
             ></label>
             <label class="grid gap-1">Revisi sumber<input
               v-model="inputs.revision"
+              maxlength="128"
+              class="min-h-10 rounded-lg border border-siris-border px-3"
+            ></label>
+            <label v-if="warehouseCorrection" class="grid gap-1">Revisi lama yang digantikan (untuk koreksi)<input
+              v-model="inputs.supersedesRevision"
               maxlength="128"
               class="min-h-10 rounded-lg border border-siris-border px-3"
             ></label>
@@ -1245,6 +1272,8 @@ useAutoRefresh(() => loadHistory());
                 >
                   {{ item.preview_state ? 'Buka preview' : 'Lanjutkan' }}
                 </button>
+                <RouterLink v-if="(warehouseCorrection || purchasingCorrection) && !correctionImport && item.status !== 'CANCELLED'"
+                  :to="correctionLink(item.batch_id, undefined, item.status === 'COMMITTED')" class="ml-2 text-sm text-siris-primary underline">Tinjau untuk koreksi</RouterLink>
               </td>
             </tr>
           </tbody>
@@ -1546,17 +1575,21 @@ useAutoRefresh(() => loadHistory());
         </table>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-siris-border pt-4">
-        <p class="max-w-xl text-sm text-siris-muted">
-          Commit: {{ canCommit ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
-          mengubah status batch menjadi COMMITTED, dan mencatat audit append-only.
+        <p v-if="!correctionImport && batch?.status !== 'COMMITTED'" class="max-w-xl text-sm text-siris-muted">
+          {{ canCommit ? 'Periksa hasil validasi sebelum menyimpan data.' : 'Penyimpanan tersedia setelah pratinjau memenuhi syarat.' }}
         </p>
+        <RouterLink v-if="correctionImport && correctionScopeMatches && batch && batch.status !== 'COMMITTED' && batch.status !== 'CANCELLED'"
+          :to="correctionLink(undefined, batch.batch_id)" class="font-semibold text-siris-primary underline">Tinjau batch ini di Koreksi Data</RouterLink>
         <RouterLink
-          v-if="batch?.status === 'COMMITTED' && historySourceRef"
-          :to="{ name: 'inbound-history', query: { source_ref: historySourceRef } }"
+          v-if="batch?.status === 'COMMITTED' && historySourceRef && sessionStore.hasPermission('inbound.read')"
+          :to="{ name: 'inbound-history', query: { source_ref: historySourceRef, warehouse_id: session.activeWarehouseId } }"
           class="font-semibold text-siris-primary underline"
         >
           Buka riwayat {{ historySourceRef }}
         </RouterLink>
+        <RouterLink v-if="batch?.status === 'COMMITTED' && inventoryKind && sessionStore.hasPermission('reconciliation.write')"
+          :to="{ path: '/inventory/reconcile', query: { warehouse_id: session.activeWarehouseId } }"
+          class="font-semibold text-siris-primary underline">Buka rekonsiliasi stok</RouterLink>
         <!-- Aksi akhir bergaya Positive (hijau), membedakannya dari aksi Emphasized lain -->
         <button
           v-if="canCommit"
@@ -1575,9 +1608,10 @@ useAutoRefresh(() => loadHistory());
             class="h-4 w-4"
             aria-hidden="true"
           />
-          {{ unknownCommit ? 'Coba ulang commit yang sama' : 'Simpan data UJI' }}
+          {{ unknownCommit ? 'Ulangi penyimpanan yang sama' : 'Simpan data UJI' }}
         </button>
       </div>
     </section>
+    </template>
   </div>
 </template>

@@ -5,7 +5,11 @@
 
 export type DataMode = 'ACTUAL' | 'UJI';
 
-export type UserRole = 'PURCHASING' | 'WAREHOUSE' | 'PRODUCTION' | 'MANAGEMENT';
+export const BUSINESS_USER_ROLES = ['PURCHASING', 'WAREHOUSE', 'PRODUCTION', 'MANAGEMENT'] as const;
+export type UserRole = (typeof BUSINESS_USER_ROLES)[number];
+
+export const IMPORT_KINDS = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'] as const;
+export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 export type ImportType =
   | 'INBOUND_REFERENCE'

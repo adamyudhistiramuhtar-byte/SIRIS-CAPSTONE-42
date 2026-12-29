@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { settleConfirm } from '../shared/ui/confirm';
 import ReconciliationPreviewPage from '../pages/inventory/ReconciliationPreviewPage.vue';
 import { ApiClientError, apiClient } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
@@ -71,12 +72,12 @@ describe('ReconciliationPreviewPage', () => {
 
   it('menampilkan penolakan engine dan mempertahankan save disabled', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: {
-      ok: false, code: 'AMBIGUOUS_PAIR', material_id: 'mat-01', open_decisions: [],
+      ok: false, warehouse_id: warehouseId, data_status: 'UJI', code: 'AMBIGUOUS_PAIR', material_id: 'mat-01', open_decisions: [],
     } } as never);
     const wrapper = mount(ReconciliationPreviewPage, { global: { stubs: ['RouterLink'] } });
     await button(wrapper, loadPreview).trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('AMBIGUOUS_PAIR');
+    expect(wrapper.get('[role=alert]').text()).toContain('Ada beberapa pasangan yang memenuhi syarat.');
     expect(wrapper.text()).toContain('pilih snapshot STOCK serta sesi COUNT yang sah');
     expect(wrapper.find('tbody').exists()).toBe(false);
     expect(button(wrapper, save).attributes('disabled')).toBeDefined();
@@ -104,7 +105,7 @@ describe('ReconciliationPreviewPage', () => {
   });
 
   it('tidak menganggap cutoff eksplisit tanpa pasangan sebagai hasil kosong yang bisa disimpan', async () => {
-    const get = mockReads({ ok: false, code: 'NO_COMPLETE_PAIR', open_decisions: [] } as unknown as typeof preview);
+    const get = mockReads({ ok: false, warehouse_id: warehouseId, data_status: 'UJI', code: 'NO_COMPLETE_PAIR', open_decisions: [] } as unknown as typeof preview);
     const wrapper = mount(ReconciliationPreviewPage, { global: { stubs: ['RouterLink'] } });
     await button(wrapper, 'Muat snapshot dan sesi hitung').trigger('click');
     await flushPromises();
@@ -155,6 +156,7 @@ describe('ReconciliationPreviewPage', () => {
     const element = button(wrapper, save).element as HTMLButtonElement;
     element.click();
     element.click();
+    settleConfirm(true);
     await flushPromises();
     expect(post).toHaveBeenCalledExactlyOnceWith('/inventory/reconciliations', {
       stock_snapshot_id: snapshotId, count_session_id: countId, pair_fingerprint: fingerprint,
@@ -183,6 +185,7 @@ describe('ReconciliationPreviewPage', () => {
     await button(wrapper, loadPreview).trigger('click');
     await flushPromises();
     await button(wrapper, save).trigger('click');
+    settleConfirm(true);
     await flushPromises();
     expect(wrapper.text()).toContain('Muat pratinjau pasangan ini kembali');
     expect(button(wrapper, save).attributes('disabled')).toBeDefined();

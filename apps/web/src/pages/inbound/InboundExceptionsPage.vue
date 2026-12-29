@@ -200,6 +200,9 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
                 </RouterLink>
                 <strong v-else>{{ item.source_ref ? compactTechnicalRefs(item.source_ref) : shortId('INB', item.inbound_id) }}</strong>
                 <p>{{ item.supplier_name ?? item.supplier_code ?? 'Supplier belum tersedia' }}</p>
+                <RouterLink v-if="sessionStore.hasPermission('inbound.read')"
+                  :to="{ path: '/inbound/orders/' + item.inbound_id, query: { warehouse_id: sessionStore.state.activeWarehouseId, as_of: data.as_of } }"
+                  class="text-sm text-siris-primary underline">Buka penerimaan dan kasus terkait</RouterLink>
                 <p
                   v-if="item.assessment?.material_id"
                   class="text-xs text-siris-muted"

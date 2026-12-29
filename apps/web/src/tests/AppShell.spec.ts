@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import AppShell from '../layouts/AppShell.vue';
+import type { Permission } from '@siris/contracts';
 import { apiClient, ApiClientError } from '../shared/api/client';
 import { DEFAULT_UJI_CONTEXT, restoreAuthenticatedSession, sessionStore } from '../shared/session/session-context';
 
@@ -26,6 +27,17 @@ const router = createRouter({
 describe('AppShell Component Smoke Test', () => {
   beforeEach(() => {
     sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path, options) => {
+      if (path !== '/auth/permissions') return { data: { items: [] } } as never;
+      const grants: Record<string, Permission[]> = {
+        WAREHOUSE: ['inbound.receipt.write', 'inbound.read', 'inventory.sources.write', 'audit.operational.read'],
+        PURCHASING: ['inbound.plan.write', 'inbound.read', 'work_order.read', 'audit.operational.read'],
+        PRODUCTION: ['work_order.read', 'audit.operational.read'],
+      };
+      return { data: { warehouse_id: options?.params?.warehouse_id, mode: 'UJI',
+        permissions: (grants[sessionStore.state.role ?? ''] ?? []).map((permission) => ({ permission, projection: 'OPERATIONAL' })),
+      } } as never;
+    });
   });
 
   afterEach(() => {
@@ -36,6 +48,7 @@ describe('AppShell Component Smoke Test', () => {
   it('Harus merender identitas SIRIS, Context Strip, dan grup navigasi', async () => {
     router.push('/');
     await router.isReady();
+    await sessionStore.ensurePermissions();
 
     const wrapper = mount(AppShell, {
       global: {
@@ -48,6 +61,7 @@ describe('AppShell Component Smoke Test', () => {
       },
     });
 
+    await flushPromises();
     const text = wrapper.text();
 
     // Verifikasi identitas brand
@@ -61,12 +75,12 @@ describe('AppShell Component Smoke Test', () => {
 
     // Verifikasi Grup Navigasi
     expect(text).toContain('Utama');
-    expect(text).toContain('Pesanan Masuk');
+    expect(text).toContain('Monitoring Pengiriman');
     expect(text).toContain('Referensi');
 
     // Konteks bawaan UJI adalah PURCHASING: grup yang bukan miliknya tidak tampil (SRS-36 §6.2)
-    expect(text).not.toContain('Persediaan');
-    expect(text).not.toContain('Pengawasan');
+    expect(text).not.toContain('Rekonsiliasi Stok');
+    expect(text).toContain('Riwayat Aktivitas');
   });
 
   function mountShell(attachToBody = false) {
@@ -81,9 +95,11 @@ describe('AppShell Component Smoke Test', () => {
 
   it('menu WAREHOUSE memuat Persediaan dan Audit, tanpa impor Purchasing', async () => {
     sessionStore.setRole('WAREHOUSE');
+    await sessionStore.ensurePermissions();
     const wrapper = mountShell();
+    await flushPromises();
     const text = wrapper.text();
-    expect(text).toContain('Persediaan');
+    expect(text).toContain('Rekonsiliasi Stok');
     expect(text).toContain('Riwayat Aktivitas');
     expect(text).toContain('Impor Penerimaan');
     expect(text).not.toContain('Impor Janji Supplier');
@@ -92,9 +108,11 @@ describe('AppShell Component Smoke Test', () => {
 
   it('PRODUCTION melihat Beranda dan Referensi Material WO sebagai tautan aktif', async () => {
     sessionStore.setRole('PRODUCTION');
+    await sessionStore.ensurePermissions();
     const wrapper = mountShell();
+    await flushPromises();
     const links = wrapper.findAll('nav a').map((a) => a.text());
-    expect(links).toEqual(['Beranda', 'Kebutuhan Material WO']);
+    expect(links).toEqual(['Beranda', 'Kebutuhan Material WO', 'Riwayat Aktivitas']);
     expect(wrapper.findAll('nav [aria-disabled="true"]')).toHaveLength(0);
   });
 

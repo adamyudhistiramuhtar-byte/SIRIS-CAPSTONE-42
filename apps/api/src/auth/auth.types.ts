@@ -30,12 +30,14 @@ export interface AuthRepository {
     passwordHash: string;
     displayName: string;
     role: UserRole;
+    accessChangedAt?: string;
   } | null>;
   createSession(input: {
     userId: string;
     tokenHash: string;
     csrfHash: string;
     expiresAt: Date;
+    accessChangedAt?: string;
   }): Promise<void>;
   findSession(tokenHash: string): Promise<AuthSessionRecord | null>;
   touchSession(sessionId: string): Promise<void>;

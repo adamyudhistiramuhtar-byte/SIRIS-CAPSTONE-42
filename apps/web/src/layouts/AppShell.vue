@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Menu, X, LogOut, Warehouse, Search, ChevronDown } from 'lucide-vue-next';
+import { Menu, X, LogOut, Warehouse, Search, ChevronDown, Bell } from 'lucide-vue-next';
 import { ROLE_LABELS } from '../shared/access/access-matrix';
 import { getNavigationFor, isNavItemAvailable } from '../shared/access/navigation';
 import { sessionScopeKey, sessionStore } from '../shared/session/session-context';
 import { apiClient, ApiClientError } from '../shared/api/client';
+import { formatDateTime } from '../shared/display/format';
+import { canRenderRoute } from '../router/access-guard';
 import ToastHost from '../components/patterns/ToastHost.vue';
 import ConfirmDialog from '../components/patterns/ConfirmDialog.vue';
+import ContentState from '../components/patterns/ContentState.vue';
+import { settleConfirm } from '../shared/ui/confirm';
+import { dismissToast, toastState } from '../shared/ui/toast';
 
 const route = useRoute();
 const router = useRouter();
@@ -17,8 +22,10 @@ const isSidebarCollapsed = ref(readSidebarPreference());
 const isLoggingOut = ref(false);
 const logoutError = ref('');
 const menuButton = ref<HTMLButtonElement | null>(null);
+const pageHeading = ref<HTMLElement | null>(null);
 const drawer = ref<HTMLElement | null>(null);
 const drawerCloseButton = ref<HTMLButtonElement | null>(null);
+let desktopViewport: MediaQueryList | undefined;
 
 // Menu pengguna (avatar di ujung Shell Bar, mengikuti UXC-016: avatar selalu paling kanan).
 const isUserMenuOpen = ref(false);
@@ -31,8 +38,9 @@ const collapsedGroups = ref<Set<string>>(new Set());
 
 const session = sessionStore.state;
 
-// Menu mengikuti matriks halaman UJI SRS-36 §6.2; halaman yang tidak diizinkan tidak ditampilkan.
-const navigationGroups = computed(() => getNavigationFor(session.role, session.mode));
+const navigationGroups = computed(() => getNavigationFor(session.role, session.mode, sessionStore.hasPermission));
+const mayOpenPage = computed(() => canRenderRoute(route, sessionStore));
+const accessLoading = computed(() => ['idle', 'loading'].includes(sessionStore.permissionStatus.value));
 
 const visibleNavigationGroups = computed(() => {
   const query = navSearch.value.trim().toLowerCase();
@@ -83,9 +91,15 @@ function toggleSidebar() {
   }
 }
 
+const activeNavigation = computed(() => {
+  const pagePath = route.name === 'warehouse-supplier-case' ? '/inbound/exceptions' : route.path;
+  return navigationGroups.value.flatMap((group) => group.items)
+    .filter((item) => isNavItemAvailable(item) && (pagePath === item.path || (item.path !== '/' && pagePath.startsWith(`${item.path}/`))))
+    .sort((first, second) => second.path.length - first.path.length)[0]?.path;
+});
+
 function isNavigationActive(path: string): boolean {
-  if (path === '/') return route.path === '/';
-  return route.path === path || route.path.startsWith(`${path}/`);
+  return activeNavigation.value === path;
 }
 
 // Grup selalu terbuka saat pencarian aktif supaya hasil tidak tersembunyi.
@@ -101,6 +115,7 @@ function toggleGroup(title: string) {
 }
 
 async function openMobileMenu() {
+  isUserMenuOpen.value = false;
   isMobileMenuOpen.value = true;
   await nextTick();
   drawerCloseButton.value?.focus();
@@ -173,27 +188,50 @@ function handleDocumentKeydown(event: KeyboardEvent) {
   }
 }
 
+function handleViewportChange(event: MediaQueryListEvent) {
+  if (event.matches && isMobileMenuOpen.value) {
+    void closeMobileMenu().then(() => pageHeading.value?.focus());
+  }
+}
+
 onMounted(() => {
   document.addEventListener('pointerdown', handleDocumentPointerDown);
   document.addEventListener('keydown', handleDocumentKeydown);
+  desktopViewport = window.matchMedia?.('(min-width: 1024px)');
+  desktopViewport?.addEventListener('change', handleViewportChange);
+});
+
+watch(activeNavigation, (path) => {
+  const group = navigationGroups.value.find(({ items }) => items.some((item) => item.path === path));
+  if (group && collapsedGroups.value.has(group.title)) toggleGroup(group.title);
 });
 
 watch(
   () => route.path,
-  () => {
-    void closeMobileMenu(true);
+  async () => {
+    await closeMobileMenu();
     isUserMenuOpen.value = false;
+    await nextTick();
+    pageHeading.value?.focus();
   },
 );
 
 watch(
-  () => session.role,
-  () => void closeMobileMenu(true),
+  sessionScopeKey,
+  () => {
+    navSearch.value = '';
+    collapsedGroups.value = new Set();
+    isUserMenuOpen.value = false;
+    settleConfirm(false);
+    for (const toast of [...toastState.items]) dismissToast(toast.id);
+    void closeMobileMenu(true);
+  },
 );
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handleDocumentPointerDown);
   document.removeEventListener('keydown', handleDocumentKeydown);
+  desktopViewport?.removeEventListener('change', handleViewportChange);
   menuButton.value = null;
   drawer.value = null;
   drawerCloseButton.value = null;
@@ -212,14 +250,12 @@ function changeWarehouse(event: Event) {
 }
 
 const currentTitle = computed(() => {
+  if (route.name === 'home' && session.role) return session.role === 'PRODUCTION' ? 'Beranda Production' : `Dashboard ${roleLabel.value}`;
   return (route.meta.title as string) || 'Sistem Informasi Rekonsiliasi & Inbound';
 });
 
 const currentDescription = computed(() => {
-  return (
-    (route.meta.description as string) ||
-    'Website pendamping Erasoft Warehouse PT Harina Chemicals Industry'
-  );
+  return (route.meta.description as string | undefined) ?? '';
 });
 
 async function handleLogout() {
@@ -253,6 +289,7 @@ async function handleLogout() {
   <div class="siris-shell min-h-screen flex flex-col bg-siris-canvas text-sm text-siris-ink">
     <a
       href="#main-content"
+      :inert="isMobileMenuOpen"
       class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-siris-card focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-siris-primary focus:ring-2 focus:ring-siris-primary"
     >
       Lewati ke konten utama
@@ -369,6 +406,16 @@ async function handleLogout() {
           MODE {{ session.mode || 'UJI' }}
         </span>
 
+        <RouterLink
+          v-if="sessionStore.hasPermission('notification.own.read')"
+          to="/notifications"
+          aria-label="Notifikasi"
+          title="Notifikasi"
+          class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-siris-ink hover:bg-siris-canvas focus-visible:ring-2 focus-visible:ring-siris-primary"
+        >
+          <Bell class="h-5 w-5" aria-hidden="true" />
+        </RouterLink>
+
         <!-- Menu pengguna: avatar inisial + nama/peran + Keluar -->
         <div
           ref="userMenuRoot"
@@ -404,7 +451,7 @@ async function handleLogout() {
                 {{ session.displayName }}
               </p>
               <p class="text-xs text-siris-muted">
-                {{ roleLabel }} / Tim 42
+                {{ roleLabel }}
               </p>
             </div>
             <div
@@ -529,7 +576,7 @@ async function handleLogout() {
                       ? 'bg-siris-primary-light text-[var(--navigation-selected-fg)] font-semibold'
                       : 'text-siris-ink hover:bg-siris-canvas hover:text-siris-primary'
                   "
-                  :aria-current="isNavigationActive(item.path) ? 'page' : undefined"
+                  :aria-current="isNavigationActive(item.path) ? (route.path === item.path ? 'page' : 'location') : undefined"
                   :title="isSidebarCollapsed ? item.name : undefined"
                   @click="closeMobileMenu(true)"
                 >
@@ -581,10 +628,10 @@ async function handleLogout() {
         <!-- Page Header (gaya Dynamic Page Header SAP): judul, deskripsi, atribut konteks -->
         <div class="bg-siris-card border-b border-siris-border px-4 sm:px-6 lg:px-8 py-4">
           <div class="max-w-7xl mx-auto">
-            <h1 class="text-xl sm:text-2xl font-bold text-siris-ink tracking-tight">
+            <h1 ref="pageHeading" tabindex="-1" class="text-xl sm:text-2xl font-bold text-siris-ink tracking-tight">
               {{ currentTitle }}
             </h1>
-            <p class="mt-1 text-sm text-siris-muted">
+            <p v-if="currentDescription" class="mt-1 text-sm text-siris-muted">
               {{ currentDescription }}
             </p>
 
@@ -639,10 +686,10 @@ async function handleLogout() {
               </div>
               <div>
                 <dt class="text-xs text-siris-muted">
-                  Sesi
+                  Sesi berlaku hingga
                 </dt>
                 <dd class="mt-0.5 text-sm font-semibold text-siris-ink">
-                  server-side
+                  {{ session.expiresAt ? formatDateTime(session.expiresAt) : 'Belum tercatat' }}
                 </dd>
               </div>
             </dl>
@@ -668,7 +715,12 @@ async function handleLogout() {
         <!-- Main Content View -->
         <div class="flex-1 p-4 sm:p-6 lg:p-8">
           <div class="max-w-7xl mx-auto">
-            <router-view :key="sessionScopeKey" />
+            <router-view v-if="mayOpenPage" :key="(session.role === 'MANAGEMENT' ? String(route.name) : route.fullPath) + sessionScopeKey" />
+            <ContentState v-else-if="!session.activeWarehouseId" state="unavailable" message="Akun ini belum memiliki gudang aktif." />
+            <ContentState v-else-if="accessLoading" state="loading" message="Memeriksa izin untuk gudang aktif…" />
+            <ContentState v-else-if="sessionStore.permissionStatus.value === 'error'" state="error"
+              message="Izin untuk gudang aktif belum dapat diperiksa." retry-label="Coba lagi" @retry="sessionStore.ensurePermissions(true)" />
+            <ContentState v-else state="forbidden" message="Halaman ini tidak tersedia untuk izin pada gudang aktif." />
           </div>
         </div>
       </main>

@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace=@siris/web",
-    "dev:all": "npm run dev --workspaces --if-present",
+    "dev:all": "node scripts/dev-all.mjs",
     "dev:web": "npm run dev --workspace=@siris/web",
     "dev:api": "npm run dev --workspace=@siris/api",
     "build": "npm run build:contracts && npm run build:api && npm run build:web",
@@ -39,6 +39,6 @@
     "prettier": "^3.5.0",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.24.0",
-    "vitest": "^3.0.5"
+    "vitest": "4.1.12"
   }
 }

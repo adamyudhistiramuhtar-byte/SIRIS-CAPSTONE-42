@@ -7,6 +7,8 @@ import { AppError, BadRequestError, NotFoundError } from '../../errors/app-error
 import { isBusinessDate } from '../../shared/business-time.js';
 import { cursorDate, exactCursorTime, readCursor, writeCursor } from '../../shared/cursor.js';
 import { withTransaction } from '../../shared/db/transaction.js';
+import { sha256 as fingerprint, sourceReference, uuid } from '../../shared/identifiers.js';
+import { hashImportValue } from '../imports/import-validation-context.js';
 import { listReconciliationRuns, readReconciliationLines, readReconciliationRun } from './reconciliation-history.repository.js';
 import { evaluateReconciliationPair, resolveReconciliationPair } from './reconciliation-pair.repository.js';
 import { createReconciliationRun, pairError } from './reconciliation.service.js';
@@ -17,9 +19,7 @@ export interface ReconciliationRouterDependencies {
   getPool: () => Pool;
 }
 
-const uuid = z.string().uuid();
 const mode = z.enum(['ACTUAL', 'UJI']).default('UJI');
-const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
 const cursorToken = z.string().min(1).max(512).optional();
 const pageLimit = z.coerce.number().int().min(1).max(200).default(50);
 const pairInput = z.object({ stock_snapshot_id: uuid, count_session_id: uuid });
@@ -30,15 +30,20 @@ const previewQuery = pairInput.partial().extend({
 const listRunsQuery = z.object({
   warehouse_id: uuid, mode, from: z.string().refine(isBusinessDate).optional(),
   to: z.string().refine(isBusinessDate).optional(), cursor: cursorToken,
+  cutoff_id: uuid.optional(), actor_id: uuid.optional(), run_id: uuid.optional(), material_code: sourceReference.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).strict();
-const runLinesQuery = z.object({ cursor: cursorToken, limit: pageLimit, mode }).strict();
-const runCursor = z.tuple([
+const runLinesQuery = z.object({ cursor: cursorToken, limit: pageLimit, mode,
+  material_code: sourceReference.optional(), uom: sourceReference.pipe(z.string().max(32)).optional(),
+  status: z.enum(['MATCHED','DISCREPANCY','COUNT_MISSING','NOT_COUNTED','STOCK_MISSING','UOM_MISMATCH','OUTSIDE_COUNT_POPULATION']).optional(),
+}).strict();
+const runCursorFields = [
   z.literal(2), uuid, z.literal('UJI'), cursorDate, cursorDate,
   z.string().regex(/^[1-9][0-9]{0,18}$/).refine((s) => BigInt(s) <= 9223372036854775807n).nullable(),
   exactCursorTime, uuid,
-]);
-const lineCursor = z.tuple([z.literal(1), uuid, uuid]);
+] as const;
+const runCursor = z.union([z.tuple([...runCursorFields]),z.tuple([...runCursorFields,fingerprint])]);
+const lineCursor = z.union([z.tuple([z.literal(1),uuid,uuid]), z.tuple([z.literal(1),uuid,uuid,fingerprint])]);
 const previewCursor = z.tuple([z.literal(1), fingerprint, uuid]);
 
 function invalidCursor() {
@@ -101,14 +106,14 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
   router.post('/inventory/reconciliations', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
     const input = createRunInput.safeParse(req.body);
     if (!input.success) return next(new BadRequestError('Permintaan rekonsiliasi tidak valid.', 'INVALID_RECONCILIATION_REQUEST'));
-    const idempotencyKey = req.get('idempotency-key')?.trim() ?? '';
-    if (!uuid.safeParse(idempotencyKey).success) {
+    const idempotencyKey = uuid.safeParse(req.get('idempotency-key'));
+    if (!idempotencyKey.success) {
       return next(new BadRequestError('Idempotency-Key wajib berupa UUID.', 'INVALID_IDEMPOTENCY_KEY'));
     }
     try {
       const actor = requireUseCaseActor(req, 'UC-12');
       const { result, replayed } = await createReconciliationRun(
-        dependencies.getPool(), actor, input.data, idempotencyKey, req.correlationId,
+        dependencies.getPool(), actor, input.data, idempotencyKey.data, req.correlationId,
       );
       if (replayed || result.reused) {
         return res.json({ data: { ...result, replayed }, meta: { correlation_id: req.correlationId } });
@@ -129,8 +134,11 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
         throw new BadRequestError('Filter riwayat rekonsiliasi tidak valid.', 'INVALID_RECONCILIATION_QUERY');
       }
       const cursor = filters.cursor ? readCursor(runCursor, filters.cursor) : null;
+      const extra = [filters.cutoff_id,filters.actor_id,filters.run_id,filters.material_code];
+      const cut = extra.some(Boolean) ? hashImportValue(extra) : undefined;
+      const cursorFilter = cursor && cursor.length === 9 ? cursor[8] : undefined;
       if (filters.cursor && (!cursor || cursor[1] !== warehouseId || cursor[3] !== (filters.from ?? null) ||
-          cursor[4] !== (filters.to ?? null))) throw invalidCursor();
+          cursor[4] !== (filters.to ?? null) || cursorFilter !== cut)) throw invalidCursor();
       const rows = await listReconciliationRuns(dependencies.getPool(), { warehouseId, mode: 'UJI' }, filters,
         cursor && { order: cursor[5], time: cursor[6], id: cursor[7] });
       const page = rows.slice(0, filters.limit);
@@ -146,7 +154,8 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
                 : item.review_count > 0 || !item.result_summary?.comparable_material_count ? 'NEEDS_REVIEW' : 'MATCHED' };
           }),
           next_cursor: rows.length > filters.limit && last
-            ? writeCursor([2, warehouseId, 'UJI', filters.from ?? null, filters.to ?? null, last.commit_order, last.created_at_exact, last.id])
+            ? writeCursor([2, warehouseId, 'UJI', filters.from ?? null, filters.to ?? null, last.commit_order, last.created_at_exact, last.id,
+              ...(cut ? [cut] : [])])
             : null,
           data_status: 'UJI', contract_status: 'PROPOSED',
         },
@@ -167,8 +176,11 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
       const run = await readReconciliationRun(pool, runId.data, actor.warehouses.map(({ id }) => id));
       if (!run) throw new NotFoundError('Run rekonsiliasi tidak ditemukan.');
       const cursor = query.data.cursor ? readCursor(lineCursor, query.data.cursor) : null;
-      if (query.data.cursor && (!cursor || cursor[1] !== run.id)) throw invalidCursor();
-      const lines = await readReconciliationLines(pool, run, query.data.limit, cursor?.[2] ?? null);
+      const extra = [query.data.material_code,query.data.status,query.data.uom];
+      const cut = extra.some(Boolean) ? hashImportValue(extra) : undefined;
+      const cursorFilter = cursor && cursor.length === 4 ? cursor[3] : undefined;
+      if (query.data.cursor && (!cursor || cursor[1] !== run.id || cursorFilter !== cut)) throw invalidCursor();
+      const lines = await readReconciliationLines(pool, run, query.data.limit, cursor?.[2] ?? null, query.data);
       const page = lines.slice(0, query.data.limit);
       const last = page.at(-1);
       res.json({
@@ -176,11 +188,30 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
           ...run, run_id: run.id, created_at: new Date(run.created_at_exact).toISOString(),
           ordering_status: run.commit_order === null ? 'AMBIGUOUS_ORDER' : 'COMMIT_ORDER',
           lines: page,
-          next_cursor: lines.length > query.data.limit && last ? writeCursor([1, run.id, last.material_id]) : null,
+          next_cursor: lines.length > query.data.limit && last ? writeCursor([1, run.id, last.material_id, ...(cut ? [cut] : [])]) : null,
           data_status: 'UJI', contract_status: 'PROPOSED',
         },
         meta: { correlation_id: req.correlationId },
       });
+    } catch (error) { next(error); }
+  });
+  router.get('/inventory/reconciliation-revisions/:id', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const id = uuid.safeParse(req.params.id);
+      const q = z.object({ mode, warehouse_id: uuid }).strict().safeParse(req.query);
+      if (!id.success || !q.success) throw new BadRequestError('Scope revisi rekonsiliasi tidak valid.', 'INVALID_RECONCILIATION_QUERY');
+      requireWarehouseScope(requireUseCaseActor(req, 'UC-13'), q.data.warehouse_id);
+      requireUjiMode(q.data.mode);
+      const { rows: [item] } = await dependencies.getPool().query(
+        `SELECT j.correction_id::text,j.status,j.failure_code,r.cutoff_id::text,r.pair_fingerprint,r.rules_version,
+                r.result->'context' AS source_context,r.result->'summary' AS summary
+         FROM correction_recompute_jobs j LEFT JOIN reconciliation_assessment_revisions r
+           ON r.correction_id=j.correction_id AND r.warehouse_id=j.warehouse_id AND r.mode=j.mode
+         WHERE j.warehouse_id=$1 AND j.mode='UJI' AND j.correction_id=$2 AND j.domain='RECONCILIATION'`,
+        [q.data.warehouse_id,id.data],
+      );
+      if (!item) throw new NotFoundError('Revisi rekonsiliasi tidak ditemukan pada scope ini.');
+      res.json({ data: { ...item, warehouse_id: q.data.warehouse_id, mode: q.data.mode }, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }
   });
   return router;

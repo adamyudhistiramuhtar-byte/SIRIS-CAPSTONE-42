@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
-import { readMigrations, runMigrations } from '../../../scripts/migration-runner.mjs';
+import { readMigrations, readUjiV2Migrations, runMigrations } from '../../../scripts/migration-runner.mjs';
 import { resolveDestructiveMigrationTarget, type MigrationTestTarget } from './migration-guard.js';
 
 /**
@@ -361,11 +361,13 @@ describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisola
       })));
 
       await client.query(`
-        INSERT INTO cutoff_contexts (warehouse_id,cutoff_date,cutoff_time,mode,status)
-          VALUES ('${UJI_WAREHOUSE}','2026-10-01','23:59','UJI','SIMULATED');
+        WITH fixture_cutoff AS (
+          INSERT INTO cutoff_contexts (warehouse_id,cutoff_date,cutoff_time,mode,status)
+          VALUES ('${UJI_WAREHOUSE}','2026-10-01','23:59','UJI','SIMULATED') RETURNING id,warehouse_id,mode
+        )
         INSERT INTO import_batches (warehouse_id,kind,mode,status,cutoff_id,file_name,file_size_bytes)
           SELECT warehouse_id, k, mode, 'COMMITTED', id, k || '.csv', 1
-          FROM cutoff_contexts CROSS JOIN (VALUES ('STOCK'),('COUNT'),('EXPECTED'),('RECEIVING')) AS kinds(k);
+          FROM fixture_cutoff CROSS JOIN (VALUES ('STOCK'),('COUNT'),('EXPECTED'),('RECEIVING')) AS kinds(k);
         INSERT INTO staging_rows (batch_id,row_number,raw_payload)
           SELECT id,n,'{}' FROM import_batches CROSS JOIN (VALUES (1),(2)) AS row_ids(n);
         INSERT INTO stock_snapshots (batch_id,cutoff_id) SELECT id,cutoff_id FROM import_batches WHERE kind='STOCK';
@@ -387,13 +389,14 @@ describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisola
             r.row_number=1,CASE r.row_number WHEN 1 THEN 'LEGACY-CLOSE' END,r.id
           FROM inbound_references i CROSS JOIN import_batches b JOIN staging_rows r ON r.batch_id=b.id WHERE b.kind='RECEIVING';
         INSERT INTO reconciliation_runs (stock_snapshot_id,count_session_id,created_by,rule_version)
-          SELECT s.id,c.id,u.id,'LEGACY' FROM stock_snapshots s CROSS JOIN count_sessions c CROSS JOIN users u;
+          SELECT s.id,c.id,u.id,'LEGACY' FROM stock_snapshots s CROSS JOIN count_sessions c CROSS JOIN users u
+          WHERE u.username='legacy-fixture';
         INSERT INTO reconciliation_lines (run_id,material_id,stock_line_id,count_line_id,status,variance)
           SELECT r.id,s.material_id,s.id,c.id,'DISCREPANCY',-2
           FROM reconciliation_runs r CROSS JOIN stock_lines s CROSS JOIN count_lines c WHERE c.uom='KG';
         INSERT INTO evidence (stock_line_id,file_name,media_type,size_bytes,file_hash,private_storage_key,created_by)
           SELECT s.id,'legacy.pdf','application/pdf',1,repeat('a',64),uuid_generate_v4(),u.id
-          FROM stock_lines s CROSS JOIN users u;
+          FROM stock_lines s CROSS JOIN users u WHERE u.username='legacy-fixture';
         INSERT INTO audit_events(warehouse_id,mode,batch_id,action,outcome,correlation_id)
           VALUES ('${UJI_WAREHOUSE}','UJI',uuid_generate_v4(),'import.commit','SUCCESS',uuid_generate_v4());`);
       const counts = await projection('count_lines');
@@ -426,6 +429,52 @@ describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisola
       })));
       expect((await client.query('SELECT event_id FROM audit_event_batches')).rows).toEqual([]);
       await advance(23, []);
+
+      const registered = await readUjiV2Migrations(`${databaseDir}migrations`);
+      const applied: string[] = [];
+      const workflowEvidence = registered.at(-2)!;
+      const governance = registered.at(-1)!;
+      expect(workflowEvidence.filename).toBe('038_phase09r_workflow_evidence.sql');
+      expect(governance.filename).toBe('039_phase09r2_management_oversight_governance.sql');
+      await runMigrations(client,registered.slice(0,-2),(message: string)=>applied.push(message));
+      expect(applied.map((message)=>message.slice(8,11))).toEqual(Array.from({length:13},(_,i)=>String(25+i).padStart(3,'0')));
+      expect(await projection('receiving_events')).toEqual(receipts.map((fact)=>({...fact,supersedes_receiving_id:null,correction_event_at:null})));
+      const evidenceV2=await projection('evidence');
+      expect(evidenceV2).toEqual(evidence.map((fact)=>({...fact,storage_state:'LEGACY_UNVERIFIED',verified_at:null,count_line_id:null,receipt_id:null})));
+      applied.length=0;
+      await runMigrations(client,registered.slice(0,-1),(message:string)=>applied.push(message));
+      expect(applied).toEqual([`APPLIED ${workflowEvidence.filename}`]);
+      expect(await projection('evidence')).toEqual(evidenceV2.map((fact)=>({...fact,supplier_case_id:null,recommendation_id:null})));
+
+      await client.query(`
+        INSERT INTO users (username,password_hash,full_name,role) VALUES
+          ('legacy-maker','disabled-fixture','Legacy maker','MANAGEMENT'),
+          ('legacy-checker','disabled-fixture','Legacy checker','MANAGEMENT');
+        INSERT INTO user_warehouses(user_id,warehouse_id) SELECT id,'${UJI_WAREHOUSE}' FROM users WHERE username='legacy-maker';
+        INSERT INTO account_permission_grants(user_id,warehouse_id,mode,permission)
+          SELECT id,'${UJI_WAREHOUSE}','UJI','kpi.config.propose' FROM users WHERE username='legacy-maker';
+        INSERT INTO supplier_kpi_policies(warehouse_id,mode,version,maker_id,effective_from,effective_until,target_score)
+          SELECT '${UJI_WAREHOUSE}','UJI',1,id,'2026-10-01T00:00:00Z','2026-10-02T00:00:00Z',0.9 FROM users WHERE username='legacy-maker';
+        INSERT INTO supplier_kpi_policy_decisions(warehouse_id,mode,policy_version,maker_id,checker_id,decision,reason)
+          SELECT p.warehouse_id,p.mode,p.version,p.maker_id,u.id,'REJECTED','Alasan historis tetap tersimpan'
+          FROM supplier_kpi_policies p CROSS JOIN users u WHERE p.version=1 AND u.username='legacy-checker';`);
+      const decisions = async () => (await client.query('SELECT * FROM supplier_kpi_policy_decisions ORDER BY warehouse_id,mode,policy_version')).rows;
+      const grants = async () => (await client.query('SELECT * FROM account_permission_grants ORDER BY user_id,warehouse_id,mode,permission')).rows;
+      const policyBefore=await projection('supplier_kpi_policies');
+      const decisionsBefore=await decisions();
+      const grantsBefore=await grants();
+      expect(policyBefore).toHaveLength(1);
+      expect(decisionsBefore).toHaveLength(1);
+      expect(grantsBefore).toContainEqual(expect.objectContaining({permission:'kpi.config.propose'}));
+      applied.length=0;
+      await runMigrations(client,registered,(message:string)=>applied.push(message));
+      expect(applied).toEqual([`APPLIED ${governance.filename}`]);
+      expect(await projection('supplier_kpi_policies')).toEqual(policyBefore.map((fact)=>({...fact,proposal_reason:null})));
+      expect(await decisions()).toEqual(decisionsBefore);
+      expect(await grants()).toEqual(grantsBefore);
+      applied.length=0;
+      await runMigrations(client,registered,(message:string)=>applied.push(message));
+      expect(applied).toEqual([]);
     });
   });
 

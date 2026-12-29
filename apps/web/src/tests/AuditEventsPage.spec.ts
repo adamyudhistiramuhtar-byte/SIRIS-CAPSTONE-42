@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { START_LOCATION, routeLocationKey } from 'vue-router';
 import AuditEventsPage from '../pages/AuditEventsPage.vue';
 import { ApiClientError, apiClient } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
@@ -24,7 +25,7 @@ describe('AuditEventsPage', () => {
         context_safe: { kind: 'EXPECTED', row_count: 2 }, created_at: '2026-12-09T00:00:00.000Z',
       }], has_more: false, next_cursor: null,
     } } as never);
-    const wrapper = mount(AuditEventsPage, { global: { stubs: ['RouterLink'] } });
+    const wrapper = mount(AuditEventsPage, { global: { provide: { [routeLocationKey]: START_LOCATION }, stubs: ['RouterLink'] } });
     await flushPromises();
     expect(get).toHaveBeenCalledWith('/audit/events', expect.objectContaining({
       params: expect.objectContaining({ warehouse_id: warehouseId, limit: 50, mode: 'UJI' }), responseFormat: 'envelope',
@@ -46,7 +47,7 @@ describe('AuditEventsPage', () => {
         context_safe: { kind: 'EXPECTED' }, created_at: '2026-12-09T00:00:00.000Z',
       }], has_more: false, next_cursor: null,
     } } as never);
-    const wrapper = mount(AuditEventsPage, { global: { stubs: ['RouterLink'] } });
+    const wrapper = mount(AuditEventsPage, { global: { provide: { [routeLocationKey]: START_LOCATION }, stubs: ['RouterLink'] } });
     await flushPromises();
     await wrapper.findAll('select')[0]!.setValue('IMPORT_STAGED');
     await wrapper.get('form').trigger('submit');
@@ -64,7 +65,7 @@ describe('AuditEventsPage', () => {
     });
     const batch = '20000000-0000-4000-8000-000000000002';
     const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { events: [], has_more: false, next_cursor: null } } as never);
-    const wrapper = mount(AuditEventsPage, { global: { stubs: ['RouterLink'] } });
+    const wrapper = mount(AuditEventsPage, { global: { provide: { [routeLocationKey]: START_LOCATION }, stubs: ['RouterLink'] } });
     await flushPromises();
     await wrapper.get('input[placeholder="UUID batch (opsional)"]').setValue(batch);
     await wrapper.get('form').trigger('submit');
@@ -80,7 +81,7 @@ describe('AuditEventsPage', () => {
       warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
     });
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { events: [], has_more: false, next_cursor: null } } as never);
-    const wrapper = mount(AuditEventsPage, { global: { stubs: ['RouterLink'] } });
+    const wrapper = mount(AuditEventsPage, { global: { provide: { [routeLocationKey]: START_LOCATION }, stubs: ['RouterLink'] } });
     await flushPromises();
     expect(wrapper.text()).toContain('Belum ada aktivitas sistem UJI untuk filter dan gudang ini.');
   });
@@ -108,7 +109,7 @@ describe('AuditEventsPage', () => {
         association_status: 'LINKED', context_safe: { storage_path: 'must-not-display', row_count: 2 }, created_at: '2026-12-12T01:00:00Z',
       }], has_more: false, next_cursor: null } } as never;
     });
-    const wrapper = mount(AuditEventsPage, { global: { stubs: ['RouterLink'] } });
+    const wrapper = mount(AuditEventsPage, { global: { provide: { [routeLocationKey]: START_LOCATION }, stubs: ['RouterLink'] } });
     await flushPromises();
     await wrapper.get('input[type=date]').setValue('2026-12-12');
     await wrapper.findAll('select')[2].setValue('RUN');
@@ -146,7 +147,7 @@ describe('AuditEventsPage', () => {
       return { data: { events: [{ id: 'event', batch_id: 'batch-id', action: 'import.stage', outcome: 'SUCCESS',
         created_at: '2026-12-12T01:00:00Z', context_safe: {} }], has_more: false } } as never;
     });
-    const wrapper = mount(AuditEventsPage, { global: { stubs: ['RouterLink'] } });
+    const wrapper = mount(AuditEventsPage, { global: { provide: { [routeLocationKey]: START_LOCATION }, stubs: ['RouterLink'] } });
     await flushPromises();
     await wrapper.get('tbody button').trigger('click');
     await flushPromises();

@@ -2,7 +2,8 @@ import { jakartaBusinessDate } from '../../shared/business-time.js';
 import { readInventoryBasis } from '../inventory/inventory-basis.js';
 import { inboundInstantMicros } from '../inbound/inbound-time.js';
 import { canReplaceReceipt } from '../inbound/inbound-correction.js';
-import { normalizedRowShapes } from './normalized-row-schemas.js';
+import { isStockSupport, stockEvidenceComponents, stockRowShape } from './stock-components.js';
+import { normalizedRowSchemas, normalizedRowShapes } from './normalized-row-schemas.js';
 import { computeValidationFingerprint } from './fingerprint.js';
 import { findDuplicateGroups } from './duplicate-detection.js';
 import { buildIssue, orderIssues } from './issue-builder.js';
@@ -167,7 +168,14 @@ export function createImportValidationService(dependencies: ImportValidationServ
         addIssue({ code: 'INVALID_FILE', rowNumbers: [row.rowNumber], component, message: 'Baris normalized tidak dapat diproses.', reason: 'Batas menerima hasil structural validation saja.' });
         continue;
       }
-      const shape = normalizedRowShapes[input.kind].safeParse(normalized);
+      const schema = input.kind === 'STOCK' ? stockRowShape(component) :
+        input.kind === 'RECEIVING' && normalized.inspection !== undefined ? normalizedRowSchemas.RECEIVING : normalizedRowShapes[input.kind];
+      const shape = schema?.safeParse(normalized);
+      if (!shape) {
+        addIssue({ code: 'INVALID_FILE', rowNumbers: [row.rowNumber], component,
+          message: 'Komponen sumber stok tidak dikenal.', reason: 'Gunakan komponen dengan mapping UJI yang tersedia.' });
+        continue;
+      }
       if (!shape.success) {
         const field = shape.error.issues[0]?.path[0];
         addIssue({ code: 'INVALID_FILE', rowNumbers: [row.rowNumber], component,
@@ -178,13 +186,13 @@ export function createImportValidationService(dependencies: ImportValidationServ
       rowRecords.push({ rowNumber: row.rowNumber, component, normalized });
     }
 
-    const resolveIssue = (result: LookupResult<unknown>, rowNumber: number, field: string): string | null => {
+    const resolveIssue = (result: LookupResult<unknown>, rowNumber: number, field: string, component?: string): string | null => {
       const code = referenceCode(result);
       if (!code) return null;
       addIssue({
         code,
         rowNumbers: [rowNumber],
-        field,
+        field, component,
         message: referenceMessage(code),
         reason: 'Lookup dibatasi ke snapshot dengan gudang dan mode batch.',
       });
@@ -219,7 +227,7 @@ export function createImportValidationService(dependencies: ImportValidationServ
     const checkMaterial = (code: string | null, uom: string | null, rowNumber: number, component: string): void => {
       if (!code) return;
       const result = resolver.findMaterial(referenceSnapshot, code, scope);
-      if (resolveIssue(result, rowNumber, 'material_code')) return;
+      if (resolveIssue(result, rowNumber, 'material_code', component)) return;
       if (result.status === 'FOUND' && uom && result.value.uom !== uom) {
         addIssue({ code: 'INVALID_FILE', rowNumbers: [rowNumber], component, field: 'uom', severity: 'WARNING', decisionStatus: 'SOURCE REQUIRED', message: 'UOM belum dapat dipastikan terhadap mapping sumber yang disetujui.', reason: 'Kode canonical UOM dan pemetaan header masih memerlukan sumber/keputusan.' });
       }
@@ -238,7 +246,8 @@ export function createImportValidationService(dependencies: ImportValidationServ
       for (const row of rows) {
         checkMaterial(row.payload.material_code, row.payload.uom, row.rowNumber, row.component);
         resolveIssue(resolver.findSupplier(referenceSnapshot, row.payload.supplier_code, scope), row.rowNumber, 'supplier_code');
-        if (resolver.findCommittedExpected(referenceSnapshot, row.payload.source_ref, scope).status === 'FOUND') {
+        if (row.payload.source_ref !== input.expectedReleaseCorrectionRef &&
+            resolver.findCommittedExpected(referenceSnapshot, row.payload.source_ref, scope).status === 'FOUND') {
           addIssue({ code: 'DUPLICATE_SOURCE', diagnosticOrigin: 'COMMITTED_SNAPSHOT',
             rowNumbers: [row.rowNumber], component: row.component, field: 'source_ref',
             message: 'Referensi EXPECTED sudah tersimpan pada scope ini.', reason: 'Writer dan database menegakkan kunci referensi unik.' });
@@ -333,7 +342,10 @@ export function createImportValidationService(dependencies: ImportValidationServ
           }
         }
         const orderedRows = [...inboundRows].sort((left, right) => left.rowNumber - right.rowNumber);
-        let previousAt: bigint | null = null;
+        let previousAt = committed.status === 'FOUND' ? committed.value.reduce<bigint | null>((latest, event) => {
+          const at = inboundInstantMicros(event.eventAt);
+          return at !== null && (latest === null || at > latest) ? at : latest;
+        }, null) : null;
         for (const row of orderedRows) {
           const currentAt = inboundInstantMicros(row.payload.event_at);
           if (currentAt !== null && previousAt !== null && currentAt < previousAt) {
@@ -348,6 +360,7 @@ export function createImportValidationService(dependencies: ImportValidationServ
     if (input.kind === 'RECEIVING') {
       const rows = rowRecords.map((row) => ({ ...row, payload: row.normalized as unknown as NormalizedRowsByKind['RECEIVING'] }));
       const closedInBatch = new Set<string>();
+      const inspectionRefs = new Set(referenceSnapshot.committedInspectionRefs);
       const committedByInbound = new Map<string, NonNullable<ReferenceSnapshot['receipts']>[number][]>();
       for (const event of referenceSnapshot.receipts ?? []) {
         if (event.warehouseId !== scope.warehouseId || event.mode !== scope.mode) continue;
@@ -358,6 +371,12 @@ export function createImportValidationService(dependencies: ImportValidationServ
       const stagedByInbound = new Map<string, NormalizedRowsByKind['RECEIVING'][]>();
       for (const row of rows) {
         const ref = row.payload.inbound_source_ref;
+        const inspectionRef = row.payload.inspection?.inspection_ref;
+        if (inspectionRef && inspectionRefs.has(inspectionRef)) {
+          addIssue({ code: 'DUPLICATE_SOURCE', rowNumbers: [row.rowNumber], component: row.component, field: 'inspection',
+            message: 'Referensi inspeksi sudah digunakan.', reason: 'Referensi inspeksi unik dalam gudang dan mode UJI.' });
+        }
+        if (inspectionRef) inspectionRefs.add(inspectionRef);
         const committed = committedByInbound.get(ref) ?? [];
         if (committed.some((event) => event.eventRef === row.payload.event_ref)) {
           addIssue({ code: 'DUPLICATE_SOURCE', diagnosticOrigin: 'COMMITTED_SNAPSHOT',
@@ -444,7 +463,47 @@ export function createImportValidationService(dependencies: ImportValidationServ
 
     if (input.kind === 'STOCK') {
       checkCutoff();
-      const rows = rowRecords.map((row) => ({ ...row, payload: row.normalized as unknown as NormalizedRowsByKind['STOCK'] }));
+      const rows = rowRecords.filter((row) => !isStockSupport(row.component))
+        .map((row) => ({ ...row, payload: row.normalized as unknown as NormalizedRowsByKind['STOCK'] }));
+      const balancePositions = new Set(rows.map((row) => row.rowNumber));
+      const support = rowRecords.filter((row) => isStockSupport(row.component));
+      if (rows.length === 0) {
+        addIssue({ code: 'MISSING_BALANCE', component: 'balance', field: 'system_quantity',
+          message: 'Paket stok memerlukan baris saldo.', reason: 'QTY AKHIR adalah sumber saldo.' });
+      }
+      for (const component of stockEvidenceComponents) {
+        if (!support.some((row) => row.component === component)) {
+          addIssue({ code: 'OPTIONAL_COMPONENT_MISSING', component, severity: 'WARNING',
+            message: 'Komponen pendukung stok tidak disertakan.', reason: 'Saldo tetap bersumber dari QTY AKHIR.' });
+        }
+      }
+      const evidenceKeys = new Set<string>();
+      for (const { normalized, component, rowNumber } of support) {
+        if (component === 'layout') {
+          if (!balancePositions.has(normalized.balance_row_number as number) ||
+              (normalized.balance_row_number as number) >= rowNumber) {
+            addIssue({ code: 'INVALID_FILE', component, rowNumbers: [rowNumber], field: 'balance_row_number',
+              message: 'Penanda layout tidak merujuk ke baris saldo sebelumnya.', reason: 'Lineage layout harus berada dalam paket.' });
+          }
+          continue;
+        }
+        const material = normalized.material_code as string;
+        checkMaterial(material, normalized.uom as string, rowNumber, component);
+        if (component === 'wo' && typeof normalized.inbound_source_ref === 'string') {
+          const match = resolver.findCommittedExpected(referenceSnapshot, normalized.inbound_source_ref, scope);
+          resolveIssue(match, rowNumber, 'inbound_source_ref', component);
+          if (match.status === 'FOUND' && match.value.uom !== normalized.uom) {
+            addIssue({ code: 'INVALID_FILE', component, rowNumbers: [rowNumber], field: 'uom',
+              message: 'UOM WO berbeda dari inbound sumber.', reason: 'Referensi WO memakai UOM yang sama dengan inbound.' });
+          }
+        }
+        const key = JSON.stringify([component, material, normalized.movement_ref ?? normalized.work_order_ref ?? null]);
+        if (evidenceKeys.has(key)) {
+          addIssue({ code: 'DUPLICATE_SOURCE', component, rowNumbers: [rowNumber], field: 'material_code',
+            message: 'Identitas komponen pendukung stok berulang.', reason: 'Gunakan satu baris per kunci sumber pendukung.' });
+        }
+        evidenceKeys.add(key);
+      }
       for (const row of rows) checkMaterial(row.payload.material_code, row.payload.uom, row.rowNumber, row.component);
       rejectMixedUom(rows);
       for (const duplicate of findDuplicateGroups(rows, (row) => JSON.stringify([row.payload.material_code, row.payload.uom]))) {

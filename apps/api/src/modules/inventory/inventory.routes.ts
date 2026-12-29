@@ -2,7 +2,8 @@ import { Router, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { requireUjiMode, requireUseCaseActor, requireWarehouseScope } from '../../auth/data-scope.js';
-import { BadRequestError } from '../../errors/app-error.js';
+import { BadRequestError, NotFoundError } from '../../errors/app-error.js';
+import { uuid } from '../../shared/identifiers.js';
 import { exactCursorTime, readCursor, writeCursor } from '../../shared/cursor.js';
 import { readInventoryBasis } from './inventory-basis.js';
 
@@ -11,7 +12,6 @@ export interface InventoryRouterDependencies {
   authenticate: RequestHandler;
 }
 
-const uuid = z.string().uuid();
 const querySchema = z.object({
   warehouse_id: uuid,
   mode: z.enum(['ACTUAL', 'UJI']).default('UJI'),
@@ -153,5 +153,41 @@ export function createInventoryRouter(dependencies: InventoryRouterDependencies)
   };
   router.get('/inventory/snapshots', dependencies.authenticate, list('STOCK'));
   router.get('/inventory/count-sessions', dependencies.authenticate, list('COUNT'));
+  router.get('/inventory/count-sessions/:id', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const q = querySchema.safeParse(req.query);
+      const id = uuid.safeParse(req.params.id);
+      if (!q.success || !id.success) throw new BadRequestError('Filter detail count tidak valid.', 'INVALID_COUNT_SESSION_QUERY');
+      const { warehouse_id: warehouseId, mode, limit } = q.data;
+      requireWarehouseScope(requireUseCaseActor(req, 'UC-10'), warehouseId);
+      requireUjiMode(mode);
+      const cursor = q.data.cursor ? readCursor(z.tuple([z.literal(1),uuid,uuid,uuid]), q.data.cursor) : null;
+      if (q.data.cursor && (!cursor || cursor[1] !== warehouseId || cursor[2] !== id.data)) {
+        throw new BadRequestError('Cursor detail count tidak sesuai.', 'INVALID_CURSOR');
+      }
+      const pool = dependencies.getPool();
+      const { rows: [session] } = await pool.query<{ id: string; batch_id: string; metadata: unknown }>(
+        `SELECT s.id::text,s.cutoff_id::text,b.id::text AS batch_id,b.source_hash,b.metadata
+         FROM count_sessions s JOIN import_batches b ON b.id=s.batch_id AND b.cutoff_id=s.cutoff_id
+         JOIN cutoff_contexts c ON c.id=s.cutoff_id AND c.warehouse_id=b.warehouse_id AND c.mode=b.mode
+         WHERE s.id=$1 AND b.warehouse_id=$2 AND b.mode='UJI' AND b.kind='COUNT' AND b.status='COMMITTED'`, [id.data,warehouseId],
+      );
+      if (!session) throw new NotFoundError('Sesi count UJI tidak ditemukan pada scope ini.');
+      const { rows } = await pool.query<{ id: string }>(
+        `SELECT l.id::text,l.material_id::text,m.code AS material_code,m.name AS material_name,l.uom,l.is_counted,
+                l.physical_quantity::text,src.id::text AS source_row_id,src.row_number
+         FROM count_lines l JOIN materials m ON m.id=l.material_id AND m.mode='UJI'
+         LEFT JOIN staging_rows src ON src.id=l.source_row_id AND src.batch_id=$2
+         WHERE l.session_id=$1 AND ($3::uuid IS NULL OR l.id>$3) ORDER BY l.id LIMIT $4`,
+        [session.id,session.batch_id,cursor?.[3] ?? null,limit+1],
+      );
+      const items = rows.slice(0,limit);
+      const last = items.at(-1);
+      const { metadata, ...detail } = session;
+      res.json({ data: { ...detail, warehouse_id: warehouseId, mode, inventory_basis: readInventoryBasis(metadata,'COUNT'), items,
+        next_cursor: rows.length>limit && last ? writeCursor([1,warehouseId,session.id,last.id]) : null },
+      meta: { correlation_id: req.correlationId } });
+    } catch (error) { next(error); }
+  });
   return router;
 }

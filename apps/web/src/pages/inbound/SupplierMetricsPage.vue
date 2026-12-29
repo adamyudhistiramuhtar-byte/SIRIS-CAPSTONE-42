@@ -5,7 +5,7 @@ import { apiClient } from '../../shared/api/client';
 import { canViewPage } from '../../shared/access/access-matrix';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
 import { businessLabel, businessReadError, inboundHistoryLink } from '../../shared/display/business';
-import { compactTechnicalRefs, formatDate, formatNumber, formatQuantity } from '../../shared/display/format';
+import { compactTechnicalRefs, formatDate, formatNumber, formatQuantity, readBusinessDate } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
 
 interface MetricResult {
@@ -33,18 +33,22 @@ interface SupplierMetricsResponse {
 const data = ref<SupplierMetricsResponse | null>(null);
 const loading = ref(false);
 const error = ref('');
-const initialDate = inject(routeLocationKey, null)?.query.as_of;
-const filters = ref({ from: '', to: '', asOf: typeof initialDate === 'string' ? initialDate : '', supplier: '' });
+const query = inject(routeLocationKey, null)?.query;
+const linkedPeriod = !query?.warehouse_id || query.warehouse_id === sessionStore.state.activeWarehouseId ? query : undefined;
+const filters = ref({
+  from: readBusinessDate(linkedPeriod?.from), to: readBusinessDate(linkedPeriod?.to),
+  asOf: readBusinessDate(linkedPeriod?.as_of), supplier: typeof linkedPeriod?.supplier_code === 'string' ? linkedPeriod.supplier_code : '',
+});
 let applied: Record<string, string | undefined> = {};
 const results = computed(() => {
   if (!data.value) return [];
   const { metrics } = data.value;
   return [
-    { label: 'OTD-R · Tepat waktu terhadap kebutuhan', value: metrics.otd_r, physical: true },
-    { label: 'OTD-C · Tepat waktu terhadap janji efektif', value: metrics.otd_c, physical: true },
+    { label: 'Tepat waktu terhadap kebutuhan', value: metrics.otd_r, physical: true },
+    { label: 'Tepat waktu terhadap janji efektif', value: metrics.otd_c, physical: true },
     { label: 'Tingkat selisih jumlah penerimaan', value: metrics.quantity_mismatch_rate },
-    { label: 'S-LEAD · Rata-rata hari siklus', value: metrics.s_lead, physical: true },
-    { label: 'S-CHANGE · Jumlah perubahan janji', value: metrics.s_change },
+    { label: 'Rata-rata hari siklus', value: metrics.s_lead, physical: true },
+    { label: 'Jumlah perubahan janji', value: metrics.s_change },
   ];
 });
 const canTrace = computed(() => canViewPage(sessionStore.state.role, 'UC-07', sessionStore.state.mode));
@@ -118,6 +122,10 @@ onMounted(() => { void apply(); });
     class="mx-auto w-full max-w-7xl space-y-5 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6"
     :aria-busy="loading"
   >
+    <RouterLink v-if="sessionStore.hasPermission('supplier.metrics.read') && (sessionStore.state.role === 'PURCHASING' || sessionStore.state.role === 'MANAGEMENT')"
+      :to="{ path: sessionStore.state.role === 'MANAGEMENT' ? '/management/scorecards' : '/purchasing/scorecards',
+        query: { warehouse_id: sessionStore.state.activeWarehouseId, from: applied.date_from, to: applied.date_to, as_of: applied.as_of, supplier_code: applied.supplier_code } }"
+      class="font-semibold text-siris-primary underline">Buka scorecard untuk periode dan pemasok ini</RouterLink>
     <p
       data-testid="metrics-filter-status"
       class="text-sm text-siris-muted"
@@ -281,26 +289,27 @@ onMounted(() => { void apply(); });
       </div>
       <section class="space-y-2">
         <h2 class="font-bold text-siris-ink">
-          S-FILL per supplier, material, dan satuan
+          Pemenuhan Jumlah per Pemasok, Material, dan Satuan
         </h2>
         <p
           v-if="!data.s_fill.length"
           class="text-sm text-siris-muted"
         >
-          Belum ada kelompok S-FILL untuk halaman dan periode ini.
+          Belum ada kelompok pemenuhan jumlah untuk halaman dan periode ini.
         </p>
         <div
           v-else
           class="overflow-x-auto rounded-lg border border-siris-border"
         >
           <table class="w-full min-w-[39rem] text-left text-sm">
+            <caption class="sr-only">Persentase dan jumlah pemenuhan per pemasok, material, dan satuan</caption>
             <thead class="bg-siris-canvas">
               <tr>
                 <th
                   scope="col"
                   class="p-3 font-bold text-siris-ink"
                 >
-                  Supplier
+                  Pemasok
                 </th><th
                   scope="col"
                   class="p-3 font-bold text-siris-ink"
@@ -315,12 +324,12 @@ onMounted(() => { void apply(); });
                   scope="col"
                   class="p-3 font-bold text-siris-ink"
                 >
-                  Nilai
+                  Persentase pemenuhan
                 </th><th
                   scope="col"
                   class="p-3 font-bold text-siris-ink"
                 >
-                  Terisi / kebutuhan
+                  Jumlah terpenuhi / kebutuhan
                 </th><th
                   scope="col"
                   class="p-3 font-bold text-siris-ink"
@@ -335,9 +344,9 @@ onMounted(() => { void apply(); });
                 :key="JSON.stringify(fill.group)"
                 class="border-t border-siris-border transition-colors hover:bg-siris-canvas"
               >
-                <td class="p-3">
+                <th scope="row" class="p-3">
                   {{ fill.group.supplier_code }}
-                </td><td class="p-3">
+                </th><td class="p-3">
                   {{ fill.group.material_code }}
                 </td><td class="p-3">
                   {{ fill.group.uom }}

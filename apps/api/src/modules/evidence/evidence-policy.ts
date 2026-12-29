@@ -3,13 +3,12 @@ export const MAX_EVIDENCE_BYTES = 5_242_880;
 export type EvidenceMime = 'application/pdf' | 'image/jpeg' | 'image/png';
 export type EvidenceRole = 'PURCHASING' | 'WAREHOUSE' | 'PRODUCTION' | 'MANAGEMENT';
 
+const targetFields = ['stock_snapshot_id','count_session_id','receipt_id','supplier_case_id','recommendation_id'] as const;
+type TargetField = typeof targetFields[number];
 export type EvidenceTarget = {
   warehouse_id: string;
   mode: 'UJI' | 'ACTUAL';
-} & (
-  | { stock_snapshot_id: string; count_session_id?: never }
-  | { stock_snapshot_id?: never; count_session_id: string }
-);
+} & { [Field in TargetField]: Record<Field, string> & Partial<Record<Exclude<TargetField, Field>, never>> }[TargetField];
 
 export interface EvidenceActor {
   id: string;
@@ -52,12 +51,13 @@ export function checkEvidenceUploadAccess(
   uploadAuthorized: boolean,
 ): { ok: true } | { ok: false; code: 'INVALID_TARGET' | 'ACCESS_DENIED' } {
   if (!target || !target.warehouse_id) return { ok: false, code: 'INVALID_TARGET' };
-  const hasStockSnapshot = Object.prototype.hasOwnProperty.call(target, 'stock_snapshot_id');
-  const hasCountSession = Object.prototype.hasOwnProperty.call(target, 'count_session_id');
-  if (hasStockSnapshot === hasCountSession) return { ok: false, code: 'INVALID_TARGET' };
-  const targetId = hasStockSnapshot ? target.stock_snapshot_id : target.count_session_id;
+  const fields = targetFields.filter((field) => Object.hasOwn(target, field));
+  if (fields.length !== 1) return { ok: false, code: 'INVALID_TARGET' };
+  const targetId = target[fields[0]];
   if (typeof targetId !== 'string' || targetId.trim().length === 0) return { ok: false, code: 'INVALID_TARGET' };
-  if (!uploadAuthorized || actor.role !== 'WAREHOUSE' || target.mode !== 'UJI' || !actor.warehouse_ids.includes(target.warehouse_id)) {
+  const workflowTarget = fields[0] === 'supplier_case_id' || fields[0] === 'recommendation_id';
+  const role = workflowTarget ? 'PURCHASING' : 'WAREHOUSE';
+  if (!uploadAuthorized || actor.role !== role || target.mode !== 'UJI' || !actor.warehouse_ids.includes(target.warehouse_id)) {
     return { ok: false, code: 'ACCESS_DENIED' };
   }
   return { ok: true };

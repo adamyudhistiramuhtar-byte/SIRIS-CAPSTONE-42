@@ -1,3 +1,5 @@
+import { isDisposableMigrationDatabase } from '../../../scripts/migration-runner.mjs';
+
 export type MigrationGuardErrorCode =
   | 'DESTRUCTIVE_TEST_OPT_IN_REQUIRED'
   | 'DATABASE_MIGRATION_URL_REQUIRED'
@@ -27,8 +29,6 @@ export interface MigrationTestTarget {
 }
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
-const SAFE_DATABASE = /^siris_(?:ci|test_[a-z0-9][a-z0-9_]*|phase10_test_[a-z0-9][a-z0-9_]*|phase9_fresh_[a-z0-9][a-z0-9_]*)$/i;
-const FORBIDDEN_DATABASE = /(uji|staging|stage|production|prod|shared|actual|live|backup|main|master|develop)/i;
 const RUN_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
 function sanitizeRunId(value: string | undefined): string {
@@ -89,7 +89,7 @@ export function resolveDestructiveMigrationTarget(
   if (!/^[a-zA-Z0-9_]+$/.test(database) || url.pathname.split('/').filter(Boolean).length !== 1) {
     throw new MigrationGuardError('INVALID_MIGRATION_DATABASE', 'Nama database tidak valid.');
   }
-  if (FORBIDDEN_DATABASE.test(database) || !SAFE_DATABASE.test(database)) {
+  if (!isDisposableMigrationDatabase(database)) {
     throw new MigrationGuardError(
       'UNSAFE_MIGRATION_DATABASE',
       `Database ${database} bukan target tes terisolasi; shared/UJI/staging/production ditolak.`,

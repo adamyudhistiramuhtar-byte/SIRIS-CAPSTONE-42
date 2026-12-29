@@ -4,21 +4,23 @@ import { sessionStore } from '../session/session-context';
 import { useScopeRequests } from './useScopeRequests';
 
 type Query = Record<string, string | number | undefined>;
-interface Page<T> { items: T[]; next_cursor?: string | null }
+interface Page<T, Cursor> { items: T[]; next_cursor?: Cursor | null; warehouse_id?: string; mode?: string }
 
 /** Retain the submitted filters for every page and discard requests from the previous scope. */
-export function useScopedCursorList<T, R extends Page<T>>(options: {
+export function useScopedCursorList<T, R extends Page<T, Cursor>, Cursor extends string | Query = string>(options: {
   path: string;
   filters: () => Query;
   reset: () => void;
   key: (row: T) => string;
   error: (cause: unknown) => string;
   pinDate?: (response: R) => string | undefined;
+  canRead?: () => boolean;
+  project?: (page: R, scope: Query, signal: AbortSignal) => Promise<R>;
 }) {
   const data = shallowRef<R | null>(null);
   const loading = ref(false);
   const error = ref('');
-  const cursor = ref<string | null>(null);
+  const cursor = shallowRef<Cursor | null>(null);
   let filters: Query = {};
   const scoped = useScopeRequests(() => {
     options.reset();
@@ -40,12 +42,27 @@ export function useScopedCursorList<T, R extends Page<T>>(options: {
       error.value = 'Sesi tidak memiliki gudang aktif.';
       return;
     }
+    if (options.canRead && !options.canRead()) {
+      loading.value = false;
+      data.value = null;
+      cursor.value = null;
+      return;
+    }
     loading.value = true;
     try {
-      const { data: page } = await apiClient.get<R>(options.path, {
-        params: { warehouse_id: warehouse, mode: sessionStore.state.mode, ...filters, ...(append ? { cursor: cursor.value ?? undefined } : {}) },
+      const position = append ? cursor.value : null;
+      const cursorParams = typeof position === 'string' ? { cursor: position } : position ?? {};
+      const scope = { ...filters, ...cursorParams, warehouse_id: warehouse, mode: sessionStore.state.mode };
+      const { data: response } = await apiClient.get<R>(options.path, {
+        params: scope,
         responseFormat: 'envelope', signal: request.signal,
       });
+      if (!request.current()) return;
+      if ((response.warehouse_id !== undefined && response.warehouse_id !== warehouse)
+        || (response.mode !== undefined && response.mode !== sessionStore.state.mode)) {
+        throw new Error('Cakupan daftar tidak sesuai dengan gudang aktif.');
+      }
+      const page = options.project ? await options.project(response, scope, request.signal) : response;
       if (!request.current()) return;
       const previous: T[] = append ? data.value?.items ?? [] : [];
       const rows = new Map<string, T>(previous.map((row) => [options.key(row), row]));
