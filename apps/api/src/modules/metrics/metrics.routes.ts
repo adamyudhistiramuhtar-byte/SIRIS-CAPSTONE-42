@@ -13,6 +13,7 @@ import { isBusinessDate, jakartaBusinessDate } from '../../shared/business-time.
 import { metricDefinitions, INVENTORY_EVALUATION_VERSION, SUPPLIER_EVALUATION_VERSION } from './metric-registry.js';
 import { evaluateSupplierPerformance } from './supplier-evaluation.js';
 import { getDbPool } from '../../shared/db/pool.js';
+import { uuid } from '../../shared/identifiers.js';
 
 export interface MetricsRouterDependencies {
   authenticate: RequestHandler;
@@ -23,13 +24,13 @@ export interface MetricsRouterDependencies {
 const businessDate = z.string().refine(isBusinessDate);
 const mode = z.enum(['UJI','ACTUAL']).default('UJI');
 const supplierQuery = z.object({
-  warehouse_id: z.string().uuid(), mode, as_of: businessDate.optional(), date_from: businessDate.optional(),
+  warehouse_id: uuid, mode, as_of: businessDate.optional(), date_from: businessDate.optional(),
   date_to: businessDate.optional(), supplier_code: z.string().trim().min(1).max(128).optional(),
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 }).strict();
 const metricsQuery = z.object({
-  warehouse_id: z.string().uuid(),
+  warehouse_id: uuid,
   mode,
   rule_version: z.string().min(1).max(64).optional(),
   cutoff_ids: z.string().max(MAX_METRIC_CUTOFFS * 37).optional(),
@@ -39,6 +40,7 @@ const metricsQuery = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).strict();
+const cutoffIdsSchema = z.array(uuid).min(1).max(MAX_METRIC_CUTOFFS);
 
 function parseCutoffIds(value: string): string[] {
   return value.split(',').map((item) => item.trim()).filter((item) => item.length > 0);
@@ -120,10 +122,13 @@ export function createMetricsRouter(dependencies: MetricsRouterDependencies) {
       if ((query.date_from && query.date_from > (query.date_to ?? asOf)) || (query.date_to && query.date_to > asOf)) {
         throw new BadRequestError('Periode evaluasi persediaan tidak valid.', 'INVALID_METRICS_QUERY');
       }
-      const cutoffIds = query.cutoff_ids === undefined ? undefined : parseCutoffIds(query.cutoff_ids);
-      const validCutoffs = z.array(z.string().uuid()).min(1).max(MAX_METRIC_CUTOFFS);
-      if (cutoffIds && (!validCutoffs.safeParse(cutoffIds).success || new Set(cutoffIds).size !== cutoffIds.length)) {
-        throw new BadRequestError('Filter cutoff persediaan tidak valid.', 'INVALID_METRICS_QUERY');
+      let cutoffIds: string[] | undefined;
+      if (query.cutoff_ids !== undefined) {
+        const parsedCutoffs = cutoffIdsSchema.safeParse(parseCutoffIds(query.cutoff_ids));
+        if (!parsedCutoffs.success || new Set(parsedCutoffs.data).size !== parsedCutoffs.data.length) {
+          throw new BadRequestError('Filter cutoff persediaan tidak valid.', 'INVALID_METRICS_QUERY');
+        }
+        cutoffIds = parsedCutoffs.data;
       }
       const domainVersion = query.rule_version ?? RECONCILIATION_RULE_VERSION;
       const filter = { warehouseId: query.warehouse_id, ruleVersion: domainVersion, cutoffIds,

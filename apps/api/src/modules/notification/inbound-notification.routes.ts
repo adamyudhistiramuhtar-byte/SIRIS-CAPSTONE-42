@@ -7,6 +7,7 @@ import { requireUseCaseActor, requireWarehouseScope } from '../../auth/data-scop
 import { recordAuditEvent } from '../../audit/audit.repository.js';
 import { AppError, BadRequestError } from '../../errors/app-error.js';
 import { readCursor, writeCursor } from '../../shared/cursor.js';
+import { uuid } from '../../shared/identifiers.js';
 import { INBOUND_ASSESSMENT_RULES } from '../inbound/inbound-assessment.js';
 import { readInboundEvaluation } from '../exception/inbound-evaluation.service.js';
 import {
@@ -18,7 +19,6 @@ export interface InboundNotificationRouterDependencies {
   authenticate: RequestHandler;
 }
 
-const uuid = z.string().uuid();
 const category = z.enum(['delivery_delay', 'quantity_mismatch', 'open_overdue']);
 const severity = z.enum(['FINAL','OPEN']);
 const querySchema = z.object({

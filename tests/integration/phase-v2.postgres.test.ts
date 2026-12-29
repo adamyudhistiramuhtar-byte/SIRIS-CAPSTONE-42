@@ -173,6 +173,31 @@ describe.skipIf(!enabled)('Gate backend UJI v2.0 pada PostgreSQL',()=>{
   });
   afterAll(async()=>{await closeDbPool();});
 
+  it('menerima ID gudang seed WH-01 untuk izin, metrik dan notifikasi dengan assignment yang sah',async()=>{
+    const pool=getDbPool();
+    const {rows:[warehouse]}=await pool.query<{id:string}>("SELECT id::text FROM warehouses WHERE code='WH-01'");
+    const read=(account:Actor,path:string,id=warehouse.id,extra='')=>
+      request(app).get(scoped(path,extra,id)).set('Cookie',account.cookie);
+    await read(w,'auth/permissions').expect(403);
+    await read(w,'auth/permissions','invalid-id').expect(400);
+
+    await pool.query('INSERT INTO user_warehouses(user_id,warehouse_id) VALUES ($1,$3),($2,$3)',[w.id,p.id,warehouse.id]);
+    try {
+      const permissions=verifyResponse(await read(w,'auth/permissions'),200);
+      expect(permissions).toMatchObject({warehouse_id:warehouse.id,mode:'UJI',
+        permissions:expect.arrayContaining([expect.objectContaining({permission:'dashboard.operational.read'})])});
+      const inventory=verifyResponse(await read(w,'inventory/metrics',warehouse.id,
+        '&cutoff_ids=00000000-0000-0000-0000-000000000010'),200);
+      expect(inventory).toMatchObject({warehouse_id:warehouse.id,mode:'UJI'});
+      expect(verifyResponse(await read(w,'inbound/notifications'),200)).toMatchObject({warehouse_id:warehouse.id,mode:'UJI'});
+      await read(p,'inbound/metrics').expect(200);
+      await read(r,'auth/permissions').expect(403);
+      await read(w,'auth/permissions',warehouse.id,'&unsupported=true').expect(400);
+    } finally {
+      await pool.query('DELETE FROM user_warehouses WHERE warehouse_id=$1 AND user_id=ANY($2::uuid[])',[warehouse.id,[w.id,p.id]]);
+    }
+  });
+
   it('menjalankan provisioning Management dan pencabutan sesi dengan role database runtime terbatas',async()=>{
     const adminPassword=randomUUID();
     const originalAdmin=await actor('MANAGEMENT','admin',adminPassword);

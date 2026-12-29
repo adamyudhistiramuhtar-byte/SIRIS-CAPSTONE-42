@@ -6,6 +6,7 @@ import { BadRequestError, UnauthorizedError } from '../errors/app-error.js';
 import { exactCursorTime, readCursor, writeCursor } from '../shared/cursor.js';
 import { getDbPool } from '../shared/db/pool.js';
 import { withTransaction } from '../shared/db/transaction.js';
+import { uuid } from '../shared/identifiers.js';
 import { changeManagedPermission, createManagedAccount, readCredentialResetTarget, readManagedPermissionGrants, replaceOperationalAccountAccess, resetManagedCredential,
   type ManagementContext } from './account-access.js';
 import { authCsrfMiddleware, authMiddleware } from './auth.routes.js';
@@ -13,14 +14,14 @@ import { isPasswordVerifier } from './password.js';
 import { scopedPermissions } from './permissions.js';
 import { lockScopedGrants, requireScopedGrant } from './scoped-permissions.js';
 
-const uuid = z.string().uuid();
+const idempotencyKey = z.string().uuid();
 const version = z.number().int().min(1).max(2_147_483_647);
 const scope = { warehouse_id: uuid, mode: z.literal('UJI') };
 const pagination = {
   limit: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.string().min(1).max(512).optional(),
 };
-const warehouseIds = z.array(uuid.transform((value) => value.toLowerCase())).min(1);
+const warehouseIds = z.array(uuid).min(1);
 const verifier = z.string().max(255).refine(isPasswordVerifier);
 const createSchema = z.object({
   username: z.string().trim().min(1).max(64), display_name: z.string().trim().min(1).max(128),
@@ -47,12 +48,12 @@ function parse<Schema extends z.ZodTypeAny>(schema: Schema, input: unknown): z.o
 function accountContext(req: Request, input: { warehouse_id: string; mode: 'UJI' }): ManagementContext {
   const session = req.authContext;
   if (!session) throw new UnauthorizedError();
-  return { scope: { ...input, warehouse_id: input.warehouse_id.toLowerCase() }, correlationId: req.correlationId,
+  return { scope: input, correlationId: req.correlationId,
     session: { sessionId: session.sessionId, accountId: session.actor.accountId, role: session.actor.role } };
 }
 
 function mutationContext(req: Request) {
-  const key = uuid.safeParse(req.get('idempotency-key')?.trim());
+  const key = idempotencyKey.safeParse(req.get('idempotency-key')?.trim());
   if (!key.success) throw new BadRequestError('Idempotency-Key wajib berupa UUID.', 'INVALID_IDEMPOTENCY_KEY');
   return { ...accountContext(req, parse(z.object(scope).strict(), req.query)), key: key.data.toLowerCase() };
 }
@@ -143,7 +144,7 @@ export function createManagementRouter() {
   router.get('/management/accounts/:id/permissions', authenticate, async (req, res, next) => {
     try {
       const context = accountContext(req, parse(z.object(scope).strict(), req.query));
-      const data = await readManagedPermissionGrants(getDbPool(), context, parse(uuid, req.params.id).toLowerCase());
+      const data = await readManagedPermissionGrants(getDbPool(), context, parse(uuid, req.params.id));
       res.json({ data, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }
   });
@@ -158,7 +159,7 @@ export function createManagementRouter() {
   router.patch('/management/accounts/:id/access', authenticate, csrf, async (req, res, next) => {
     try {
       const { result, replayed } = await replaceOperationalAccountAccess(getDbPool(), mutationContext(req),
-        parse(uuid, req.params.id).toLowerCase(), parse(accessSchema, req.body));
+        parse(uuid, req.params.id), parse(accessSchema, req.body));
       res.json({ data: { ...result, replayed }, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }
   });
@@ -166,7 +167,7 @@ export function createManagementRouter() {
   router.get('/management/accounts/:id/reset-target', authenticate, async (req, res, next) => {
     try {
       const context = accountContext(req, parse(z.object(scope).strict(), req.query));
-      const targetId = parse(uuid, req.params.id).toLowerCase();
+      const targetId = parse(uuid, req.params.id);
       const data = await readCredentialResetTarget(getDbPool(), context, targetId);
       res.setHeader('Cache-Control', 'private, no-store');
       res.json({ data, meta: { correlation_id: req.correlationId } });
@@ -177,7 +178,7 @@ export function createManagementRouter() {
     try {
       const input = parse(resetSchema, req.body);
       const { result, replayed } = await resetManagedCredential(getDbPool(), mutationContext(req),
-        parse(uuid, req.params.id).toLowerCase(), input.expected_version, input.credential_verifier);
+        parse(uuid, req.params.id), input.expected_version, input.credential_verifier);
       res.json({ data: { ...result, replayed }, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }
   });
@@ -185,7 +186,7 @@ export function createManagementRouter() {
   router.post('/management/accounts/:id/permissions', authenticate, csrf, async (req, res, next) => {
     try {
       const { result, replayed } = await changeManagedPermission(getDbPool(), mutationContext(req),
-        parse(uuid, req.params.id).toLowerCase(), parse(permissionSchema, req.body));
+        parse(uuid, req.params.id), parse(permissionSchema, req.body));
       res.json({ data: { ...result, replayed }, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }
   });
