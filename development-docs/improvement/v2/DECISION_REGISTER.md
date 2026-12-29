@@ -26,10 +26,10 @@
 | Workflow | Permintaan/kasus/keputusan/policy di SIRIS menggunakan fixture UJI dan aktor tepercaya. | Bukti pemeriksaan, otorisasi revisi/returns/official ERP reference, supplier contact permission, maker/checker dan pemilik policy nyata. Komunikasi supplier tetap dilakukan di luar web. |
 | Business value | Ukur waktu menemukan status/masalah, task completion, coverage dan tindak lanjut pada skenario UJI terdefinisi. | Baseline ukur AS-IS, wawancara/fit-gap/UAT dan sign-off. Angka KPI dan hasil perbaikan bisnis ditulis sesudah pengukuran. |
 
-`BASELINE_LOCKED` cukup untuk Phase 01 scoped UJI karena Bagian A menetapkan perilaku yang dapat diimplementasikan. ACTUAL, requirement formal dan SOP/fit-gap tetap terpisah. Bila data atau otorisasi yang belum tersedia menjadi syarat acceptance UJI wajib di phase berikutnya, catat blocker dan pertahankan gate tertutup. [Baseline](BASELINE_LOCK.md) · [Matriks gate](BACKEND_GATE_TEST_MATRIX.md)
+`BASELINE_LOCKED` cukup untuk Phase 01 scoped UJI karena Bagian A menetapkan perilaku yang dapat diimplementasikan. ACTUAL, requirement formal dan SOP/fit-gap tetap terpisah. Bila data atau otorisasi yang belum tersedia menjadi syarat acceptance UJI wajib di phase berikutnya, catat blocker dan pertahankan gate tertutup. Baseline · Matriks gate
 
 ## Keputusan scope prioritas UC-22
 
 `CONFIRMED_TARGET` untuk scope Phase 13R di D2-05. Prioritas eksplisit Low, Medium, High ditunda sebagai pengembangan opsional. UC-22, FR-39/40, master v2 §6.5, Phase 05 langkah 7 dan Phase 13 langkah 5 tetap berlaku untuk rekomendasi dan penugasan Management dari KPI/kasus, PIC Purchasing, instruksi, target, keterlambatan, status, bukti, penyerahan hasil, verifikasi independen, pengembalian untuk perbaikan dan riwayat.
 
-Dashboard memakai antrean dan keterlambatan dari server. Tampilan dapat mengurutkan tenggat pada tugas yang dimuat untuk membantu menentukan tindak lanjut. Atribut prioritas eksplisit di luar acceptance Phase 13/13R. [Ledger Phase 13R](PHASE_13R_LEDGER.md)
+Dashboard memakai antrean dan keterlambatan dari server. Tampilan dapat mengurutkan tenggat pada tugas yang dimuat untuk membantu menentukan tindak lanjut. Atribut prioritas eksplisit di luar acceptance Phase 13/13R. Ledger Phase 13R

@@ -6,16 +6,16 @@ Route dipasang di `/api/v1` dengan sesi UJI, warehouse scoped, dan empat role ex
 
 | UC | Entry point dan keputusan kontrak |
 | --- | --- |
-| 01–03, 09, 10, 16 | `/imports` beserta validate/preview/commit/issues/recovery/history/cancel existing; validasi internal. [Detail Phase 02](PHASE02_IMPORT_CORRECTION_NOTES.md) |
-| 04, 06, 07, 08 | `/inbound/orders`, `/inbound/history`, `/inbound/exceptions` dan `/summary`, `/inbound/metrics`, `/materials/work-orders`; scope dan source lineage. [Detail Phase 03](PHASE03_INBOUND_NOTES.md) |
-| 05 dan 15 | `/notifications`, `/:id/read`, compatibility `/inbound/notifications`, `/audit/{events,lineage}`, admin scoped terpisah. [Detail Phase 06](PHASE06_EVENTS_AUDIT_NOTES.md) |
-| 09–14 | `/inventory/{materials,movements,snapshots,count-sessions,reconciliation,reconciliations,discrepancy-cases,reconciliation-revisions,metrics}`, `/evidence`; pairing fingerprint dan bukti private. [Detail Phase 04](PHASE04_INVENTORY_NOTES.md) |
-| 17 | `/corrections` dan `/cancellation`/`review`; review M distinct mengikat preview/ack dan apply; rute apply kompatibilitas. [Detail Phase 02](PHASE02_IMPORT_CORRECTION_NOTES.md) |
-| 18–22, 24 | `/damage-reports` dengan `/dispositions`, `/return`, `/executions`, `/verifications`; `/supplier-cases` dan `/recommendations` dengan action timeline. [Detail Phase 05](PHASE05_SUPPLIER_WORKFLOW_NOTES.md) |
-| 23, 47/48 terkait | `/management/kpi-policies`, `/analytics/scorecards`, `/dashboard`, `/management/reports/{preview,:id,:id/export}`. [Detail Phase 07](PHASE07_ANALYTICS_NOTES.md) |
-| Lintas UC | `/auth/{login,session,logout,permissions}`, `/management/accounts` serta admin audit, existing health dan owner guards. [Fondasi](PHASE01_FOUNDATION_NOTES.md) |
+| 01–03, 09, 10, 16 | `/imports` beserta validate/preview/commit/issues/recovery/history/cancel existing; validasi internal. Detail Phase 02 |
+| 04, 06, 07, 08 | `/inbound/orders`, `/inbound/history`, `/inbound/exceptions` dan `/summary`, `/inbound/metrics`, `/materials/work-orders`; scope dan source lineage. Detail Phase 03 |
+| 05 dan 15 | `/notifications`, `/:id/read`, compatibility `/inbound/notifications`, `/audit/{events,lineage}`, admin scoped terpisah. Detail Phase 06 |
+| 09–14 | `/inventory/{materials,movements,snapshots,count-sessions,reconciliation,reconciliations,discrepancy-cases,reconciliation-revisions,metrics}`, `/evidence`; pairing fingerprint dan bukti private. Detail Phase 04 |
+| 17 | `/corrections` dan `/cancellation`/`review`; review M distinct mengikat preview/ack dan apply; rute apply kompatibilitas. Detail Phase 02 |
+| 18–22, 24 | `/damage-reports` dengan `/dispositions`, `/return`, `/executions`, `/verifications`; `/supplier-cases` dan `/recommendations` dengan action timeline. Detail Phase 05 |
+| 23, 47/48 terkait | `/management/kpi-policies`, `/analytics/scorecards`, `/dashboard`, `/management/reports/{preview,:id,:id/export}`. Detail Phase 07 |
+| Lintas UC | `/auth/{login,session,logout,permissions}`, `/management/accounts` serta admin audit, existing health dan owner guards. Fondasi |
 
-Tabel ini merangkum kontrak per workflow. Manifest di bagian akhir memuat jalur dan sumber yang berlaku pada kandidat final. [Ledger](PHASE_LEDGER.md)
+Tabel ini merangkum kontrak per workflow. Manifest di bagian akhir memuat jalur dan sumber yang berlaku pada kandidat final. Ledger
 
 ## Adendum kandidat Gate 09
 
@@ -33,7 +33,7 @@ Tabel ini merangkum kontrak per workflow. Manifest di bagian akhir memuat jalur 
 
 Commit memeriksa kedaluwarsa preview `VALID` sebelum mencocokkan fingerprint. Kode `410 PREVIEW_EXPIRED` memerlukan validasi ulang. Fingerprint berbeda pada preview aktif menghasilkan `409 PREVIEW_CHANGED`. Sesuai PMD-05, preview batch ACTUAL mengembalikan `422 MODE_NOT_ENABLED` kepada pemilik yang masih memiliki scope gudang dan izin impor. Batch di luar scope mengembalikan `404 NOT_FOUND`.
 
-Riwayat Gate 09 mencatat hasil runner lokal dan perluasan tes v2 sebelum kandidat final. Penambahan tes mempertahankan kontrak route. [Bukti dan penutupan Gate 09](FULL_BACKEND_GATE_MATRIX.md#bukti-lokal-dan-penutupan)
+Riwayat Gate 09 mencatat hasil runner lokal dan perluasan tes v2 sebelum kandidat final. Penambahan tes mempertahankan kontrak route. Bukti dan penutupan Gate 09
 
 Fingerprint `e1d7d510b1175be75056f0f5416308cdc93c7b7d246110dcfbef337c0507eadf` meluluskan gate fungsional awal dengan Node 22.24.0/PostgreSQL 16.6. Upgrade Zod kemudian mengganti mesin validasi. Kandidat keamanan meluluskan regresi HTTP dan workflow v2 pada versi yang sama, sebelum freeze final berikut.
 
@@ -41,16 +41,16 @@ Fingerprint `e1d7d510b1175be75056f0f5416308cdc93c7b7d246110dcfbef337c0507eadf` m
 
 Bagian ini merekam kandidat Phase 09 sebelum remediasi. Hash API dan skema berikut merujuk pada salinan historis. [Freeze yang berlaku](#freeze-final-phase-09r2)
 
-Branch `development`, HEAD `b245d69cd00e59d070c9dc13a27eb202a93b4643`, fingerprint `d90d27c9e386ee9e823a5c6a6296c78d9f4c9845135129469dc70f47737250ff` dari 291 path. Scope runtime backend UJI diterima, termasuk 404 tes API dan 13 skenario v2. Runtime audit mencatat nol temuan. Residual tooling dev/CI tidak memperluas scope freeze. [Keputusan Gate 09](BACKEND_GATE_REPORT.md#keputusan-final-backend-uji)
+Branch `development`, HEAD `b245d69cd00e59d070c9dc13a27eb202a93b4643`, fingerprint `d90d27c9e386ee9e823a5c6a6296c78d9f4c9845135129469dc70f47737250ff` dari 291 path. Scope runtime backend UJI diterima, termasuk 404 tes API dan 13 skenario v2. Runtime audit mencatat nol temuan. Residual tooling dev/CI tidak memperluas scope freeze. Keputusan Gate 09
 
 - [BACKEND_CONTRACT.json](BACKEND_CONTRACT.json) membekukan daftar 93 metode/jalur Express, sumber DTO, boundary validasi, identitas kandidat, hash log dan hash skema. SHA-256 `097456980f36e40960323074fed5f4fa25339afa9d5bdf095a0665c424dfaa87`.
-- [DATABASE_SCHEMA_FREEZE.json](DATABASE_SCHEMA_FREEZE.json) membekukan inventaris skema hasil DDL `001–023`, `025–037`, dan jurnal migrasi. SHA-256 `855205cb958f2a37af5debf9a8d425939b450835f8e4036d651a7b0d4dc936b5`. Total PK/FK dicocokkan dengan hasil restore v2. [Panduan ERD dan class diagram](ERD_CLASS_INVENTORY.md)
+- [DATABASE_SCHEMA_FREEZE.json](DATABASE_SCHEMA_FREEZE.json) membekukan inventaris skema hasil DDL `001–023`, `025–037`, dan jurnal migrasi. SHA-256 `855205cb958f2a37af5debf9a8d425939b450835f8e4036d651a7b0d4dc936b5`. Total PK/FK dicocokkan dengan hasil restore v2. Panduan ERD dan class diagram
 
 Setiap perubahan terhadap backend beku memerlukan fingerprint baru dan regresi gate. ACTUAL, stakeholder UAT dan produksi belum disahkan. Pembekuan ini tidak memberi otorisasi untuk memulai Phase 10.
 
 ## Freeze final Phase 09R
 
-**`BACKEND_PASSED` untuk UJI** pada `development`, HEAD `b245d69cd00e59d070c9dc13a27eb202a93b4643`, fingerprint `4c4169accafa736bc6991f411b5c50e8772a40f7db8756f4c464a11c147c03bc` dari 294 path. Kandidat historis ini mendasari Phase 12R. [Hasil gate](BACKEND_GATE_REPORT.md#keputusan-phase-09r)
+**`BACKEND_PASSED` untuk UJI** pada `development`, HEAD `b245d69cd00e59d070c9dc13a27eb202a93b4643`, fingerprint `4c4169accafa736bc6991f411b5c50e8772a40f7db8756f4c464a11c147c03bc` dari 294 path. Kandidat historis ini mendasari Phase 12R. Hasil gate
 
 | Metode dan path relatif ke `/api/v1` | Query, respons dan izin |
 | --- | --- |
@@ -65,11 +65,11 @@ Koreksi memakai fingerprint yang dikembalikan langsung pada `POST /corrections` 
 `evidence_ids` pada supplier case, dispositions, return dan recommendation actions menerima bukti READY yang sesuai relasi workflow. Untuk retur, gunakan `case_id` terhubung dari kasus damage sebagai target bukti. Workflow state, expected version dan pemisahan keputusan dari verifikasi fisik tetap berlaku. Draft bukti yang belum tertaut hanya dapat dilihat oleh pengunggah. Proyeksi reviewer bergantung pada scope dan lane review. Guard existing tetap berlaku pada `/evidence` milik Warehouse. [Matriks akses](RBAC_DECISION_MATRIX.md#otorisasi-bukti-dan-koreksi-phase-09r)
 
 - [BACKEND_CONTRACT.json](BACKEND_CONTRACT.json) membekukan 98 metode/jalur Express, DTO, sumber validasi dan hash bukti. SHA-256 `16f6f5589eeaa8d261391c4712e699637f04ebc3b4f58b5cc541f2561cf675a1`.
-- [DATABASE_SCHEMA_FREEZE.json](DATABASE_SCHEMA_FREEZE.json) membekukan 001–023 dan 025–038 serta jurnal migrasi. SHA-256 `854cbb31006dec008308dc73b319be7f7fd8a9f71521e7e10589e2bf1c4c5a40`. Restore dan katalog mengonfirmasi 246 PK/FK. [Inventaris ERD dan class diagram](ERD_CLASS_INVENTORY.md)
+- [DATABASE_SCHEMA_FREEZE.json](DATABASE_SCHEMA_FREEZE.json) membekukan 001–023 dan 025–038 serta jurnal migrasi. SHA-256 `854cbb31006dec008308dc73b319be7f7fd8a9f71521e7e10589e2bf1c4c5a40`. Restore dan katalog mengonfirmasi 246 PK/FK. Inventaris ERD dan class diagram
 
 ## Freeze final Phase 09R2
 
-**`BACKEND_PASSED` untuk UJI** pada `development`, HEAD `b245d69cd00e59d070c9dc13a27eb202a93b4643`, fingerprint `a010ede6bdc3cef2a6bdf195501d6932ef5124b361a9df888d1cd49aa120c682` dari 298 path. Section Phase 09R merekam kandidat sebelumnya. [Hasil gate](BACKEND_GATE_REPORT.md#keputusan-phase-09r2) · [Manifest per path](backend-paths.sha256)
+**`BACKEND_PASSED` untuk UJI** pada `development`, HEAD `b245d69cd00e59d070c9dc13a27eb202a93b4643`, fingerprint `a010ede6bdc3cef2a6bdf195501d6932ef5124b361a9df888d1cd49aa120c682` dari 298 path. Section Phase 09R merekam kandidat sebelumnya. Hasil gate · [Manifest per path](backend-paths.sha256)
 
 | Metode dan path relatif ke `/api/v1` | Query, respons dan izin |
 | --- | --- |

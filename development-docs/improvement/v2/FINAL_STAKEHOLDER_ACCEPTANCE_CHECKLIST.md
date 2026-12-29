@@ -12,4 +12,4 @@ Seluruh tugas di bawah berstatus **BELUM DILAKSANAKAN**. Pemilik proses yang per
 | Pengguna empat role | Jalankan tugas kerja nyata dengan skenario disetujui. Nilai interpretasi angka kosong/nol, navigasi, layar kecil, dan penggunaan teknologi bantu. Ukur waktu proses AS-IS dan TO-BE pada dataset dan volume yang disepakati. | Hasil observasi pengguna, catatan kendala, ukuran kinerja dan sign-off. |
 | Pemilik layanan dan DBA | Setujui lingkungan target, migrasi dan preflight, penyimpanan privat, retensi, audit akses, pemulihan, pemantauan dan ambang kinerja. Persetujuan aktivasi ACTUAL dan persetujuan deployment dicatat tersendiri. | Runbook yang disetujui, rehearsal lingkungan target dan otorisasi rilis formal. |
 
-[Keputusan dan prasyarat sumber](DECISION_REGISTER.md) · [Kesiapan rilis](FINAL_RELEASE_READINESS.md)
+[Keputusan dan prasyarat sumber](DECISION_REGISTER.md) · Kesiapan rilis

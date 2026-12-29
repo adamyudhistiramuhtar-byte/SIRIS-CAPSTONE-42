@@ -12,11 +12,11 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIP_DIRS = {
-    ".git", ".codex", ".agents", ".aws", ".ssh", ".idea", ".vscode",
+    ".git", ".codex", ".agents", ".claude", ".cursor", ".aws", ".ssh", ".idea", ".vscode",
     "node_modules", "dist", "build", "coverage", ".vite", ".cache",
     "__pycache__", "storage", "uploads", "raw", "private", "staging",
     "import-staging", "backups", "dumps", "logs", "tmp", "temp",
-    "playwright-report", "test-results",
+    "playwright-report", "test-results", "local-artifacts", "release-evidence",
 }
 PRIVATE_SUFFIXES = {
     ".pem", ".key", ".p12", ".pfx", ".keystore", ".dump", ".backup",
@@ -36,9 +36,13 @@ PATTERNS = {
     "aws-access-key": re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     "credential-url": re.compile(r"(?i)(?:postgres(?:ql)?|mysql|https?)://[^\s<>/:]+:[^\s<>/@]+@"),
 }
-TECH_BRANCHES = {
-    "chore/project-foundation", "feature/auth-rbac",
-    "feature/shared-import-framework", "feature/frontend-app-shell",
+LOCAL_ONLY_PATHS = {
+    ("docs", "mitra"),
+    ("siris_paket_demo_uji",),
+    ("screenshots",),
+    (".github", "agents"),
+    (".github", "instructions"),
+    (".github", "prompts"),
 }
 
 
@@ -46,9 +50,16 @@ def private_path(path):
     """Default-deny untuk berkas yang memerlukan review tambahan sebelum tracking."""
     if any(part in SKIP_DIRS for part in path.parts):
         return True
-    if path.name == ".env" or (path.name.startswith(".env.") and path.name != ".env.example"):
+    parts = tuple(part.lower() for part in path.parts)
+    if any(parts[:len(prefix)] == prefix for prefix in LOCAL_ONLY_PATHS):
         return True
-    if path.name.lower() == "credential.md" or path.name in {".npmrc", ".netrc", ".DS_Store", "Thumbs.db"}:
+    name = path.name.lower()
+    if (name == ".env" or name.startswith(".env.")) and name not in {".env.example", ".env.template"}:
+        return True
+    if name in {"agents.md", "claude.md", "gemini.md", "copilot-instructions.md", "credential.md",
+                ".npmrc", ".netrc", ".ds_store", "thumbs.db"}:
+        return True
+    if name.endswith(".prompt.md") or name.startswith("siris_improvement_backend_first_phase_prompts"):
         return True
     if path.suffix.lower() in PRIVATE_SUFFIXES:
         return True
@@ -86,7 +97,6 @@ def main():
     try:
         files, excluded = collect(mode)
         manifest = json.loads((ROOT / ".github/publish-candidates.json").read_text())
-        registry = json.loads((ROOT / "scripts/branches.json").read_text())
     except (OSError, ValueError) as exc:
         print("BLOCKED: " + str(exc))
         return 2
@@ -99,22 +109,8 @@ def main():
     local_only = set(manifest["local_only_link_targets"])
     if local_only & names:
         errors.append("Arsip lokal masuk candidate/tracked set: " + ", ".join(sorted(local_only & names)))
-    if registry.get("origin") != "https://github.com/adamyudhistiramuhtar-byte/SIRIS.git":
-        errors.append("Target origin registry tidak sesuai instruksi.")
-    if registry.get("base_branch") != "develop" or registry.get("permanent_branches") != ["main", "develop"]:
-        errors.append("Registry baseline branch tidak sesuai main/develop.")
-    branches = registry.get("branches", [])
-    branch_names = {b["name"] for b in branches}
-    uc_ids = [int(m.group(1)) for b in branch_names if (m := re.match(r"feature/uc-(\d{2})-", b))]
-    if len(branches) != 20 or len(branch_names) != 20 or sorted(uc_ids) != list(range(1, 17)):
-        errors.append("Registry harus berisi 16 branch UC unik dan 4 branch teknis.")
-    if not TECH_BRANCHES <= branch_names:
-        errors.append("Nama branch teknis tidak lengkap.")
-    for branch in branches:
-        if branch["owner"] not in {"DEV-01", "DEV-02", "DEV-03", "DEV-04"}:
-            errors.append("Owner branch tidak memakai placeholder tim: " + branch["name"])
-        if branch["owner"] == branch["reviewer"] or not branch.get("purpose"):
-            errors.append("Reviewer/purpose branch tidak memenuhi aturan: " + branch["name"])
+    if manifest.get("target_origin") != "https://github.com/adamyudhistiramuhtar-byte/SIRIS-CAPSTONE-42.git":
+        errors.append("Target origin kandidat tidak sesuai repositori Capstone 42.")
 
     doc_ids = sorted(p.name[:2] for p in files if p.parent == Path("development-docs") and re.match(r"\d{2}_.*\.md$", p.name))
     if doc_ids != [f"{i:02d}" for i in range(19)]:
@@ -141,11 +137,11 @@ def main():
             for match in pattern.finditer(data):
                 line = data[:match.start()].count("\n") + 1
                 errors.append(f"Pola {label}: {relative}:{line}; nilai tidak dicetak.")
-        if relative.name == ".env.example":
+        if relative.name in {".env.example", ".env.template", "env.staging.example"}:
             for line in data.splitlines():
                 if line and not line.startswith("#") and "=" in line:
                     key, value = line.split("=", 1)
-                    if re.search(r"SECRET|TOKEN|PASSWORD|DATABASE_URL", key) and value.strip():
+                    if re.search(r"SECRET|TOKEN|PASSWORD|DATABASE(?:_MIGRATION)?_URL", key) and value.strip():
                         errors.append("Template environment berisi nilai sensitif: " + relative.as_posix())
         if relative.suffix == ".json":
             try:
@@ -165,17 +161,11 @@ def main():
                 errors.append(f"Link lokal di luar root: {relative}; target perlu review.")
                 continue
             dest_name = dest.relative_to(ROOT).as_posix()
+            published_directory = dest.is_dir() and any(name.startswith(dest_name + "/") for name in names)
             if dest_name in local_only:
                 notices.append("Tautan arsip lokal tidak dipublikasikan: " + dest_name)
-            elif not dest.exists() or dest_name not in names:
+            elif not dest.exists() or (dest_name not in names and not published_directory):
                 errors.append(f"Link lokal hilang/di luar set {mode}: {relative} → {dest_name}")
-
-    for number, date in [(1, "9–15 November 2026"), (2, "16–22 November 2026"), (3, "23–29 November 2026")]:
-        path = ROOT / f"planning/sprints/SPRINT_{number:02d}.md"
-        if path.exists():
-            data = path.read_text()
-            if not all(value in data for value in [date, "Asia/Jakarta", "29 November 2026", "NOT RUN"]):
-                errors.append("Tanggal/status sprint tidak sesuai: " + path.name)
 
     for notice in sorted(set(notices)):
         print("INFO: " + notice)
