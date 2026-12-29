@@ -153,7 +153,7 @@ onMounted(load);
 
 <template>
   <div class="mx-auto w-full max-w-7xl space-y-6">
-    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 sm:p-6" aria-labelledby="dashboard-title">
+    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6" aria-labelledby="dashboard-title">
       <h2 id="dashboard-title" class="text-base font-bold text-siris-ink">Periode dan Pembaruan Data</h2>
       <BusinessDateFilters
         v-if="session.activeWarehouseId"
@@ -163,7 +163,7 @@ onMounted(load);
       >
         <label v-if="session.role === 'PURCHASING' || session.role === 'PRODUCTION' || session.role === 'MANAGEMENT'" class="grid gap-1 text-sm font-semibold">
           {{ session.role === 'PRODUCTION' ? 'Kode material' : 'Kode pemasok' }}
-          <input v-model="contextFilter" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
+          <input v-model="contextFilter" maxlength="128" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
         </label>
       </BusinessDateFilters>
       <ContentState v-if="!session.activeWarehouseId" state="unavailable" message="Akun ini belum memiliki gudang aktif." />
@@ -186,7 +186,7 @@ onMounted(load);
     </section>
 
     <div v-if="data" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <section v-if="operations" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
+      <section v-if="operations" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm">
         <h3 class="text-base font-bold">Pesanan masuk</h3>
         <dl class="space-y-2 text-sm">
           <div><dt>Pesanan pada periode ini</dt><dd class="font-bold">{{ operations.inbound.source_count }}</dd></div>
@@ -198,14 +198,14 @@ onMounted(load);
             <div><dt>Penerimaan final dengan jumlah berbeda</dt><dd class="font-bold">{{ operations.inbound.quantity_exception_count }}</dd></div>
           </template>
         </dl>
-        <RouterLink v-if="allowed('inbound.read')" :to="{ path: '/inbound/exceptions', query: { as_of: data.period.asOf } }" class="font-semibold text-siris-primary underline">
+        <RouterLink v-if="allowed('inbound.read')" :to="{ path: '/inbound/exceptions', query: { as_of: data.period.asOf } }" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">
           Tinjau pemantauan penerimaan
         </RouterLink>
         <RouterLink v-else-if="data.role === 'MANAGEMENT' && allowed('supplier.metrics.read')"
           :to="{ path: '/management/inbound', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf } }"
-          class="font-semibold text-siris-primary underline">Tinjau kondisi penerimaan</RouterLink>
+          class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Tinjau kondisi penerimaan</RouterLink>
       </section>
-      <section v-if="operations?.inventory" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
+      <section v-if="operations?.inventory" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm">
         <h3 class="text-base font-bold">Kecocokan persediaan</h3>
         <p class="text-xl font-bold">{{ showRatio(operations.inventory.metrics.i_exact) }}</p>
         <p v-if="operations.inventory.metrics.i_exact.denominator" class="text-sm">
@@ -218,21 +218,21 @@ onMounted(load);
         </p>
         <p v-if="operations.inventory.stock.snapshot_count" class="text-sm">{{ operations.inventory.stock.material_count }} jenis material pada snapshot yang tersedia.</p>
         <p v-else class="text-sm text-siris-muted">Belum ada snapshot persediaan pada periode ini.</p>
-        <RouterLink v-if="allowed('inventory.metrics.read')" :to="{ path: '/inventory/metrics', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf, from: data.period.from, to: data.period.to } }" class="font-semibold text-siris-primary underline">
+        <RouterLink v-if="allowed('inventory.metrics.read')" :to="{ path: '/inventory/metrics', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf, from: data.period.from, to: data.period.to } }" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">
           Tinjau metrik persediaan
         </RouterLink>
       </section>
-      <section v-if="data.role === 'WAREHOUSE' && operations" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
-        <h3 class="font-bold">Sumber stok dan pergerakan</h3>
+      <section v-if="data.role === 'WAREHOUSE' && operations" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm">
+        <h3 class="text-base font-bold">Sumber stok dan pergerakan</h3>
         <p v-if="operations.inventory?.stock.snapshot_count" class="text-sm">{{ operations.inventory.stock.movement_count }} baris kartu stok dari {{ operations.inventory.stock.snapshot_count }} snapshot pada periode cutoff.</p>
         <p v-else class="text-sm text-siris-muted">Snapshot belum tersedia untuk periode ini.</p>
         <p class="text-sm text-siris-muted">Cakupan kartu stok belum diketahui. Volume fisik ditampilkan per baris dan satuan. Ambang stok minimum belum tersedia.</p>
         <RouterLink v-if="allowed('inventory.sources.write')" :to="{ path: '/inventory/movements', query: { warehouse_id: data.warehouse_id, from: data.period.from, to: data.period.to ?? data.period.asOf } }"
-          class="font-semibold text-siris-primary underline">Lihat sumber barang keluar</RouterLink>
+          class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Lihat sumber barang keluar</RouterLink>
         <RouterLink v-if="allowed('inbound.read')" :to="{ path: '/inbound/orders', query: { warehouse_id: data.warehouse_id, receipt_from: data.period.from, receipt_to: data.period.to ?? data.period.asOf } }"
-          class="block font-semibold text-siris-primary underline">Lihat jumlah penerimaan per pesanan</RouterLink>
+          class="block font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Lihat jumlah penerimaan per pesanan</RouterLink>
       </section>
-      <section v-if="operations?.supplier" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
+      <section v-if="operations?.supplier" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm">
         <h3 class="text-base font-bold">Kinerja pemasok</h3>
         <dl class="space-y-2 text-sm">
           <template v-for="metric in [
@@ -258,30 +258,30 @@ onMounted(load);
             </div>
           </template>
         </dl>
-        <RouterLink v-if="allowed('supplier.metrics.read')" :to="{ path: '/inbound/metrics', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf, from: data.period.from, to: data.period.to, supplier_code: data.role === 'PURCHASING' ? appliedFilter || undefined : undefined } }" class="font-semibold text-siris-primary underline">
+        <RouterLink v-if="allowed('supplier.metrics.read')" :to="{ path: '/inbound/metrics', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf, from: data.period.from, to: data.period.to, supplier_code: data.role === 'PURCHASING' ? appliedFilter || undefined : undefined } }" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">
           Tinjau metrik pemasok dan pemenuhan per satuan
         </RouterLink>
         <RouterLink v-if="data.role === 'PURCHASING' && allowed('supplier.metrics.read')"
           :to="{ path: '/purchasing/scorecards', query: { warehouse_id: data.warehouse_id, as_of: data.period.asOf, from: data.period.from, to: data.period.to, supplier_code: appliedFilter || undefined } }"
-          class="block font-semibold text-siris-primary underline">{{ operations.supplier.policy ? 'Lihat scorecard kebijakan versi ' + operations.supplier.policy.version : 'Lihat ketersediaan scorecard' }}</RouterLink>
+          class="block font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ operations.supplier.policy ? 'Lihat scorecard kebijakan versi ' + operations.supplier.policy.version : 'Lihat ketersediaan scorecard' }}</RouterLink>
         <p v-if="data.role === 'PURCHASING'" class="text-sm text-siris-muted">Tingkat cacat dan ketersediaan pemasok menunggu cakupan inspeksi, riwayat ketersediaan, dan populasi pengukuran yang disahkan.</p>
       </section>
-      <section v-if="workOrders" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5">
+      <section v-if="workOrders" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm">
         <h3 class="text-base font-bold">Referensi material work order</h3>
         <p v-if="workOrders.reference_count" class="text-sm">{{ workOrders.linked_reference_count }} dari {{ workOrders.reference_count }} referensi terhubung ke pesanan masuk.</p>
         <p v-else class="text-sm text-siris-muted">Referensi WO belum tersedia pada periode ini.</p>
         <p class="text-sm text-siris-muted">Penilaian dampak produksi memerlukan data kebutuhan dan ketersediaan material yang sah.</p>
-        <RouterLink v-if="allowed('work_order.read')" :to="{ path: '/materials/work-orders', query: { warehouse_id: data.warehouse_id, material_code: data.role === 'PRODUCTION' ? appliedFilter || undefined : undefined } }" class="font-semibold text-siris-primary underline">
+        <RouterLink v-if="allowed('work_order.read')" :to="{ path: '/materials/work-orders', query: { warehouse_id: data.warehouse_id, material_code: data.role === 'PRODUCTION' ? appliedFilter || undefined : undefined } }" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">
           Buka kebutuhan material WO
         </RouterLink>
-        <RouterLink v-if="data.role === 'PRODUCTION' && allowed('notification.own.read')" to="/notifications" class="block text-siris-primary underline">Lihat perubahan informasi untuk WO terkait</RouterLink>
+        <RouterLink v-if="data.role === 'PRODUCTION' && allowed('notification.own.read')" to="/notifications" class="block text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Lihat perubahan informasi untuk WO terkait</RouterLink>
       </section>
     </div>
 
     <PurchasingDashboardDetails v-if="data?.role === 'PURCHASING' && operations" :dashboard="operations" :supplier-code="appliedFilter" />
     <ManagementDashboardDetails v-if="data?.role === 'MANAGEMENT' && operations" :dashboard="operations" :supplier-code="appliedFilter" />
 
-    <section v-if="series.length" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-5" aria-labelledby="inbound-trend">
+    <section v-if="series.length" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm" aria-labelledby="inbound-trend">
       <h3 id="inbound-trend" class="text-base font-bold">Jumlah pesanan per tanggal</h3>
       <p class="text-sm text-siris-muted">Pesanan terbuka dikelompokkan menurut tanggal kebutuhan. Penerimaan final menurut tanggal penutupan.</p>
       <p v-if="data?.role === 'WAREHOUSE' && operations" class="text-sm text-siris-muted">Grafik mencakup {{ operations.inbound.source_count }} pesanan pada periode ini. Satuan grafik adalah jumlah pesanan.</p>
@@ -312,7 +312,7 @@ onMounted(load);
           <th scope="row" class="p-3">
             <RouterLink v-if="priorityLink(item)" :to="{ path: priorityLink(item) ?? item.href, query: { warehouse_id: data?.warehouse_id,
               type: data?.role === 'MANAGEMENT' && item.target_type === 'DAMAGE_REPORT' ? 'damage-report' : undefined } }"
-              class="font-semibold text-siris-primary underline">{{ labels[item.target_type] }}</RouterLink>
+              class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ labels[item.target_type] }}</RouterLink>
             <span v-else>{{ labels[item.target_type] }}</span>
             <p class="text-xs text-siris-muted">{{ shortId('REF', item.id) }}</p>
           </th>
@@ -327,28 +327,28 @@ onMounted(load);
       <template #head><tr><th scope="col" class="p-3">Referensi sumber</th><th scope="col" class="p-3">Jenis data</th><th scope="col" class="p-3">Tanggal pengajuan</th></tr></template>
       <tr v-for="item in pendingCorrections" :key="item.id">
         <th scope="row" class="p-3"><RouterLink :to="{ path: (data?.role === 'PURCHASING' ? '/purchasing/corrections/' : '/corrections/') + item.id,
-          query: { warehouse_id: item.warehouse_id } }" class="text-siris-primary underline">{{ item.source_reference }}</RouterLink></th>
+          query: { warehouse_id: item.warehouse_id } }" class="text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ item.source_reference }}</RouterLink></th>
         <td class="p-3">{{ correctionKind(item.kind) }}</td><td class="p-3">{{ formatDateTime(item.created_at) }}</td>
       </tr>
       <tr v-if="!pendingCorrections.length"><td colspan="3" class="p-3 text-siris-muted">Tidak ada koreksi milik akun ini yang menunggu keputusan.</td></tr>
     </TableSection>
     <section v-if="data?.role === 'PURCHASING' && allowed('case.read')" class="space-y-2">
-      <h2 class="font-bold">Keputusan dan Retur yang Perlu Ditinjau</h2>
+      <h2 class="text-base font-bold text-siris-ink">Keputusan dan Retur yang Perlu Ditinjau</h2>
       <div class="flex flex-wrap gap-4">
         <RouterLink :to="{ path: '/purchasing/damage-reports', query: { warehouse_id: data.warehouse_id, pending: 'disposition' } }"
-          class="text-siris-primary underline">Laporan yang dapat diputuskan</RouterLink>
+          class="text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Laporan yang dapat diputuskan</RouterLink>
         <RouterLink :to="{ path: '/purchasing/returns', query: { warehouse_id: data.warehouse_id, pending: 'returns' } }"
-          class="text-siris-primary underline">Retur yang masih terbuka</RouterLink>
+          class="text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Retur yang masih terbuka</RouterLink>
       </div>
     </section>
     <section v-if="shortcuts.length" class="space-y-3" aria-labelledby="quick-tasks-heading">
       <h2 id="quick-tasks-heading" class="text-base font-bold">Alur kerja utama</h2>
       <div class="grid gap-3 md:grid-cols-2">
-        <section v-for="group in shortcuts" :key="group.title" class="space-y-2 rounded-xl border border-siris-border bg-siris-card p-4">
+        <section v-for="group in shortcuts" :key="group.title" class="space-y-2 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm">
           <h3 class="text-sm font-semibold">{{ group.title }}</h3>
           <ul class="flex flex-wrap gap-x-4 gap-y-2">
             <li v-for="item in group.items" :key="item.path">
-              <RouterLink :to="item.path" class="text-sm text-siris-primary underline">{{ item.name }}</RouterLink>
+              <RouterLink :to="item.path" class="text-sm text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ item.name }}</RouterLink>
             </li>
           </ul>
         </section>

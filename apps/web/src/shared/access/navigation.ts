@@ -93,6 +93,7 @@ export const NAVIGATION_GROUPS: readonly NavGroup[] = [
     items: [
       { name: 'Dashboard', path: '/', icon: Home },
       { name: 'Notifikasi', path: '/notifications', icon: Bell, access: inboxAccess },
+      { name: 'Administrasi', path: '/management/administration', icon: Users, access: administrationAccess },
     ],
   },
   { title: 'Daftar Barang', items: [{ name: 'Daftar Barang', path: '/inventory/materials', icon: Boxes, access: warehouseAccess.inventory }] },
@@ -164,10 +165,6 @@ export const NAVIGATION_GROUPS: readonly NavGroup[] = [
     title: 'Pengawasan',
     items: [{ name: 'Laporan', path: '/management/reports', icon: FileText, access: managementAccess.reports },
       { name: 'Riwayat Aktivitas', path: '/audit', icon: ShieldCheck, ucId: 'UC-15', status: 'available' }],
-  },
-  {
-    title: 'Administrasi',
-    items: [{ name: 'Administrasi', path: '/management/administration', icon: Users, access: administrationAccess }],
   },
 ];
 
