@@ -11,12 +11,12 @@ import { apiClient } from '../../shared/api/client';
 import { useScopedCursorList } from '../../shared/composables/useScopedCursorList';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
 import { useScopedMutation } from '../../shared/composables/useWarehouseMutation';
-import { businessLabel, businessReadError, evidenceStatusTone } from '../../shared/display/business';
+import { businessLabel, businessReadError } from '../../shared/display/business';
 import { formatBytes, formatDateTime, shortId } from '../../shared/display/format';
 import { sessionStore } from '../../shared/session/session-context';
 
 const props = defineProps<{ target: WorkflowEvidenceTarget; editable: boolean; disabled?: boolean; receiptId?: string; management?: boolean;
-  physicalReview?: boolean; damageAssociations?: ReadonlyMap<string, readonly string[]> }>();
+  damageAssociations?: ReadonlyMap<string, readonly string[]> }>();
 const selected = defineModel<string[]>({ required: true });
 const file = shallowRef<File | null>(null);
 const recent = shallowRef<WorkflowEvidenceDto | null>(null);
@@ -25,15 +25,12 @@ const detailError = ref('');
 const busyId = ref('');
 const path = '/workflow/evidence';
 const damageOversight = computed(() => props.management && props.damageAssociations !== undefined);
-const canRead = computed(() => {
-  const { mode, role } = sessionStore.state;
-  if (mode !== 'UJI') return false;
-  if (props.physicalReview) return role === 'WAREHOUSE' && !!props.target.case_id && sessionStore.hasPermission('supplier.case.verify_physical');
-  if (damageOversight.value) return role === 'MANAGEMENT' && !!props.target.case_id && !!props.receiptId && sessionStore.hasPermission('damage.oversight.read');
-  if (props.management) return role === 'MANAGEMENT' && sessionStore.hasPermission(props.target.case_id ? 'supplier.case.verify_evaluation' : 'recommendation.verify');
-  return role === 'PURCHASING' && sessionStore.hasPermission(props.target.case_id ? 'case.supplier_follow_up' : 'recommendation.respond');
-});
-const mayEdit = computed(() => props.editable && !props.management && !props.physicalReview);
+const canRead = computed(() => sessionStore.state.mode === 'UJI' && (props.management
+  ? sessionStore.state.role === 'MANAGEMENT' && (damageOversight.value
+    ? !!props.target.case_id && !!props.receiptId && sessionStore.hasPermission('damage.oversight.read')
+    : sessionStore.hasPermission(props.target.case_id ? 'supplier.case.verify_evaluation' : 'recommendation.verify'))
+  : sessionStore.state.role === 'PURCHASING' && sessionStore.hasPermission(props.target.case_id ? 'case.supplier_follow_up' : 'recommendation.respond')));
+const mayEdit = computed(() => props.editable && !props.management);
 
 function matches(row: WorkflowEvidenceDto) {
   return row.warehouse_id === sessionStore.state.activeWarehouseId && row.mode === 'UJI' &&
@@ -124,7 +121,7 @@ function toggle(row: WorkflowEvidenceDto) {
 </script>
 
 <template>
-  <section v-if="canRead" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4">
+  <section v-if="canRead" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
     <FileUploadField v-if="mayEdit" v-model="file" label="Berkas bukti pendukung"
       accept="application/pdf,image/jpeg,image/png,.pdf,.jpeg,.jpg,.png" :max-bytes="5242880"
       format-note="PDF, JPEG atau PNG hingga 5 MiB." :disabled="busy">
@@ -138,7 +135,7 @@ function toggle(row: WorkflowEvidenceDto) {
       :unconfirmed="upload.unconfirmed.value" @retry="upload.retry" />
     <ContentState v-if="list.error.value || detailError" state="error" :message="list.error.value || detailError" />
     <ContentState v-if="damageOversight && list.loading.value && !list.data.value" state="loading" message="Memuat bukti privat yang terkait laporan ini…" />
-    <p v-if="recent && rows.some((row) => row.evidence_id === recent?.evidence_id && row.status === 'PENDING_FINALIZE')" role="status" class="text-sm">
+    <p v-if="recent && rows.some((row) => row.evidence_id === recent?.evidence_id && row.status === 'PENDING_FINALIZE')" role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info">
       Unggahan diterima. Periksa status hingga bukti siap dipilih.
     </p>
     <div v-if="mayEdit" class="flex flex-wrap items-center gap-3">
@@ -146,12 +143,12 @@ function toggle(row: WorkflowEvidenceDto) {
       <BaseButton v-if="selected.length" variant="tertiary" size="sm" :disabled="busy" @click="selected = []">Bersihkan pilihan</BaseButton>
     </div>
     <BaseButton variant="secondary" :loading="list.loading.value" :disabled="busy || !!busyId" @click="refresh">Muat ulang daftar bukti</BaseButton>
-    <div v-if="metadata && canRead && matches(metadata)" class="rounded border border-siris-border p-3" role="status">
+    <div v-if="metadata && canRead && matches(metadata)" class="rounded-xl bg-siris-canvas p-4 text-sm" role="status">
       <p class="font-semibold break-all">{{ metadata.file_name }}</p>
       <p>{{ metadata.media_type }} · {{ formatBytes(metadata.size_bytes) }} · {{ businessLabel(metadata.status) }}</p>
       <p>Verifikasi berkas {{ metadata.verified_at ? formatDateTime(metadata.verified_at) : 'belum tercatat' }}</p>
     </div>
-    <TableSection :title="damageOversight ? 'Bukti Privat Kasus Kerusakan dan Retur' : physicalReview ? 'Bukti untuk Pemeriksaan Fisik Kasus' : 'Bukti Privat untuk Kasus atau Penugasan Ini'"
+    <TableSection :title="damageOversight ? 'Bukti Privat Kasus Kerusakan dan Retur' : 'Bukti Privat untuk Kasus atau Penugasan Ini'"
       :loading="list.loading.value" :has-next="!!list.cursor.value" @next="list.load(true)">
       <template #head><tr>
         <th scope="col" class="p-3">Nama berkas dan referensi</th><th scope="col" class="p-3">Ukuran dan waktu unggah</th>
@@ -161,7 +158,7 @@ function toggle(row: WorkflowEvidenceDto) {
         <th scope="row" class="p-3 break-all">{{ row.file_name }}<span class="block font-normal text-siris-muted">{{ shortId('EV', row.evidence_id) }}</span>
           <span v-for="label in damageAssociations?.get(row.evidence_id) ?? []" :key="label" class="block font-normal">{{ label }}</span></th>
         <td class="p-3">{{ formatBytes(row.size_bytes) }} · {{ formatDateTime(row.created_at) }}</td>
-        <td class="p-3"><StatusBadge :variant="evidenceStatusTone(row.status)">{{ businessLabel(row.status) }}</StatusBadge></td>
+        <td class="p-3"><StatusBadge :variant="row.status === 'READY' ? 'success' : row.status === 'FAILED' ? 'danger' : 'warning'">{{ businessLabel(row.status) }}</StatusBadge></td>
         <td class="space-y-1 p-3">
           <label v-if="mayEdit && row.status === 'READY'" class="flex items-center gap-2">
             <input type="checkbox" :checked="selected.includes(row.evidence_id)" :disabled="busy || selected.length >= 10 && !selected.includes(row.evidence_id)"

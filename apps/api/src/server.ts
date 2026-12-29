@@ -50,7 +50,10 @@ server.on('error', (error: NodeJS.ErrnoException) => {
 process.on('SIGTERM', () => { void shutdown('SIGTERM', 0); });
 process.on('SIGINT', () => { void shutdown('SIGINT', 0); });
 
-server.listen(env.PORT, () => {
+server.listen({
+  port: env.PORT,
+  host: env.SIRIS_DEPLOYMENT_ENV === 'staging' ? '127.0.0.1' : undefined,
+}, () => {
   console.info(JSON.stringify({ event: 'API_LISTENING', port: env.PORT, api_prefix: env.API_PREFIX }));
   try {
     const storage = configuredEvidenceStorage(env.PRIVATE_STORAGE_ROOT);

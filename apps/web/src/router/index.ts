@@ -437,7 +437,7 @@ const routes: RouteRecordRaw[] = [
         name: 'management-administration-audit',
         component: () => import('../pages/AdministrationDirectoryPage.vue'),
         props: { view: 'audit' },
-        meta: { title: 'Riwayat Administrasi', access: administrationAuditAccess },
+        meta: { title: 'Riwayat Perubahan', access: administrationAuditAccess },
       },
       {
         path: ':pathMatch(.*)*',

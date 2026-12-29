@@ -190,7 +190,7 @@ Koreksi yang dilakukan saat review: kontrak API diperluas dari fragmen menjadi s
 
 ## Paket penyerahan
 
-Seluruh 19 dokumen versi 0.2.0 berada di folder `development-docs/`. [Unduh paket ZIP versi 0.2.0](SIRIS_development_docs_v0.2.0.zip). Arsip memuat tepat 19 Markdown dengan struktur folder `development-docs/`; tidak menyertakan source code aplikasi atau data operasional. Matriks kelengkapan, keputusan terbuka, dependencies dan hasil review tersedia di indeks ini.
+Seluruh 19 dokumen versi 0.2.0 berada di folder `development-docs/`. Paket ZIP versi 0.2.0 disimpan dalam arsip lokal. Arsip memuat tepat 19 Markdown dengan struktur folder `development-docs/`; tidak menyertakan source code aplikasi atau data operasional. Matriks kelengkapan, keputusan terbuka, dependencies dan hasil review tersedia di indeks ini.
 
 ## Kriteria versi dan documentation change log
 

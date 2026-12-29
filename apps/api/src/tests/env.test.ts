@@ -47,4 +47,25 @@ describe('Environment Configuration Validation Tests', () => {
       /tidak boleh wildcard/,
     );
   });
+
+  it('memerlukan profil staging, origin HTTPS, cookie aman, dan target database terdaftar', () => {
+    const database = new URL('postgresql://test_role@127.0.0.1:55432/siris_staging_uji_gate');
+    database.password = 'example';
+    const staging = {
+      NODE_ENV: 'production',
+      SIRIS_DEPLOYMENT_ENV: 'staging',
+      SIRIS_STAGING_DATABASE: 'siris_staging_uji_gate',
+      SIRIS_UJI_AUTH_ENABLED: 'true',
+      SIRIS_SESSION_COOKIE_SECURE: 'true',
+      ALLOWED_ORIGIN: 'https://stage.siris.example',
+      DATABASE_URL: database.href,
+    };
+    expect(loadEnv(staging).SIRIS_UJI_AUTH_ENABLED).toBe(true);
+    expect(() => loadEnv({ ...staging, NODE_ENV: 'development' })).toThrow(/Staging UJI/);
+    expect(() => loadEnv({ ...staging, SIRIS_SESSION_COOKIE_SECURE: 'false' })).toThrow(/Staging UJI/);
+    expect(() => loadEnv({ ...staging, ALLOWED_ORIGIN: 'http://stage.siris.example' })).toThrow(/HTTPS/);
+    expect(() => loadEnv({
+      ...staging, DATABASE_URL: staging.DATABASE_URL.replace('siris_staging_uji_gate', 'siris_dev_mitra_actual'),
+    })).toThrow(/database UJI staging/);
+  });
 });

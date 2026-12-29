@@ -41,4 +41,4 @@ Status seluruh alur **IMPLEMENTED_NOT_TESTED** pada kontrak UJI. Setiap pemanggi
 2. Pengguna membaca atau menandai notifikasi sendiri dan membuka tujuan yang diizinkan saat ini. Peringatan pengiriman tetap merupakan layar evaluasi inbound yang berbeda dari inbox pribadi. Pembacaan notifikasi merupakan tindakan terpisah dari status bisnis.
 3. Aktivitas, koreksi, bukti, keputusan, run, sumber dan hasil dapat ditelusuri pada detail atau audit sesuai proyeksi. Reset kredensial memakai audit administratif dan pencabutan sesi. Penyegaran memakai perilaku existing dan penanda waktu sumber/muat.
 
-[Traceability UI](FINAL_UI_UC_TRACEABILITY.md) · [Menu dan grant](FINAL_ROLE_MENU_MATRIX.md) · [Freeze API](BACKEND_API_FREEZE.md#freeze-final-phase-09r2) · [Matriks Phase 15](PHASE_15_TEST_MATRIX.md)
+Traceability UI · Menu dan grant · [Freeze API](BACKEND_API_FREEZE.md#freeze-final-phase-09r2) · Matriks Phase 15

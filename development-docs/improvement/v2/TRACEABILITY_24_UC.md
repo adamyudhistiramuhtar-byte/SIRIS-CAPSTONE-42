@@ -1,10 +1,10 @@
 # Traceability v2.0 — UC-01–24 dan requirement
 
-W = Warehouse, P = Purchasing, M = Management, R = Production. API relatif terhadap `/api/v1`. Path `modules/` berada di `apps/api/src/`. Status **SUDAH ADA**, **PARSIAL**, **BELUM**, dan **BLOCKED DATA** pada bagian baseline merujuk hasil inspeksi awal. Kolom FR memakai Bagian A v2.0. Hasil eksekusi final backend UJI berada pada matriks acceptance; redaksi dan prioritas resmi proposal tetap mengikuti sumber aslinya. [Sumber acuan](<../../../SIRIS_Improvement_Backend_First_Phase_Prompts (2).md#3-traceability-24-uc-nomor-target>) · [Acceptance final](FULL_BACKEND_GATE_MATRIX.md#acceptance-final-pada-kandidat-keamanan)
+W = Warehouse, P = Purchasing, M = Management, R = Production. API relatif terhadap `/api/v1`. Path `modules/` berada di `apps/api/src/`. Status **SUDAH ADA**, **PARSIAL**, **BELUM**, dan **BLOCKED DATA** pada bagian baseline merujuk hasil inspeksi awal. Kolom FR memakai Bagian A v2.0. Hasil eksekusi final backend UJI berada pada matriks acceptance; redaksi dan prioritas resmi proposal tetap mengikuti sumber aslinya. [Sumber acuan](<../../../SIRIS_Improvement_Backend_First_Phase_Prompts (2).md#3-traceability-24-uc-nomor-target>) · Acceptance final
 
 ## Kandidat backend pada audit Phase 08
 
-Jalur di bawah terpasang secara statis melalui `apps/api/src/routes/v1.routes.ts`. Nomor, aktor, FR dan acceptance dirinci pada baseline Phase 00 di bagian berikutnya. Hasil gate mengikuti [laporan Gate 09](BACKEND_GATE_REPORT.md).
+Jalur di bawah terpasang secara statis melalui `apps/api/src/routes/v1.routes.ts`. Nomor, aktor, FR dan acceptance dirinci pada baseline Phase 00 di bagian berikutnya. Hasil gate mengikuti laporan Gate 09.
 
 | UC | Jalur backend UJI yang diinspeksi |
 | --- | --- |
@@ -35,13 +35,13 @@ Jalur di bawah terpasang secara statis melalui `apps/api/src/routes/v1.routes.ts
 
 FR-23/24 memakai `/auth` dan `/management/accounts` untuk empat role dan grant. FR-29/30 memakai `scripts/import-source-dry-run.mjs` untuk inspeksi lokal. FR-46 memakai `/inventory/movements` dari sumber yang didukung. FR-47/48/49 memakai `/dashboard`, `/management/reports`, dan `/notifications`. Ekspor XLS mitra, anchor delivery fisik, SOP ACTUAL, indikator yang bergantung sumber dan FR-50 tetap mengikuti [register keputusan](DECISION_REGISTER.md).
 
-Rerun Terminal meluluskan regresi G03/G02 pada expiry dan scope preview impor. Suite API masih gagal pada enam tes autentikasi G02. Kandidat backend `cdebf7126d55c0a8dce0a2638a9115569dcd41cb5cde4cf45a8af7b9e1f125b7` menetapkan origin UJI untuk seluruh suite dan menambahkan verifikasi G12 untuk restore workflow v2. Bukti runtime baru masih diperlukan. [Matriks bukti](FULL_BACKEND_GATE_MATRIX.md#pemetaan-bukti-eksekusi) · [Hasil gate dan remediasi](BACKEND_GATE_REPORT.md#rerun-terminal-dan-isolasi-konfigurasi)
+Rerun Terminal meluluskan regresi G03/G02 pada expiry dan scope preview impor. Suite API masih gagal pada enam tes autentikasi G02. Kandidat backend `cdebf7126d55c0a8dce0a2638a9115569dcd41cb5cde4cf45a8af7b9e1f125b7` menetapkan origin UJI untuk seluruh suite dan menambahkan verifikasi G12 untuk restore workflow v2. Bukti runtime baru masih diperlukan. Matriks bukti · Hasil gate dan remediasi
 
-Eksekusi lokal setelah isolasi konfigurasi meluluskan semua suite, termasuk route autentikasi dan restore kedua profil. Rerun v2 meluluskan UC-17 untuk penolakan/pembatalan dan UC-20/24 untuk tiga disposisi non-retur. Kandidat berikutnya menambah tes FR-24 untuk administrator terakhir, UC-07 untuk filter WIB dan UC-23 untuk kebijakan historis. Status acceptance lengkap mengikuti bukti G01–G12. [Bukti per kelompok](FULL_BACKEND_GATE_MATRIX.md#bukti-lokal-dan-penutupan)
+Eksekusi lokal setelah isolasi konfigurasi meluluskan semua suite, termasuk route autentikasi dan restore kedua profil. Rerun v2 meluluskan UC-17 untuk penolakan/pembatalan dan UC-20/24 untuk tiga disposisi non-retur. Kandidat berikutnya menambah tes FR-24 untuk administrator terakhir, UC-07 untuk filter WIB dan UC-23 untuk kebijakan historis. Status acceptance lengkap mengikuti bukti G01–G12. Bukti per kelompok
 
-Seluruh 24 UC dan G01–G12 telah dicocokkan ke indeks traceability dan matriks pada kandidat beku `e1d7d510b1175be75056f0f5416308cdc93c7b7d246110dcfbef337c0507eadf`. Pemetaan mencakup FR yang berlaku, NFR backend dan BR yang membatasi scope UJI. Assertion terbaru FR-24, UC-07 dan UC-23 menunggu gate pada versi CI. [Laporan pembekuan](BACKEND_GATE_REPORT.md#pembekuan-kandidat-untuk-gate-penuh)
+Seluruh 24 UC dan G01–G12 telah dicocokkan ke indeks traceability dan matriks pada kandidat beku `e1d7d510b1175be75056f0f5416308cdc93c7b7d246110dcfbef337c0507eadf`. Pemetaan mencakup FR yang berlaku, NFR backend dan BR yang membatasi scope UJI. Assertion terbaru FR-24, UC-07 dan UC-23 menunggu gate pada versi CI. Laporan pembekuan
 
-Gate penuh pada kandidat final `d90d27c9e386ee9e823a5c6a6296c78d9f4c9845135129469dc70f47737250ff` lulus. Pemetaan bukti per UC adalah G03 untuk UC-01/02/03/09/10/16, G04 untuk UC-04/06/07, G05 untuk UC-09–14, G06 untuk UC-17, G07/G08 untuk UC-18–22 dan UC-24, G09/G10 untuk UC-08/14/23, serta G11 untuk UC-05/15. G01/G02/G12 memverifikasi platform, scope, identitas dan regresi lintas UC. FR-29/30 memiliki bukti dry-run terpisah. FR kondisional dan BR ruang lingkup mengikuti register keputusan. Penutupan backend UJI tidak mengubah status ACTUAL, UAT atau rilis. [Hasil G01–G12](FULL_BACKEND_GATE_MATRIX.md#acceptance-final-pada-kandidat-keamanan)
+Gate penuh pada kandidat final `d90d27c9e386ee9e823a5c6a6296c78d9f4c9845135129469dc70f47737250ff` lulus. Pemetaan bukti per UC adalah G03 untuk UC-01/02/03/09/10/16, G04 untuk UC-04/06/07, G05 untuk UC-09–14, G06 untuk UC-17, G07/G08 untuk UC-18–22 dan UC-24, G09/G10 untuk UC-08/14/23, serta G11 untuk UC-05/15. G01/G02/G12 memverifikasi platform, scope, identitas dan regresi lintas UC. FR-29/30 memiliki bukti dry-run terpisah. FR kondisional dan BR ruang lingkup mengikuti register keputusan. Penutupan backend UJI tidak mengubah status ACTUAL, UAT atau rilis. Hasil G01–G12
 
 ## Baseline Phase 00
 
@@ -81,7 +81,7 @@ Gate penuh pada kandidat final `d90d27c9e386ee9e823a5c6a6296c78d9f4c984513512946
 | UC-06 · FR-05/28 | Paket STOCK dengan kuantitas WO eksplisit dapat menambah provenance dan tautan inbound yang valid. P/R membaca; FR-50 tetap conditional. |
 | UC-07/08/17 · FR-07/08/31/32 | Histori dan filter tanggal terpisah, reader as-of, versi assessment dan consumer job inbound. Gate 09 memeriksa penerapan dan regresi. |
 
-[Catatan Phase 03](PHASE03_INBOUND_NOTES.md)
+Catatan Phase 03
 
 ## FR lintas UC, NFR, dan BR
 
@@ -111,7 +111,7 @@ Gate penuh pada kandidat final `d90d27c9e386ee9e823a5c6a6296c78d9f4c984513512946
 | 22 | 39, 40 | `/workflow/evidence?recommendation_id=…` dan `/recommendations/:id/actions` mengikat bukti hasil penugasan kepada reviewer independen. Restore v2 membaca ulang file melalui API. G07/G08/G12. |
 | 18, 24 | 33, 34, 37, 38, 45 | Regresi G07/G08 menjaga pencatatan dan verifikasi fisik Warehouse terpisah dari keputusan Purchasing. |
 
-Tabel baseline historis di atas tetap merekam gap pada awal perancangan. Gate Phase 09R menerima backend UJI untuk 24 UC pada fingerprint baru. [Ledger Phase 09R](PHASE_09R_LEDGER.md) · [Matriks regresi](FULL_BACKEND_GATE_MATRIX.md#regresi-phase-09r)
+Tabel baseline historis di atas tetap merekam gap pada awal perancangan. Gate Phase 09R menerima backend UJI untuk 24 UC pada fingerprint baru. Ledger Phase 09R · Matriks regresi
 
 ## Penutupan kontrak Phase 09R2
 
@@ -122,4 +122,4 @@ Tabel baseline historis di atas tetap merekam gap pada awal perancangan. Gate Ph
 | Administrasi lintas UC · FR-23/24 | `GET /management/accounts/:id/reset-target` mendukung reset dengan versi dan grant `account.reset`, dengan otorisasi akun yang sama dengan POST reset. Administrasi role dan akses gudang memakai izin terpisah. | G02/G11. |
 | UC-23 · FR-21/41/42/44 | Usulan KPI menyimpan `proposal_reason`; detail/list menampilkan histori alasan keputusan dan maker/checker. Formula, versi efektif dan snapshot historis dipertahankan. | G09/G10/G11. |
 
-[Hasil Phase 09R2](PHASE_09R2_LEDGER.md) · [Kontrak API UJI](BACKEND_API_FREEZE.md#freeze-final-phase-09r2)
+Hasil Phase 09R2 · [Kontrak API UJI](BACKEND_API_FREEZE.md#freeze-final-phase-09r2)

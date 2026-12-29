@@ -149,7 +149,7 @@ async function markRead(notice: NotificationDto) {
     <div class="flex flex-wrap items-end gap-3">
       <label class="grid gap-1 text-sm font-semibold">
         Status baca
-        <select v-model="filter" :disabled="!!writing" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3" @change="load()">
+        <select v-model="filter" :disabled="!!writing" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" @change="load()">
           <option value="all">Semua notifikasi</option>
           <option value="unread">Belum dibaca</option>
           <option value="read">Sudah dibaca</option>
@@ -176,7 +176,7 @@ async function markRead(notice: NotificationDto) {
           <p class="font-semibold">{{ noticeTitle(notice) }}</p>
           <p v-if="notice.recompute_status === 'PENDING'" class="text-sm text-siris-muted">Perhitungan ulang tertunda</p>
           <p v-else-if="notice.recompute_status === 'FAILED'" class="text-sm text-siris-danger">Perhitungan ulang gagal</p>
-          <RouterLink v-if="target" :to="target" class="text-siris-primary underline">Buka {{ targetLabels[notice.target_type] }}</RouterLink>
+          <RouterLink v-if="target" :to="target" class="text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka {{ targetLabels[notice.target_type] }}</RouterLink>
         </td>
         <td class="p-3"><time :datetime="notice.created_at">{{ formatDateTime(notice.created_at) }}</time></td>
         <td class="p-3"><StatusBadge :variant="notice.read_status === 'READ' ? 'neutral' : 'info'">{{ notice.read_status === 'READ' ? 'Sudah dibaca' : 'Belum dibaca' }}</StatusBadge></td>

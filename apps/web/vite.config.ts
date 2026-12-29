@@ -22,6 +22,13 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    fs: {
+      deny: [
+        '.env', '.env.*', '*.{crt,pem,key}', '**/.git/**', '**/docs/Mitra/**', '**/private/**',
+        '**/local-artifacts/**', '**/SIRIS_PAKET_DEMO_UJI/**', '**/screenshots/**',
+        '**/release-evidence/**', '**/credential.md', '**/AGENTS.md',
+      ],
+    },
     proxy: {
       '/api': {
         target: `http://127.0.0.1:${apiPort}`,

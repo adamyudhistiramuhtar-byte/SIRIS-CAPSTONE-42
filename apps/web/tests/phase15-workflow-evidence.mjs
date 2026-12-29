@@ -49,13 +49,16 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
       const managerRoute = recommendations + '/' + task.id;
       await capture(buyer, record('notification-task', 'S-51', 'PURCHASING', '/notifications', 'read-and-linked'), async () => {
         await go(buyer, '/notifications');
-        const item = buyer.getByRole('row').filter({ hasText: 'Management memberi penugasan tindak lanjut' })
-          .filter({ has: buyer.locator('a[href^="' + buyerRoute + '"]') });
+        const item = buyer.locator('main tbody tr').filter({
+          has: buyer.getByRole('link', { name: 'Buka Rekomendasi tindak lanjut' })
+            .and(buyer.locator(`a[href*="${buyerRoute}"]`)),
+        });
         for (let attempt = 0; attempt < 24 && !(await item.isVisible()); attempt++) {
           await pause(400);
           await button(buyer, 'Muat ulang').click();
           await buyer.waitForLoadState('networkidle');
         }
+        await item.getByText('Management memberi penugasan tindak lanjut', { exact: true }).waitFor();
         if (!(await item.isVisible())) {
           const { rows } = await db.query(
             `SELECT o.attempts, o.completed_at IS NOT NULL AS complete, o.last_error_code,
@@ -64,7 +67,17 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
              WHERE o.recommendation_id=$1 AND o.subject_version=1 GROUP BY o.id`,
             [task.id, users.PURCHASING.id],
           );
-          assert.fail('Notifikasi penugasan belum tampil: ' + JSON.stringify(rows));
+          const projection = await buyer.evaluate(async ({ warehouse, recommendation }) => {
+            const response = await fetch('/api/v1/notifications?' + new URLSearchParams({ warehouse_id: warehouse, mode: 'UJI' }));
+            const inbox = (await response.json()).data;
+            return {
+              status: response.status,
+              item: inbox?.items.find((notice) => notice.target_id === recommendation)?.message_code,
+              matchingLinks: [...document.querySelectorAll('main a')].filter((link) => link.pathname.endsWith(recommendation)).length,
+              visibleRows: document.querySelectorAll('main tbody tr').length,
+            };
+          }, { warehouse: wid, recommendation: task.id });
+          assert.fail('Notifikasi penugasan belum tampil: ' + JSON.stringify({ deliveries: rows, projection }));
         }
         const observedMs = Math.round(performance.now() - assignmentObservedAt);
         const mark = buyer.waitForResponse((res) => res.request().method() === 'POST' &&
@@ -205,21 +218,37 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
         await go(maker, admin);
         await maker.waitForURL(origin + '/akses-ditolak');
       });
+      await capture(reviewer, record('account-directory', 'S-62', 'MANAGEMENT', admin + '/accounts', 'selected'), async () => {
+        await go(reviewer, admin);
+        await reviewer.getByRole('link', { name: /Kelola akun/ }).click();
+        const search = reviewer.getByRole('searchbox', { name: 'Cari di daftar akun' });
+        const warehouseAccount = users.WAREHOUSE;
+        await search.fill(warehouseAccount.username);
+        await reviewer.getByRole('button', { name: /Kelola akun/ }).click();
+        await reviewer.getByRole('heading', { name: 'Akses akun' }).waitFor();
+        const { rows: [warehouse] } = await db.query('SELECT name FROM warehouses WHERE id=$1', [wid]);
+        await reviewer.locator('main').getByText(warehouse.name, { exact: false }).first().waitFor();
+        assert.equal(await reviewer.getByText(warehouseAccount.id, { exact: true }).isVisible(), false);
+        await reviewer.getByText('Izin tambahan', { exact: true }).click();
+        await reviewer.getByRole('button', { name: 'Cabut izin Periksa barang rusak' }).waitFor();
+        await button(reviewer, 'Kembali ke daftar').click();
+        assert.equal(await search.inputValue(), warehouseAccount.username);
+      });
       await capture(operator, record('account-reset', 'S-61', 'MANAGEMENT', admin, 'reset-only'), async () => {
         await go(operator, admin);
-        assert.equal(await operator.getByRole('link', { name: 'Daftar akun', exact: true }).count(), 0);
-        await operator.getByLabel('ID akun dari rujukan administrasi').fill(users['reset-target'].id);
+        assert.equal(await operator.getByRole('link', { name: /Kelola akun/ }).count(), 0);
+        await operator.getByLabel('Rujukan akun', { exact: true }).fill(users['reset-target'].id);
         const lookup = operator.waitForResponse((res) => new URL(res.url()).pathname === '/api/v1' + account + '/reset-target');
-        await button(operator, 'Periksa target reset').click();
+        await button(operator, 'Periksa akun').click();
         const resolved = await lookup;
         assert.equal(resolved.status(), 200);
         const { data: source } = await resolved.json();
         assert.deepEqual(Object.keys(source).sort(), ['account_id', 'version']);
         const verifier = await hashPassword(crypto.randomUUID());
-        await operator.getByLabel('Verifier pengganti dari operator').fill(verifier);
-        const reset = await mutate(operator, account + '/reset', 'Reset kredensial dan cabut sesi', 200);
+        await operator.getByLabel('Kode reset dari pengelola').fill(verifier);
+        const reset = await mutate(operator, account + '/reset', 'Reset kata sandi', 200);
         assert.equal(reset.version, source.version + 1);
-        await operator.getByText(/Kredensial berhasil direset/).waitFor();
+        await operator.getByText(/Kata sandi berhasil direset/).waitFor();
         await target.reload();
         await target.waitForURL(/\/login(?:\?|$)/);
       });

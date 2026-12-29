@@ -36,7 +36,7 @@ W = Warehouse, P = Purchasing, M = Management, R = Production. Matriks ini mengu
 | `auth.middleware.ts` menyimpan `useCaseRoleMap`. UC-05 W/P, UC-15 W. `permissions.ts` bersifat ceiling. | Pisahkan izin nyata dari ceiling role, gunakan assignment/permission scoped per objek dan query. Perluasan M/R/P mengikuti target di atas. |
 | `/corrections` membaca permintaan owner. Guard review/apply mengembalikan `APPROVAL_REQUIRED`. | Tambah reviewer query/projection berbeda yang memerlukan grant M dan current scope. Tidak melemahkan owner scope atau menjadikan guard sementara sebagai penerimaan UC-17. |
 
-[Auth middleware](../../../apps/api/src/auth/auth.middleware.ts) · [Permission draft](../../../apps/api/src/auth/permissions.ts) · [Account primitive](../../../apps/api/src/auth/account-access.ts) · [Correction service](../../../apps/api/src/modules/corrections/corrections.service.ts) · [Gate RBAC](BACKEND_GATE_TEST_MATRIX.md)
+[Auth middleware](../../../apps/api/src/auth/auth.middleware.ts) · [Permission draft](../../../apps/api/src/auth/permissions.ts) · [Account primitive](../../../apps/api/src/auth/account-access.ts) · [Correction service](../../../apps/api/src/modules/corrections/corrections.service.ts) · Gate RBAC
 
 ## Otorisasi bukti dan koreksi Phase 09R
 

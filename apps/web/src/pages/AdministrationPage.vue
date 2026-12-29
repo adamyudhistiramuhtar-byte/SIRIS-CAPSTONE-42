@@ -1,40 +1,36 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
+import { History, Users } from 'lucide-vue-next';
 import type { AdministrativePermission } from '@siris/contracts';
-import BaseButton from '../components/primitives/BaseButton.vue';
 import CredentialResetPanel from '../components/management/CredentialResetPanel.vue';
 import ManagedAccountActions from '../components/management/ManagedAccountActions.vue';
 import { sessionStore } from '../shared/session/session-context';
 
-const labels: Record<AdministrativePermission, string> = {
-  'account.manage': 'Kelola akun',
-  'account.reset': 'Reset kredensial akun',
-  'scope.manage': 'Kelola cakupan gudang',
-  'permission.manage': 'Kelola izin',
-  'audit.admin.read': 'Baca riwayat administrasi',
-};
-const granted = computed(() => (Object.keys(labels) as AdministrativePermission[])
-  .filter((permission) => sessionStore.hasPermission(permission, 'ADMINISTRATIVE')));
-const showGrantLookup = ref(false);
+const can = (permission: AdministrativePermission) => sessionStore.hasPermission(permission, 'ADMINISTRATIVE');
+const hasDirectory = computed(() => can('account.manage'));
+const hasHistory = computed(() => can('audit.admin.read'));
 </script>
 
 <template>
-  <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5">
-    <h2 class="text-base font-bold">Izin administrasi di gudang aktif</h2>
-    <ul class="list-inside list-disc space-y-1">
-      <li v-for="permission in granted" :key="permission">{{ labels[permission] }}</li>
-    </ul>
-    <ul class="flex flex-wrap gap-x-4 gap-y-2">
-      <li v-if="granted.includes('account.manage')">
-        <RouterLink to="/management/administration/accounts" class="font-semibold text-siris-primary underline">Daftar akun</RouterLink>
-      </li>
-      <li v-if="granted.includes('audit.admin.read')">
-        <RouterLink to="/management/administration/audit" class="font-semibold text-siris-primary underline">Riwayat administrasi</RouterLink>
-      </li>
-    </ul>
-    <BaseButton v-if="granted.includes('permission.manage') && !granted.includes('account.manage')" variant="secondary"
-      @click="showGrantLookup = !showGrantLookup">Buka pengelolaan izin akun</BaseButton>
-    <ManagedAccountActions v-if="showGrantLookup && granted.includes('permission.manage')" grant-only @close="showGrantLookup = false" />
-    <CredentialResetPanel v-if="granted.includes('account.reset')" />
+  <section class="space-y-4">
+    <div v-if="hasDirectory || hasHistory" class="grid gap-3 sm:grid-cols-2">
+      <RouterLink v-if="hasDirectory" to="/management/administration/accounts"
+        class="flex items-start gap-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm transition-colors hover:border-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2">
+        <Users aria-hidden="true" class="mt-0.5 size-5 shrink-0 text-siris-primary" />
+        <div><h2 class="text-base font-bold text-siris-primary">Kelola akun</h2>
+          <p class="text-sm text-siris-muted">Buka daftar akun dan pilih akun untuk dikelola.</p></div>
+      </RouterLink>
+      <RouterLink v-if="hasHistory" to="/management/administration/audit"
+        class="flex items-start gap-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm transition-colors hover:border-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2">
+        <History aria-hidden="true" class="mt-0.5 size-5 shrink-0 text-siris-primary" />
+        <div><h2 class="text-base font-bold text-siris-primary">Riwayat perubahan</h2>
+          <p class="text-sm text-siris-muted">Lihat perubahan akun dan izin di gudang aktif.</p></div>
+      </RouterLink>
+    </div>
+    <CredentialResetPanel v-if="!hasDirectory && can('account.reset')" />
+    <ManagedAccountActions v-if="!hasDirectory && can('permission.manage')" grant-only />
+    <p v-if="!hasDirectory && !hasHistory && !can('account.reset') && !can('permission.manage')" class="text-sm text-siris-muted">
+      Untuk mengubah akses gudang, minta izin Kelola akun kepada pengelola.
+    </p>
   </section>
 </template>

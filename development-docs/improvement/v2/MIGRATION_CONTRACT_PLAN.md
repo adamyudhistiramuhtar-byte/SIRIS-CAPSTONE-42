@@ -1,6 +1,6 @@
 # Rencana migrasi, kontrak dan dependensi v2.0
 
-Semua perubahan dan rute ekstensi di dokumen ini direncanakan. Phase 00 memeriksa kode dan skema secara statis. Baseline, keputusan dan acceptance terhubung ke [ledger](PHASE_LEDGER.md), [register](DECISION_REGISTER.md) dan [matriks gate](BACKEND_GATE_TEST_MATRIX.md).
+Semua perubahan dan rute ekstensi di dokumen ini direncanakan. Phase 00 memeriksa kode dan skema secara statis. Baseline, keputusan dan acceptance terhubung ke ledger, [register](DECISION_REGISTER.md) dan matriks gate.
 
 ## Rantai skema dan kompatibilitas
 
@@ -12,7 +12,7 @@ Semua perubahan dan rute ekstensi di dokumen ini direncanakan. Phase 00 memeriks
 | Case, disposition, return, recommendation | Draft `resolution_cases`/`case_actions`; inbound/recon/evidence source existing. | Reuse case/action, dedicated relation/version untuk condition report, disposition, return reference, verification dan rekomendasi sesuai kebutuhan. Enforce source/scope relation, dedup, expected version dan append-only history. UC-18 dan UC-24 family linked dengan izin berbeda. |
 | Events, evidence, KPI config dan report | 023 evidence jobs/cleanup/audit lineage. 027 draft `workflow_outbox`, `notification_inbox`, `analytics_config_revisions`. | Pertahankan status READY dan private target. DB guard untuk scope dan success event; tambah worker delivery/recompute, recipient scope/unique/retry dan policy version+two M approvals. Report memakai query predicate yang sama dengan chart/list; sanitasi kolom dan audit export. |
 
-Selama migration release, runner mencatat hash dan mengeksekusi DDL per transaksi. Rencana gate mencakup fresh install PG 16.6, upgrade populated legacy 018→023 lalu kandidat, rerun no-op, lacak constraints/grants/journal dan replay warisan 019. Fitur baru sebaiknya gated sampai dependency DDL lengkap. Bila gagal sebelum commit, rollback transaksi. Jika sudah commit, pertahankan data dan journal lewat rollback aplikasi kompatibel, migrasi koreksi forward-only atau restore terotorisasi yang diverifikasi dalam UJI disposable. Temuan A-01 lama menyangkut fixture yang menghasilkan dua `LEGACY-LINE` karena seed menambah cutoff. Perbaiki setup pada gate bila masih gagal, sambil mempertahankan constraint dan assertion legacy. [Runner](../../../scripts/migration-runner.mjs) · [Baseline DB](../../../database/README.md) · [Audit](../../../AUDIT-AKTUAL.md#8-temuan-dan-kesenjangan-yang-dapat-ditelusuri)
+Selama migration release, runner mencatat hash dan mengeksekusi DDL per transaksi. Rencana gate mencakup fresh install PG 16.6, upgrade populated legacy 018→023 lalu kandidat, rerun no-op, lacak constraints/grants/journal dan replay warisan 019. Fitur baru sebaiknya gated sampai dependency DDL lengkap. Bila gagal sebelum commit, rollback transaksi. Jika sudah commit, pertahankan data dan journal lewat rollback aplikasi kompatibel, migrasi koreksi forward-only atau restore terotorisasi yang diverifikasi dalam UJI disposable. Temuan A-01 lama menyangkut fixture yang menghasilkan dua `LEGACY-LINE` karena seed menambah cutoff. Perbaiki setup pada gate bila masih gagal, sambil mempertahankan constraint dan assertion legacy. [Runner](../../../scripts/migration-runner.mjs) · [Baseline DB](../../../database/README.md) · Audit
 
 ## DAG Phase 01–08
 

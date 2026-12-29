@@ -777,7 +777,7 @@ useAutoRefresh(() => loadHistory());
     class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="isLoading"
   >
-    <p v-if="correctionImport" role="status" class="rounded-xl border border-siris-border bg-siris-card p-4 text-sm">
+    <p v-if="correctionImport" role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info">
       {{ correctionScopeMatches ? 'Mode pengganti koreksi. Validasi berkas, lalu kembali ke pengajuan koreksi.' : 'Pengajuan ini berasal dari gudang lain. Pilih gudang asal sebelum melanjutkan.' }}
     </p>
     <template v-if="correctionScopeMatches">
@@ -836,7 +836,7 @@ useAutoRefresh(() => loadHistory());
             v-model="inputs.sourceReference"
             maxlength="128"
             required
-            class="min-h-10 rounded-lg border border-siris-border px-3"
+            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
         </label>
         <label
@@ -849,7 +849,7 @@ useAutoRefresh(() => loadHistory());
             aria-label="Periode stok"
             required
             :disabled="periodsLoading"
-            class="min-h-10 rounded-lg border border-siris-border px-3"
+            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
             <option value="">{{ periodsLoading ? 'Memuat periode…' : 'Pilih periode stok' }}</option>
             <option
@@ -867,7 +867,7 @@ useAutoRefresh(() => loadHistory());
         >
           <p
             v-if="periodsError"
-            role="alert"
+            role="alert" class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
           >
             {{ periodsError }}
           </p>
@@ -875,7 +875,7 @@ useAutoRefresh(() => loadHistory());
             v-if="periodsError || nextPeriod"
             type="button"
             :disabled="periodsLoading"
-            class="underline"
+            class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
             @click="loadPeriods(Boolean(nextPeriod))"
           >
             {{ periodsError ? 'Coba muat lagi' : 'Muat periode lain' }}
@@ -898,27 +898,27 @@ useAutoRefresh(() => loadHistory());
             <label class="grid gap-1">Referensi skenario<input
               v-model="inputs.scenario"
               maxlength="128"
-              class="min-h-10 rounded-lg border border-siris-border px-3"
+              class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
             <label class="grid gap-1">Referensi populasi<input
               v-model="inputs.population"
               maxlength="128"
-              class="min-h-10 rounded-lg border border-siris-border px-3"
+              class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
             <label class="grid gap-1">Waktu efektif UTC<input
               v-model="inputs.at"
               placeholder="2026-12-12T07:00:00Z"
-              class="min-h-10 rounded-lg border border-siris-border px-3"
+              class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
             <label class="grid gap-1">Revisi sumber<input
               v-model="inputs.revision"
               maxlength="128"
-              class="min-h-10 rounded-lg border border-siris-border px-3"
+              class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
             <label v-if="warehouseCorrection" class="grid gap-1">Revisi lama yang digantikan (untuk koreksi)<input
               v-model="inputs.supersedesRevision"
               maxlength="128"
-              class="min-h-10 rounded-lg border border-siris-border px-3"
+              class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
             <label
               v-if="props.kind === 'COUNT'"
@@ -926,7 +926,7 @@ useAutoRefresh(() => loadHistory());
             >Revisi saldo stok<input
               v-model="inputs.stockRevision"
               maxlength="128"
-              class="min-h-10 rounded-lg border border-siris-border px-3"
+              class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
             <label
               v-if="props.kind === 'COUNT'"
@@ -936,7 +936,7 @@ useAutoRefresh(() => loadHistory());
               <textarea
                 v-model="inputs.plannedMaterials"
                 rows="2"
-                class="rounded-lg border border-siris-border px-3 py-2"
+                class="w-full rounded-lg border border-siris-border bg-siris-card px-3 py-2 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
               />
             </label>
           </div>
@@ -1006,17 +1006,17 @@ useAutoRefresh(() => loadHistory());
 
     <section
       v-if="batch && batch.status !== 'COMMITTED' && batch.status !== 'CANCELLED'"
-      class="space-y-2 rounded-lg border border-siris-border p-4 text-sm"
+      class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4 text-sm"
     >
       <p
         v-if="unknownCommit"
-        role="status"
+        role="status" class="rounded-lg border border-siris-warning bg-siris-warning-bg px-3 py-2.5 text-sm text-siris-warning"
       >
         Hasil commit belum diketahui. Periksa status sebelum mengganti batch atau memvalidasi ulang.
       </p>
       <button
         type="button"
-        class="min-h-10 rounded-lg border border-siris-primary px-4 font-semibold text-siris-primary"
+        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="isLoading"
         @click="checkRecovery"
       >
@@ -1024,14 +1024,14 @@ useAutoRefresh(() => loadHistory());
       </button>
       <p
         v-if="recovery"
-        role="status"
+        role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
       >
         {{ recovery.reason }}
       </p>
       <button
         v-if="recovery?.allowed_actions.includes('REVALIDATE') && !unknownCommit"
         type="button"
-        class="min-h-10 rounded-lg border border-siris-primary px-4 font-semibold text-siris-primary"
+        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="isLoading"
         @click="revalidate"
       >
@@ -1273,7 +1273,7 @@ useAutoRefresh(() => loadHistory());
                   {{ item.preview_state ? 'Buka preview' : 'Lanjutkan' }}
                 </button>
                 <RouterLink v-if="(warehouseCorrection || purchasingCorrection) && !correctionImport && item.status !== 'CANCELLED'"
-                  :to="correctionLink(item.batch_id, undefined, item.status === 'COMMITTED')" class="ml-2 text-sm text-siris-primary underline">Tinjau untuk koreksi</RouterLink>
+                  :to="correctionLink(item.batch_id, undefined, item.status === 'COMMITTED')" class="ml-2 text-sm font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Tinjau untuk koreksi</RouterLink>
               </td>
             </tr>
           </tbody>
@@ -1349,13 +1349,13 @@ useAutoRefresh(() => loadHistory());
       <p
         v-if="preview.error_count"
         role="status"
-        class="text-sm text-siris-danger"
+        class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
       >
         Perbaiki baris sumber yang ditandai di bawah, lalu unggah batch baru. Error memblokir commit.
       </p>
       <p
         v-if="preview.duplicate_of_batch_id"
-        class="text-sm"
+        class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
       >
         Duplikat batch {{ shortId('BAT', preview.duplicate_of_batch_id) }}.
       </p>
@@ -1442,26 +1442,26 @@ useAutoRefresh(() => loadHistory());
       <button
         v-if="orderedIssues.length > issueLimit"
         type="button"
-        class="min-h-10 rounded-lg border border-siris-primary px-4 text-sm font-semibold text-siris-primary"
+        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
         @click="issueLimit += 30"
       >
         Tampilkan rincian berikutnya ({{ displayedIssues.length }}/{{ orderedIssues.length }})
       </button>
       <dl
         v-if="inventoryKind"
-        class="grid gap-2 rounded-lg bg-siris-canvas p-3 text-sm sm:grid-cols-3"
+        class="grid gap-3 rounded-xl bg-siris-canvas p-4 text-sm sm:grid-cols-3"
       >
-        <div><dt>Gudang dan mode</dt><dd>{{ warehouse?.name ?? 'Tidak tersedia' }} · {{ preview.mode }}</dd></div>
+        <div><dt class="text-xs text-siris-muted">Gudang dan mode</dt><dd class="mt-1 font-semibold text-siris-ink">{{ warehouse?.name ?? 'Tidak tersedia' }} · {{ preview.mode }}</dd></div>
         <div>
-          <dt>Batch sumber</dt>
-          <dd :title="preview.batch_id">
+          <dt class="text-xs text-siris-muted">Batch sumber</dt>
+          <dd class="mt-1 font-semibold text-siris-ink" :title="preview.batch_id">
             {{ shortId('BAT', preview.batch_id) }}
           </dd>
         </div>
-        <div><dt>Periode stok</dt><dd>{{ chosenPeriod ? formatStockPeriod(chosenPeriod.cutoff_date, chosenPeriod.cutoff_time) : 'Mengikuti berkas sumber' }}</dd></div>
-        <div><dt>Revisi sumber</dt><dd>{{ reviewedInventoryBasis?.revision ?? 'Tidak tersedia pada layar ini' }}</dd></div>
-        <div><dt>Waktu efektif sumber</dt><dd>{{ reviewedInventoryBasis?.effective_at ? formatDateTime(String(reviewedInventoryBasis.effective_at)) : 'Tidak tersedia' }}</dd></div>
-        <div><dt>Populasi dan basis</dt><dd>{{ reviewedInventoryBasis?.population_ref ?? 'Belum terverifikasi' }}</dd></div>
+        <div><dt class="text-xs text-siris-muted">Periode stok</dt><dd class="mt-1 font-semibold text-siris-ink">{{ chosenPeriod ? formatStockPeriod(chosenPeriod.cutoff_date, chosenPeriod.cutoff_time) : 'Mengikuti berkas sumber' }}</dd></div>
+        <div><dt class="text-xs text-siris-muted">Revisi sumber</dt><dd class="mt-1 font-semibold text-siris-ink">{{ reviewedInventoryBasis?.revision ?? 'Tidak tersedia pada layar ini' }}</dd></div>
+        <div><dt class="text-xs text-siris-muted">Waktu efektif sumber</dt><dd class="mt-1 font-semibold text-siris-ink">{{ reviewedInventoryBasis?.effective_at ? formatDateTime(String(reviewedInventoryBasis.effective_at)) : 'Tidak tersedia' }}</dd></div>
+        <div><dt class="text-xs text-siris-muted">Populasi dan basis</dt><dd class="mt-1 font-semibold text-siris-ink">{{ reviewedInventoryBasis?.population_ref ?? 'Belum terverifikasi' }}</dd></div>
       </dl>
       <p
         v-if="inventoryKind"
@@ -1477,21 +1477,21 @@ useAutoRefresh(() => loadHistory());
           <caption class="sr-only">
             Observasi hitung fisik
           </caption>
-          <thead class="bg-siris-canvas">
+          <thead class="bg-siris-canvas text-sm text-siris-ink">
             <tr>
               <th
                 scope="col"
-                class="p-3"
+                class="p-3 font-bold"
               >
                 Material
               </th><th
                 scope="col"
-                class="p-3"
+                class="p-3 font-bold"
               >
                 Satuan
               </th><th
                 scope="col"
-                class="p-3"
+                class="p-3 font-bold"
               >
                 Observasi fisik
               </th>
@@ -1501,7 +1501,7 @@ useAutoRefresh(() => loadHistory());
             <tr
               v-for="row in preview.normalized_rows"
               :key="row.row_number"
-              class="border-t border-siris-border"
+              class="border-t border-siris-border transition-colors hover:bg-siris-canvas"
             >
               <td class="p-3">
                 {{ row.normalized.material_code }}
@@ -1579,17 +1579,17 @@ useAutoRefresh(() => loadHistory());
           {{ canCommit ? 'Periksa hasil validasi sebelum menyimpan data.' : 'Penyimpanan tersedia setelah pratinjau memenuhi syarat.' }}
         </p>
         <RouterLink v-if="correctionImport && correctionScopeMatches && batch && batch.status !== 'COMMITTED' && batch.status !== 'CANCELLED'"
-          :to="correctionLink(undefined, batch.batch_id)" class="font-semibold text-siris-primary underline">Tinjau batch ini di Koreksi Data</RouterLink>
+          :to="correctionLink(undefined, batch.batch_id)" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Tinjau batch ini di Koreksi Data</RouterLink>
         <RouterLink
           v-if="batch?.status === 'COMMITTED' && historySourceRef && sessionStore.hasPermission('inbound.read')"
           :to="{ name: 'inbound-history', query: { source_ref: historySourceRef, warehouse_id: session.activeWarehouseId } }"
-          class="font-semibold text-siris-primary underline"
+          class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
         >
           Buka riwayat {{ historySourceRef }}
         </RouterLink>
         <RouterLink v-if="batch?.status === 'COMMITTED' && inventoryKind && sessionStore.hasPermission('reconciliation.write')"
           :to="{ path: '/inventory/reconcile', query: { warehouse_id: session.activeWarehouseId } }"
-          class="font-semibold text-siris-primary underline">Buka rekonsiliasi stok</RouterLink>
+          class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka rekonsiliasi stok</RouterLink>
         <!-- Aksi akhir bergaya Positive (hijau), membedakannya dari aksi Emphasized lain -->
         <button
           v-if="canCommit"

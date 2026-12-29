@@ -59,15 +59,37 @@ export async function readUjiV2Migrations(directory) {
   return [...canonical, ...registered];
 }
 
-// A dedicated connection keeps the lock through journal initialization and every commit.
-export async function runMigrations(client, migrations, log = console.log) {
+export async function withMigrationLock(client, work) {
   const lock = "hashtext('siris-schema-migrations')";
   await client.query(`SELECT pg_advisory_lock(${lock})`);
   try {
-    await client.query(`CREATE TABLE IF NOT EXISTS siris_schema_migrations (
-      filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`);
-    await client.query('ALTER TABLE siris_schema_migrations ADD COLUMN IF NOT EXISTS content_hash TEXT');
+    return await work();
+  } finally {
+    await client.query(`SELECT pg_advisory_unlock(${lock})`);
+  }
+}
+
+// A dedicated connection keeps the lock through journal initialization and every commit.
+export async function runMigrations(client, migrations, log = console.log, runtimeRole) {
+  await withMigrationLock(client, async () => {
+    await client.query('BEGIN');
+    try {
+      await client.query(`CREATE TABLE IF NOT EXISTS siris_schema_migrations (
+        filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`);
+      await client.query('ALTER TABLE siris_schema_migrations ADD COLUMN IF NOT EXISTS content_hash TEXT');
+      if (runtimeRole) {
+        const { rows: [statement] } = await client.query(
+          "SELECT format('REVOKE ALL ON TABLE public.siris_schema_migrations FROM %I', $1::text) AS sql",
+          [runtimeRole],
+        );
+        await client.query(statement.sql);
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    }
     for (const { filename, sql } of migrations) {
       const contentHash = createHash('sha256').update(sql).digest('hex');
       const existing = await client.query(
@@ -101,7 +123,29 @@ export async function runMigrations(client, migrations, log = console.log) {
       }
       log(`APPLIED ${filename}`);
     }
-  } finally {
-    await client.query(`SELECT pg_advisory_unlock(${lock})`);
+  });
+}
+
+export async function readStagingMigrationPlan(client, migrations) {
+  const { rows: [schema] } = await client.query(`
+    SELECT to_regclass('public.siris_schema_migrations') IS NOT NULL AS has_journal,
+           EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public') AS has_tables
+  `);
+  if (!schema.has_journal) {
+    if (schema.has_tables) throw new Error('Database staging berisi tabel tanpa jurnal migrasi.');
+    return migrations;
   }
+
+  const { rows: applied } = await client.query(`
+    SELECT filename, content_hash
+    FROM public.siris_schema_migrations ORDER BY applied_at, filename
+  `);
+  for (const [index, migration] of applied.entries()) {
+    const expected = migrations[index];
+    if (migration.filename !== expected?.filename
+      || migration.content_hash !== createHash('sha256').update(expected.sql).digest('hex')) {
+      throw new Error('Urutan atau checksum jurnal staging berbeda dari registry.');
+    }
+  }
+  return migrations.slice(applied.length);
 }

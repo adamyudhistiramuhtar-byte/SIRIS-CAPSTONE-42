@@ -1,6 +1,6 @@
 # Keterlacakan requirement final SIRIS
 
-Matriks memakai UC dari dokumen proyek. BR dan B11 merujuk pada aturan lokal dan bukti browser, dengan rincian endpoint, modul, guard database, dan tes yang tersedia pada [matriks backend](SIRIS_PHASE_7_TRACEABILITY.md) dan [acceptance browser](SIRIS_PHASE_11_ACCEPTANCE.md). Status PASSED di sini berarti perilaku representatif terverifikasi di UJI.
+Matriks memakai UC dari dokumen proyek. BR dan B11 merujuk pada aturan lokal dan bukti browser, dengan rincian endpoint, modul, guard database, dan tes yang tersedia pada matriks backend dan acceptance browser. Status PASSED di sini berarti perilaku representatif terverifikasi di UJI.
 
 | UC | Business Problem | Business Value | Actor | Input | Business Rule | Output | Acceptance Criteria | Test Evidence | Limitation | Status |
 |---|---|---|---|---|---|---|---|---|---|---|

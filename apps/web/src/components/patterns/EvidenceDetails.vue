@@ -23,7 +23,7 @@ defineEmits<{ download: []; refresh: [] }>();
   <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 sm:p-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 class="font-semibold">Detail bukti {{ shortId('EV', evidence.evidence_id) }}</h2>
+        <h2 class="text-lg font-bold text-siris-ink">Detail bukti {{ shortId('EV', evidence.evidence_id) }}</h2>
         <StatusBadge :variant="evidence.status === 'READY' ? 'success' : evidence.status === 'FAILED' ? 'danger' : 'warning'">
           {{ businessLabel(evidence.status) }}
         </StatusBadge>

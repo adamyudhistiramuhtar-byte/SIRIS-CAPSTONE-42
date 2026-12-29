@@ -10,7 +10,7 @@
 | Dokumen kebutuhan | 16 UC dari PRD dan kontrak yang ditelusuri di [matriks](TRACEABILITY_MATRIX.md). Baseline tetap 29 FR dan 14 NFR. DOC-04 berisi slot administratif dengan status `SOURCE_REQUIRED` untuk ID dan redaksi resmi. |
 | Otoritas bukti | `AGENTS.md` mengatur repo. Source, migrasi dan kontrak yang dipakai caller menentukan perilaku snapshot. PRD/SRS dan register keputusan menentukan status requirement. Rancangan improvement menunjukkan target. Audit sebelumnya adalah bukti historis dengan lingkup eksekusinya sendiri. |
 
-[AGENTS.md](../../AGENTS.md) · [README](../../README.md) · [Prompt Bagian A](../../SIRIS_Improvement_Backend_First_Phase_Prompts.md) · [Audit sebelumnya](../../AUDIT-AKTUAL.md) · [SRS DOC-04](../04_SOFTWARE_REQUIREMENTS_SPECIFICATION.md)
+AGENTS.md · [README](../../README.md) · Prompt Bagian A (arsip prompt lokal) · Audit sebelumnya · [SRS DOC-04](../04_SOFTWARE_REQUIREMENTS_SPECIFICATION.md)
 
 ## Komponen yang dipertahankan
 
@@ -39,7 +39,7 @@
 | PMD-17 memilih penyimpanan run menurut pasangan untuk UJI. Kode yang lebih baru membedakan basis/revisi dan latest run eligible untuk KPI. Policy backend masih mensyaratkan ownership kedua batch saat penyimpanan tertentu. | Pertahankan histori run dan eligibility saat ini. Perubahan ownership atau denominator memerlukan keputusan dan tes replay/legacy. |
 | Audit historis melaporkan fixture upgrade lama gagal sebelum assertion preservasi data, setelah seed tambahan menghasilkan lebih dari satu cutoff pada scope yang sama untuk `source_ref` fixture. | Triase di gate 09 dengan fixture deterministik, pertahankan constraint dan assertion preservasi. Phase 00 belum mereproduksi. |
 
-[Pemetaan sebelumnya](../UC_REQUIREMENT_TRACEABILITY.md) · [Aturan bisnis DOC-05](../05_BUSINESS_RULES_RBAC.md) · [Kontrak enum](../../packages/contracts/src/enums.ts) · [Schema stage](../../apps/api/src/modules/imports/staging-contract.ts) · [Keputusan Sprint 5](../PM_DECISION_REGISTER_SPRINT5_2026-12-13.md) · [Audit drift dan QA](../../AUDIT-AKTUAL.md#8-temuan-dan-kesenjangan-yang-dapat-ditelusuri)
+Pemetaan sebelumnya · [Aturan bisnis DOC-05](../05_BUSINESS_RULES_RBAC.md) · [Kontrak enum](../../packages/contracts/src/enums.ts) · [Schema stage](../../apps/api/src/modules/imports/staging-contract.ts) · Keputusan Sprint 5 · Audit drift dan QA
 
 ## Rencana schema, kontrak, dan batas akses
 
@@ -71,4 +71,4 @@
 | 14 | Integrasi UI/realtime, aksesibilitas statis dan matriks tes final. Keluarkan `FRONTEND_IMPLEMENTATION_COMPLETE_NOT_TESTED` jika lengkap. |
 | 15 | Gate browser dan integrasi UJI untuk 16 UC, akses antar-role/gudang/mode, build/lint/typecheck serta regresi penuh backend. Defect backend membuka ulang Phase 09 untuk revisi baru sebelum sinkronisasi UI. `SYSTEM_PASSED` memerlukan bukti gate. UAT dan production release memiliki keputusan terpisah. |
 
-Phase 00–08 dan 10–14 memakai inspeksi statis sesuai prompt. [Daftar CR dan acceptance awal](CHANGE_REQUEST_REGISTER.md) · [Workflow CI](../../.github/workflows/repository-checks.yml) · [Prompt per phase](../../SIRIS_Improvement_Backend_First_Phase_Prompts.md#bagian-b--prompt-eksekusi-per-phase)
+Phase 00–08 dan 10–14 memakai inspeksi statis sesuai prompt. [Daftar CR dan acceptance awal](CHANGE_REQUEST_REGISTER.md) · [Workflow CI](../../.github/workflows/repository-checks.yml) · Prompt per phase (arsip prompt lokal)

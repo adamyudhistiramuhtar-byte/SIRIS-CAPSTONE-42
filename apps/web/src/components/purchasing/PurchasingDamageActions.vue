@@ -108,9 +108,9 @@ function submit() {
   <section class="space-y-4">
     <ContentState v-if="supplierCase.loading.value" state="loading" message="Memuat penanggung jawab dan tindakan kasus…" />
     <ContentState v-else-if="supplierCase.error.value" state="error" :message="supplierCase.error.value" retry-label="Muat ulang kasus" @retry="supplierCase.load" />
-    <p v-if="returns && track?.state === 'CONFIRMED'">Menunggu pelaksanaan fisik dicatat oleh Warehouse.</p>
-    <p v-if="returns && track?.state === 'AWAITING_VERIFICATION'">Menunggu verifikasi fisik oleh Warehouse.</p>
-    <p v-if="returns && track?.state === 'CLOSED'">Retur sudah ditutup pada versi {{ track.version }}.</p>
+    <p v-if="returns && track?.state === 'CONFIRMED'" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info">Menunggu pelaksanaan fisik dicatat oleh Warehouse.</p>
+    <p v-if="returns && track?.state === 'AWAITING_VERIFICATION'" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info">Menunggu verifikasi fisik oleh Warehouse.</p>
+    <p v-if="returns && track?.state === 'CLOSED'" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info">Retur sudah ditutup pada versi {{ track.version }}.</p>
     <p v-if="returns && decision?.option !== 'RETURN'" class="text-siris-muted">Keputusan aktif belum menetapkan pengembalian barang.</p>
     <p v-if="!returns && decision && !mayDecide" class="text-siris-muted">
       Keputusan aktif {{ DISPOSITIONS[decision.option] }} · versi {{ decision.version }}. Pantau pelaksanaan dan hasil verifikasi pada histori laporan.
@@ -122,40 +122,40 @@ function submit() {
     <template v-if="canUseEvidence">
       <WorkflowEvidencePanel :key="report.case_id" v-model="evidenceIds" :target="{ case_id: report.case_id }"
         :receipt-id="report.receipt_id" :editable="mayDecide || !!returnStep" :disabled="mutation.pending.value || mutation.unconfirmed.value || mutation.stale.value" />
-      <form v-if="mayDecide || returnStep" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4" @submit.prevent="submit">
-        <h2 class="font-bold">{{ returnStep ? returnActions[returnStep] : decision ? 'Revisi keputusan disposisi' : 'Catat keputusan disposisi' }}</h2>
+      <form v-if="mayDecide || returnStep" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6" @submit.prevent="submit">
+        <h2 class="text-lg font-bold text-siris-ink">{{ returnStep ? returnActions[returnStep] : decision ? 'Revisi keputusan disposisi' : 'Catat keputusan disposisi' }}</h2>
         <fieldset :disabled="mutation.pending.value || mutation.unconfirmed.value" class="grid gap-3 sm:grid-cols-2">
           <template v-if="mayDecide">
-            <label class="grid gap-1 font-semibold">Keputusan
-              <select v-model="option" required class="min-h-9 rounded border border-siris-border px-2">
+            <label class="grid gap-1 text-sm text-siris-ink">Keputusan
+              <select v-model="option" required class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
                 <option value="">Pilih keputusan</option>
                 <option v-for="(label, value) in optionLabels" :key="value" :value="value">{{ label }}</option>
               </select>
             </label>
-            <label class="grid gap-1 font-semibold">Jumlah keputusan ({{ report.uom }})
-              <input v-model.trim="quantity" required inputmode="decimal" maxlength="21" class="min-h-9 rounded border border-siris-border px-2">
+            <label class="grid gap-1 text-sm text-siris-ink">Jumlah keputusan ({{ report.uom }})
+              <input v-model.trim="quantity" required inputmode="decimal" maxlength="21" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
             </label>
-            <label class="grid gap-1 font-semibold">Referensi konfirmasi pemasok
-              <input v-model.trim="confirmation" required maxlength="128" class="min-h-9 rounded border border-siris-border px-2">
+            <label class="grid gap-1 text-sm text-siris-ink">Referensi konfirmasi pemasok
+              <input v-model.trim="confirmation" required maxlength="128" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
             </label>
-            <label class="grid gap-1 font-semibold">Target tindak lanjut (WIB, opsional)
-              <input v-model="dueDate" type="datetime-local" class="min-h-9 rounded border border-siris-border px-2">
+            <label class="grid gap-1 text-sm text-siris-ink">Target tindak lanjut (WIB, opsional)
+              <input v-model="dueDate" type="datetime-local" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
             </label>
           </template>
           <template v-else>
-            <label v-if="returnStep === 'REGISTER'" class="grid gap-1 font-semibold">Referensi resmi retur di ERP
-              <input v-model.trim="reference" required maxlength="128" class="min-h-9 rounded border border-siris-border px-2">
+            <label v-if="returnStep === 'REGISTER'" class="grid gap-1 text-sm text-siris-ink">Referensi resmi retur di ERP
+              <input v-model.trim="reference" required maxlength="128" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
             </label>
-            <label class="grid gap-1 font-semibold">{{ returnStep === 'SENT' ? 'Waktu pengiriman' : returnStep === 'CONFIRMED' ? 'Waktu konfirmasi pemasok' : 'Waktu pencatatan tindakan' }} (WIB)
-              <input v-model="date" required type="datetime-local" step="1" class="min-h-9 rounded border border-siris-border px-2">
+            <label class="grid gap-1 text-sm text-siris-ink">{{ returnStep === 'SENT' ? 'Waktu pengiriman' : returnStep === 'CONFIRMED' ? 'Waktu konfirmasi pemasok' : 'Waktu pencatatan tindakan' }} (WIB)
+              <input v-model="date" required type="datetime-local" step="1" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
             </label>
             <p>Jumlah retur sesuai keputusan versi {{ decision?.version }} · {{ formatQuantity(decision?.quantity, decision?.uom) }}</p>
           </template>
-          <label class="grid gap-1 font-semibold sm:col-span-2">Alasan dan catatan {{ returns ? 'retur' : 'keputusan' }}
-            <textarea v-model.trim="reason" required maxlength="500" rows="3" class="rounded border border-siris-border px-2" />
+          <label class="grid gap-1 text-sm text-siris-ink sm:col-span-2">Alasan dan catatan {{ returns ? 'retur' : 'keputusan' }}
+            <textarea v-model.trim="reason" required maxlength="500" rows="3" class="w-full rounded-lg border border-siris-border bg-siris-card px-3 py-2 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" />
           </label>
         </fieldset>
-        <p v-if="inputError" role="alert" class="text-siris-danger">{{ inputError }}</p>
+        <p v-if="inputError" role="alert" class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger">{{ inputError }}</p>
         <BaseButton type="submit" :loading="mutation.pending.value" :disabled="mutation.unconfirmed.value || mutation.stale.value || !evidenceIds.length">
           {{ returnStep ? returnActions[returnStep] : 'Simpan keputusan' }}
         </BaseButton>

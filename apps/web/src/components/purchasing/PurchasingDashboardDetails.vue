@@ -77,7 +77,7 @@ function reading(metric: Metric | undefined, unit: string) {
         <tr v-for="order in group.items" :key="order.inbound_id">
           <th scope="row" class="p-3">
             <RouterLink :to="{ path: '/inbound/orders/' + order.inbound_id, query: { warehouse_id: dashboard.warehouse_id, as_of: dashboard.period.asOf } }"
-              class="text-siris-primary underline">{{ order.po_ref ?? order.source_ref }}</RouterLink>
+              class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ order.po_ref ?? order.source_ref }}</RouterLink>
             <span class="block font-normal">{{ order.supplier_name ?? order.supplier_code ?? 'Pemasok belum tersedia' }} · {{ order.material_code ?? 'Kode barang belum tersedia' }}</span>
           </th>
           <td class="p-3">{{ group.basis === 'requested' ? formatDate(order.requested_date) : formatDateTime(order.last_observed_receipt_at) }}</td>
@@ -86,7 +86,7 @@ function reading(metric: Metric | undefined, unit: string) {
         <tr v-if="!group.items.length"><td colspan="3" class="p-3 text-siris-muted">Tidak ada pesanan yang cocok pada periode dan filter ini.</td></tr>
         <tr v-if="group.next_cursor"><td colspan="3" class="p-3">
           <RouterLink :to="{ path: '/inbound/orders', query: { ...group.filters, warehouse_id: dashboard.warehouse_id } }"
-            class="text-siris-primary underline">Buka seluruh pesanan pada filter ini</RouterLink>
+            class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka seluruh pesanan pada filter ini</RouterLink>
         </td></tr>
       </TableSection>
     </div>

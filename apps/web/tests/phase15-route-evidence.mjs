@@ -170,7 +170,7 @@ try {
       result.filename = `${result.role}_${name}_${state}_${size}.png`;
       await page.screenshot({
         path: join(evidence, result.filename), fullPage: true, animations: 'disabled',
-        mask: [page.locator('#username, input[type=password]'), page.getByLabel('Verifier pengganti dari operator')],
+        mask: [page.locator('#username, input[type=password]')],
       });
       result.status = 'PASS';
     } catch (cause) {

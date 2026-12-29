@@ -22,4 +22,4 @@ CR-01–CR-11 adalah ID rencana improvement dari prompt. Seluruhnya `PROPOSED`, 
 2. Lanjutkan case, notifikasi dan dashboard ke alur P0. Aktivasi state final, kanal kontak, role admin atau akses tambahan mengikuti keputusan di [register keputusan](DECISION_REGISTER.md). Terapkan safe default per capability sambil melengkapi UJI yang independen.
 3. Urutkan P1 sesuai dependensi sumber dan SOP. Definisikan use case extension atau kebutuhan tambahan setelah owner mengonfirmasi alur. Tautkan ke BPMN/UML final dan matriks UC–FR–acceptance setelah sumber diterima. Ukur waktu pencarian status, penyelesaian tugas dan cakupan pada skenario yang terdokumentasi sebelum menyatakan dampak bisnis.
 
-[Scope proposal](../../SIRIS_Improvement_Backend_First_Phase_Prompts.md#2-scope-pertahankan-16-uc-dan-kendalikan-change-request) · [Matriks 16 UC](TRACEABILITY_MATRIX.md)
+Scope proposal (arsip prompt lokal) · [Matriks 16 UC](TRACEABILITY_MATRIX.md)

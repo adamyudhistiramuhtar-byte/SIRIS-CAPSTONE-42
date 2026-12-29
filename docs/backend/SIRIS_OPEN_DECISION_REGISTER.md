@@ -16,4 +16,4 @@ Status merujuk pada lingkup penerimaan yang terdampak. Bukti workbook, hasil tes
 | OD-R10 | Stakeholder dan dosen penguji · Sesi UAT serta keputusan penerimaan | NOT VERIFIED untuk acceptance. Panduan dan fixture siap diajukan. | Catatan observer, hasil aktual, temuan, dan persetujuan dengan lingkup serta versi yang diperiksa. |
 | OD-R11 | Pemilik integrasi · Sumber ACTUAL dan izin penggunaan data | BLOCKED. | Sampel sumber sah, kontrak file, klasifikasi data, izin lintas gudang dan mode, serta acceptance sumber. |
 
-[Register domain Phase 7](SIRIS_BACKEND_FINALIZATION_REPORT.md#register-kpi-dan-keputusan-terbuka) · [Checklist UAT](SIRIS_UAT_CHECKLIST.md)
+Register domain Phase 7 · Checklist UAT

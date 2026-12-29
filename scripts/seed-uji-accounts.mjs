@@ -1,20 +1,25 @@
-import 'dotenv/config';
 import { randomBytes, scrypt as scryptCallback } from 'node:crypto';
 import { promisify } from 'node:util';
 import pg from 'pg';
+import { requireStagingDatabase, verifyStagingConnection } from './staging-database.mjs';
 
 const scrypt = promisify(scryptCallback);
+const args = process.argv.slice(2);
+const staging = args.length === 1 && args[0] === '--staging-uji';
+if (args.length && !staging) throw new Error('Argumen seed akun tidak dikenal.');
+if (!staging) await import('dotenv/config');
 if (
-  process.env.NODE_ENV === 'production' ||
+  (!staging && (process.env.NODE_ENV === 'production' || process.env.SIRIS_DEPLOYMENT_ENV === 'staging')) ||
   process.env.SIRIS_UJI_AUTH_ENABLED !== 'true' ||
   process.env.SIRIS_UJI_SEED_ENABLED !== 'true'
 ) {
   throw new Error(
-    'Seed akun hanya dapat dijalankan dengan SIRIS_UJI_AUTH_ENABLED=true dan SIRIS_UJI_SEED_ENABLED=true di luar production.',
+    'Seed akun memerlukan SIRIS_UJI_AUTH_ENABLED=true, SIRIS_UJI_SEED_ENABLED=true dan profil UJI.',
   );
 }
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error('DATABASE_URL wajib diisi.');
+const stagingTarget = staging ? requireStagingDatabase(process.env, connectionString) : null;
 const accounts = [
   ['PURCHASING', 'PURCHASING'],
   ['WAREHOUSE', 'WAREHOUSE'],
@@ -37,6 +42,8 @@ const accounts = [
 });
 if (new Set(accounts.map((account) => account.username)).size !== accounts.length)
   throw new Error('Setiap role harus memakai username UJI yang berbeda.');
+if (staging && new Set(accounts.map((account) => account.password)).size !== accounts.length)
+  throw new Error('Setiap akun staging harus memakai kata sandi yang berbeda.');
 
 async function passwordHash(password) {
   const salt = randomBytes(16);
@@ -47,6 +54,7 @@ async function passwordHash(password) {
 const pool = new pg.Pool({ connectionString });
 const client = await pool.connect();
 try {
+  if (stagingTarget) await verifyStagingConnection(client, stagingTarget);
   await client.query('BEGIN');
   const warehouse = await client.query(
     "INSERT INTO warehouses(code,name,description,is_active) VALUES('WH-01','Gudang UJI','Gudang sintetis untuk sesi UJI',TRUE) ON CONFLICT(code) DO UPDATE SET is_active=TRUE RETURNING id",

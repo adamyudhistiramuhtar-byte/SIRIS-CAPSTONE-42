@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import type { UserRole } from '@siris/contracts';
-import { env } from '../config/env.js';
+import { allowsUjiAuthentication, env } from '../config/env.js';
 import { ForbiddenError, UnauthorizedError, AppError } from '../errors/app-error.js';
 import { AuthService, SESSION_COOKIE, CSRF_COOKIE } from './auth.service.js';
 import type { AuthRepository } from './auth.types.js';
@@ -51,7 +51,7 @@ export function createRequireAuth(
 ): RequestHandler {
   return async (req, _res, next) => {
     try {
-      if (!enabled || env.NODE_ENV === 'production')
+      if (!enabled || !allowsUjiAuthentication)
         throw new AppError(
           503,
           'AUTH_DISABLED',
