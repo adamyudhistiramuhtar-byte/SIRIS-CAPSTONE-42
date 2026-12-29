@@ -58,6 +58,7 @@ feature/*  ──▶  development  ──▶  staging  ──▶  production
 1. **Instalasi dependensi**:
    ```bash
    npm ci
+   npm run build:contracts
    ```
 2. **Konfigurasi variabel lingkungan**:
    Salin `.env.example` menjadi `.env` dan sesuaikan nilainya secara lokal. Jangan pernah melakukan commit file `.env`, kredensial, atau kunci privat ke repositori.
@@ -73,6 +74,10 @@ feature/*  ──▶  development  ──▶  staging  ──▶  production
    ```bash
    npm run dev:all
    ```
+
+   Buka [SIRIS lokal](http://localhost:5173/). Pastikan `ALLOWED_ORIGIN` memuat `http://localhost:5173` dan `VITE_API_BASE_URL=/api/v1`. Hentikan proses dev lama sebelum menjalankan keduanya bersama-sama.
+
+   Untuk memeriksa PostgreSQL yang digunakan API, buka [readiness API](http://127.0.0.1:3001/ready) pada port API yang dikonfigurasi. Jika statusnya 503, periksa koneksi, migrasi yang sesuai dengan skema UJI, dan direktori penyimpanan privat di konfigurasi lokal. Server PostgreSQL yang sudah berjalan dapat dipakai langsung melalui `DATABASE_URL`.
 
 ## Perintah Build & Pengujian
 
