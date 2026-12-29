@@ -67,10 +67,9 @@ describe('UC-15 audit repository: catat kegagalan operasi setelah rollback', () 
     await recordAuditEvent(pool, event);
 
     expect(clients[0]!.queries.map((item) => item.text)).toEqual([
-      'BEGIN',
-      'INSERT INTO audit_events\n      (actor_id, warehouse_id, mode, batch_id, action, outcome, correlation_id, reason_code, context_safe)\n     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)',
-      'COMMIT',
+      'BEGIN', expect.stringContaining('INSERT INTO audit_events'), 'COMMIT',
     ]);
+    expect(clients[0]!.queries[1]?.values?.[9]).toBe('USER');
   });
 
   it('mencatat reason_code yang disetujui tanpa mengubah aksi legacy', async () => {
@@ -138,7 +137,7 @@ describe('UC-15 audit repository: catat kegagalan operasi setelah rollback', () 
     expect((caught as StageError).code).toBe('STAGING_FAILED');
     expect(clients[1]!.queries.map((item) => item.text)).toEqual([
       'BEGIN',
-      'INSERT INTO audit_events\n      (actor_id, warehouse_id, mode, batch_id, action, outcome, correlation_id, reason_code, context_safe)\n     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)',
+      expect.stringContaining('INSERT INTO audit_events'),
       'COMMIT',
     ]);
   });

@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
-import type { UserRole } from '@siris/contracts';
+import { BUSINESS_USER_ROLES, type UserRole } from '@siris/contracts';
+import { UnauthorizedError } from '../errors/app-error.js';
 import type { AuthRepository, AuthSessionRecord } from './auth.types.js';
 
 export class PostgresAuthRepository implements AuthRepository {
@@ -12,9 +13,12 @@ export class PostgresAuthRepository implements AuthRepository {
       password_hash: string;
       full_name: string;
       role: UserRole;
+      access_changed_at: string;
     }>(
-      'SELECT id, username, password_hash, full_name, role FROM users WHERE username = $1 AND is_active = TRUE',
-      [username],
+      `SELECT id, username, password_hash, full_name, role,
+              to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS access_changed_at
+       FROM users WHERE username = $1 AND is_active AND role = ANY($2::text[])`,
+      [username, BUSINESS_USER_ROLES],
     );
     const user = result.rows[0];
     return user
@@ -24,6 +28,7 @@ export class PostgresAuthRepository implements AuthRepository {
           passwordHash: user.password_hash,
           displayName: user.full_name,
           role: user.role,
+          accessChangedAt: user.access_changed_at,
         }
       : null;
   }
@@ -33,11 +38,18 @@ export class PostgresAuthRepository implements AuthRepository {
     tokenHash: string;
     csrfHash: string;
     expiresAt: Date;
+    accessChangedAt?: string;
   }): Promise<void> {
-    await this.pool.query(
-      'INSERT INTO auth_sessions (user_id, token_hash, csrf_hash, expires_at) VALUES ($1, $2, $3, $4)',
-      [input.userId, input.tokenHash, input.csrfHash, input.expiresAt],
+    const result = await this.pool.query(
+      `INSERT INTO auth_sessions (user_id, token_hash, csrf_hash, expires_at)
+       SELECT u.id, $2, $3, $4 FROM users u
+       WHERE u.id = $1 AND u.is_active AND u.role = ANY($5::text[])
+         AND u.updated_at = $6::timestamptz
+       FOR SHARE OF u`,
+      [input.userId, input.tokenHash, input.csrfHash, input.expiresAt, BUSINESS_USER_ROLES,
+        input.accessChangedAt ?? null],
     );
+    if (result.rowCount !== 1) throw new UnauthorizedError();
   }
 
   async findSession(tokenHash: string): Promise<AuthSessionRecord | null> {
@@ -60,8 +72,9 @@ export class PostgresAuthRepository implements AuthRepository {
       LEFT JOIN user_warehouses uw ON uw.user_id = u.id
       LEFT JOIN warehouses w ON w.id = uw.warehouse_id AND w.is_active = TRUE
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP
+        AND u.role = ANY($2::text[])
       GROUP BY s.id, u.id`,
-      [tokenHash],
+      [tokenHash, BUSINESS_USER_ROLES],
     );
     const row = result.rows[0];
     if (!row) return null;

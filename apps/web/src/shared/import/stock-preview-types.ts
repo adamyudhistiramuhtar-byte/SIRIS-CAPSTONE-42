@@ -22,6 +22,7 @@ export interface StockPreviewRow {
   uom: string;
   /** String desimal dengan paling banyak 6 digit pecahan, atau null bila tidak ada. */
   systemQuantity: string | null;
+  availableQuantity?: string | null;
 }
 
 export interface StockPreviewCutoff {

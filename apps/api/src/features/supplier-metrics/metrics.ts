@@ -1,3 +1,6 @@
+import { isBusinessDate, jakartaBusinessDate } from '../../shared/business-time.js';
+import { ratioPercent } from '../../modules/metrics/metric-registry.js';
+import { formatQuantity, parseQuantity } from '../../shared/quantity.js';
 /**
  * Perhitungan enam metrik supplier (SRS-24 / SRS-90).
  *
@@ -27,8 +30,6 @@ import type {
 } from './types.js';
 
 const MICRO_PER_UNIT = 1_000_000n;
-const DECIMAL_PATTERN = /^-?\d+(?:\.\d{1,6})?$/;
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 
 interface Tally {
@@ -45,7 +46,7 @@ interface CommitmentHistory {
 
 interface ReceiptTotals {
   totalMicro: bigint;
-  receipts: ReceivingEvent[];
+  observationCount: number;
   invalid: ExclusionReason | null;
 }
 
@@ -107,14 +108,7 @@ function makeResult(
 
 /** Mengubah string desimal menjadi bilangan mikro (6 angka di belakang koma). */
 export function tryParseDecimalToMicro(value: string | null): bigint | null {
-  if (value === null || !DECIMAL_PATTERN.test(value)) {
-    return null;
-  }
-  const negative = value.startsWith('-');
-  const unsigned = negative ? value.slice(1) : value;
-  const [whole, fraction = ''] = unsigned.split('.');
-  const micro = BigInt(whole) * MICRO_PER_UNIT + BigInt((fraction + '000000').slice(0, 6));
-  return negative ? -micro : micro;
+  return parseQuantity(value);
 }
 
 function microToNumber(micro: bigint): number {
@@ -122,11 +116,7 @@ function microToNumber(micro: bigint): number {
 }
 
 function isIsoDate(value: string | null): value is string {
-  if (value === null || !ISO_DATE_PATTERN.test(value)) {
-    return false;
-  }
-  const parsed = Date.parse(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
+  return value !== null && isBusinessDate(value);
 }
 
 function isIsoTimestamp(value: string | null): value is string {
@@ -214,6 +204,19 @@ function latestCommitmentBefore(
 }
 
 function buildReceiptTotals(source: SupplierMetricSource): Map<string, ReceiptTotals> {
+  if (source.canonical) {
+    const totals = new Map<string, ReceiptTotals>();
+    for (const [ref, facts] of source.canonical) {
+      const observed = facts.quantity.observed_received_quantity;
+      totals.set(ref, {
+        totalMicro: observed === null ? 0n : BigInt(observed.replace('.', '')),
+        observationCount: facts.quantity.observed_receipt_count,
+        invalid: facts.data_quality.includes('INVALID_CORRECTION') ? 'INVALID_RECEIPT'
+          : facts.quantity.status === 'NOT_COMPARABLE' ? 'UOM_NOT_COMPARABLE' : null,
+      });
+    }
+    return totals;
+  }
   const inboundUom = new Map(source.inbound.map((record) => [record.inbound_ref, record.uom]));
   const grouped = new Map<string, ReceivingEvent[]>();
   for (const receipt of source.receipts) {
@@ -253,7 +256,7 @@ function buildReceiptTotals(source: SupplierMetricSource): Map<string, ReceiptTo
       totalMicro += micro;
     }
 
-    totals.set(inboundRef, { totalMicro, receipts, invalid });
+    totals.set(inboundRef, { totalMicro, observationCount: receipts.length, invalid });
   }
 
   return totals;
@@ -281,7 +284,7 @@ export function calculateOtdR(source: SupplierMetricSource): MetricResult {
       continue;
     }
     if (!isIsoDate(record.final_arrival_date)) {
-      excludeRecord(tally, 'MISSING_FINAL_ARRIVAL', record.inbound_ref);
+      excludeRecord(tally, source.canonical ? 'MISSING_PHYSICAL_COMPLETION' : 'MISSING_FINAL_ARRIVAL', record.inbound_ref);
       continue;
     }
     if (!isIsoDate(record.requested_date)) {
@@ -310,7 +313,7 @@ export function calculateOtdR(source: SupplierMetricSource): MetricResult {
 /** OTD-C: final tepat waktu terhadap janji terakhir yang sah sebelum completion. */
 export function calculateOtdC(source: SupplierMetricSource): MetricResult {
   const tally = createTally();
-  const history = buildCommitmentHistory(source);
+  const history = source.canonical ? new Map<string, CommitmentHistory>() : buildCommitmentHistory(source);
 
   for (const record of source.inbound) {
     tally.refs.add(record.inbound_ref);
@@ -319,25 +322,30 @@ export function calculateOtdC(source: SupplierMetricSource): MetricResult {
       continue;
     }
     if (!isIsoDate(record.final_arrival_date)) {
-      excludeRecord(tally, 'MISSING_FINAL_ARRIVAL', record.inbound_ref);
+      excludeRecord(tally, source.canonical ? 'MISSING_PHYSICAL_COMPLETION' : 'MISSING_FINAL_ARRIVAL', record.inbound_ref);
+      if (source.canonical && !source.canonical.get(record.inbound_ref)?.effective_commitment) {
+        excludeRecord(tally, 'NO_COMMITMENT', record.inbound_ref);
+      }
       continue;
     }
     if (!isIsoTimestamp(record.final_completion_at)) {
-      excludeRecord(tally, 'MISSING_COMPLETION', record.inbound_ref);
+      excludeRecord(tally, source.canonical ? 'MISSING_PHYSICAL_COMPLETION' : 'MISSING_COMPLETION', record.inbound_ref);
       continue;
     }
 
     const events = history.get(record.inbound_ref);
-    if (events === undefined || events.events.length === 0) {
+    if (!source.canonical && (!events || events.events.length === 0)) {
       excludeRecord(tally, 'NO_COMMITMENT', record.inbound_ref);
       continue;
     }
-    if (events.invalid !== null) {
+    if (!source.canonical && events?.invalid) {
       excludeRecord(tally, events.invalid, record.inbound_ref);
       continue;
     }
 
-    const commitment = latestCommitmentBefore(events, record.final_completion_at);
+    const commitment = source.canonical
+      ? source.canonical.get(record.inbound_ref)?.effective_commitment ?? null
+      : latestCommitmentBefore(events!, record.final_completion_at);
     if (commitment === null) {
       excludeRecord(tally, 'NO_COMMITMENT', record.inbound_ref);
       continue;
@@ -392,7 +400,7 @@ export function calculateQuantityMismatchRate(source: SupplierMetricSource): Met
     }
 
     const totals = receiptTotals.get(record.inbound_ref);
-    if (totals === undefined || totals.receipts.length === 0) {
+    if (totals === undefined || totals.observationCount === 0) {
       excludeRecord(tally, 'NO_RECEIPTS', record.inbound_ref);
       continue;
     }
@@ -434,6 +442,7 @@ export function calculateSFill(source: SupplierMetricSource): SupplierFillResult
       tally: Tally;
       expectedMicro: bigint;
       fillMicro: bigint;
+      overdelivery: number;
     }
   >();
 
@@ -442,7 +451,9 @@ export function calculateSFill(source: SupplierMetricSource): SupplierFillResult
       continue;
     }
 
-    const key = `${record.supplier_code}|${record.material_code}|${record.uom}`;
+    const facts = source.canonical?.get(record.inbound_ref);
+    if (facts && (!record.supplier_code || !record.material_code || !record.uom)) continue;
+    const key = JSON.stringify([facts?.supplier_id ?? record.supplier_code, facts?.material_id ?? record.material_code, record.uom]);
     const group =
       groups.get(key) ??
       {
@@ -452,6 +463,7 @@ export function calculateSFill(source: SupplierMetricSource): SupplierFillResult
         tally: createTally(),
         expectedMicro: 0n,
         fillMicro: 0n,
+        overdelivery: 0,
       };
     groups.set(key, group);
     group.tally.refs.add(record.inbound_ref);
@@ -471,7 +483,7 @@ export function calculateSFill(source: SupplierMetricSource): SupplierFillResult
     }
 
     const totals = receiptTotals.get(record.inbound_ref);
-    if (totals === undefined || totals.receipts.length === 0) {
+    if (totals === undefined || totals.observationCount === 0) {
       excludeRecord(group.tally, 'NO_RECEIPTS', record.inbound_ref);
       continue;
     }
@@ -480,6 +492,8 @@ export function calculateSFill(source: SupplierMetricSource): SupplierFillResult
       continue;
     }
 
+    group.tally.denominator++;
+    if (totals.totalMicro > expectedMicro) group.overdelivery++;
     group.expectedMicro += expectedMicro;
     group.fillMicro += totals.totalMicro < expectedMicro ? totals.totalMicro : expectedMicro;
   }
@@ -487,10 +501,7 @@ export function calculateSFill(source: SupplierMetricSource): SupplierFillResult
   return [...groups.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([, group]) => {
-      const value =
-        group.expectedMicro === 0n
-          ? null
-          : (microToNumber(group.fillMicro) / microToNumber(group.expectedMicro)) * 100;
+      const value = ratioPercent(group.fillMicro, group.expectedMicro);
       const result = makeResult(
         'S_FILL',
         'PERCENT',
@@ -502,7 +513,10 @@ export function calculateSFill(source: SupplierMetricSource): SupplierFillResult
         microToNumber(group.fillMicro),
         microToNumber(group.expectedMicro),
       );
-      return { ...result, metric: 'S_FILL' as const, group: {
+      return { ...result, metric: 'S_FILL' as const,
+        ...(source.canonical ? { numerator_exact: formatQuantity(group.fillMicro), denominator_exact: formatQuantity(group.expectedMicro),
+          eligible_count: group.tally.denominator, overdelivery_count: group.overdelivery } : {}),
+        group: {
         supplier_code: group.supplier_code,
         material_code: group.material_code,
         uom: group.uom,
@@ -523,22 +537,25 @@ export function calculateSLead(source: SupplierMetricSource): MetricResult {
     }
     if (!isIsoDate(record.release_date)) {
       excludeRecord(tally, 'MISSING_RELEASE_DATE', record.inbound_ref);
+      if (source.canonical && !isIsoTimestamp(record.final_completion_at)) {
+        excludeRecord(tally, 'MISSING_PHYSICAL_COMPLETION', record.inbound_ref);
+      }
       continue;
     }
     if (!isIsoTimestamp(record.final_completion_at)) {
-      excludeRecord(tally, 'MISSING_COMPLETION', record.inbound_ref);
+      excludeRecord(tally, source.canonical ? 'MISSING_PHYSICAL_COMPLETION' : 'MISSING_COMPLETION', record.inbound_ref);
       continue;
     }
 
-    const completionDate = record.final_completion_at.slice(0, 10);
+    const completionDate = jakartaBusinessDate(new Date(record.final_completion_at));
     if (!isIsoDate(completionDate)) {
-      excludeRecord(tally, 'MISSING_COMPLETION', record.inbound_ref);
+      excludeRecord(tally, source.canonical ? 'MISSING_PHYSICAL_COMPLETION' : 'MISSING_COMPLETION', record.inbound_ref);
       continue;
     }
 
     const days = calendarDaysBetween(record.release_date, completionDate);
     if (days < 0) {
-      excludeRecord(tally, 'MISSING_RELEASE_DATE', record.inbound_ref);
+      excludeRecord(tally, source.canonical ? 'INVALID_DATE_ORDER' : 'MISSING_RELEASE_DATE', record.inbound_ref);
       continue;
     }
 
@@ -570,7 +587,7 @@ export function calculateSChange(source: SupplierMetricSource): MetricResult {
       continue;
     }
 
-    const key = `${event.inbound_ref}|${event.event_ref}`;
+    const key = JSON.stringify([event.inbound_ref, event.event_ref]);
     if (seenRefs.has(key)) {
       excludeRecord(tally, 'DUPLICATE_COMMITMENT_EVENT', event.event_ref);
       continue;
@@ -597,16 +614,18 @@ export function calculateSChange(source: SupplierMetricSource): MetricResult {
 export function calculateSupplierMetrics(
   source: SupplierMetricSource,
   fixtureVersion: string,
+  changeSource: SupplierMetricSource = source,
+  timeSource: SupplierMetricSource = source,
 ): SupplierMetricsResult {
   return {
     fixture_version: fixtureVersion,
     data_status: source.data_status,
     metrics: {
-      otd_r: calculateOtdR(source),
-      otd_c: calculateOtdC(source),
+      otd_r: calculateOtdR(timeSource),
+      otd_c: calculateOtdC(timeSource),
       quantity_mismatch_rate: calculateQuantityMismatchRate(source),
-      s_lead: calculateSLead(source),
-      s_change: calculateSChange(source),
+      s_lead: calculateSLead(timeSource),
+      s_change: calculateSChange(changeSource),
     },
     s_fill: calculateSFill(source),
   };

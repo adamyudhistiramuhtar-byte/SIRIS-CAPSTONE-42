@@ -1,7 +1,6 @@
 {
-  "status": "LOCAL_REVIEWED_REMOTE_VERIFICATION_PENDING",
-  "review_date": "2026-11-10",
-  "target_origin": "https://github.com/adamyudhistiramuhtar-byte/SIRIS.git",
+  "status": "RELEASE_SOURCE_ALLOWLIST",
+  "target_origin": "https://github.com/adamyudhistiramuhtar-byte/SIRIS-CAPSTONE-42.git",
   "files": [
     ".editorconfig",
     ".env.example",
@@ -9,9 +8,14 @@
     ".github/publish-candidates.json",
     ".github/workflows/repository-checks.yml",
     ".gitignore",
-    "AGENTS.md",
     "CONTRIBUTING.md",
     "README.md",
+    "database/README.md",
+    "deploy/staging-templates/README.md",
+    "deploy/staging-templates/env.staging.example",
+    "deploy/staging-templates/nginx-siris.conf.example",
+    "deploy/staging-templates/preflight.sh",
+    "deploy/staging-templates/systemd/siris-api.service",
     "design.md",
     "development-docs/00_MASTER_DOCUMENTATION_INDEX.md",
     "development-docs/01_PROJECT_CHARTER_SCOPE.md",
@@ -32,21 +36,13 @@
     "development-docs/16_SECURITY_RISK_NFR.md",
     "development-docs/17_DEPLOYMENT_OPERATIONAL_GUIDE.md",
     "development-docs/18_USER_MANUAL_HANDOVER.md",
-    "docs/implementation/GIT_WORKFLOW.md",
-    "docs/implementation/PUBLISH_REVIEW.md",
-    "docs/implementation/REPOSITORY_ARCHITECTURE.md",
-    "docs/implementation/TESTING_STRATEGY.md",
-    "planning/roadmap/DEPENDENCY_MATRIX.md",
-    "planning/roadmap/DEVELOPMENT_READINESS.md",
-    "planning/roadmap/SPRINT_ROADMAP.md",
-    "planning/sprints/SPRINT_01.md",
-    "planning/sprints/SPRINT_02.md",
-    "planning/sprints/SPRINT_03.md",
-    "scripts/branches.json",
+    "development-docs/improvement/v2/BACKEND_CONTRACT.json",
+    "development-docs/improvement/v2/DATABASE_SCHEMA_FREEZE.json",
+    "development-docs/improvement/v2/RELEASE_ROLLBACK_RUNBOOK.md",
+    "development-docs/improvement/v2/STAGING_DEPLOYMENT_RUNBOOK.md",
+    "development-docs/improvement/v2/backend-paths.sha256",
     "scripts/check_repository.py"
   ],
-  "local_only_link_targets": [
-    "development-docs/SIRIS_development_docs_v0.2.0.zip"
-  ],
-  "note": "Daftar kandidat bukan bukti commit/push. Perubahan daftar wajib ditinjau, bukan stage seluruh workspace secara otomatis."
+  "local_only_link_targets": [],
+  "note": "Daftar berkas wajib yang diverifikasi CI. Inventaris rilis lengkap berasal dari tree Git kandidat."
 }

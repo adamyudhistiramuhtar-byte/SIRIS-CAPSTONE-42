@@ -59,9 +59,18 @@ describe.skipIf(!enabled)('SRS-17 recovery inbound (PostgreSQL)', () => {
     expect(get.body.data).toMatchObject({ outcome: 'EXPIRED', stable_batch_uuid: batchId, allowed_actions: ['REVALIDATE'], retry_mutation: true });
 
     const key = randomUUID();
-    const post = await request(app).post(`/api/v1/imports/${batchId}/recovery`)
+    await pool.query(
+      `INSERT INTO idempotency_records (idempotency_key, actor_id, action_type, status, expires_at)
+       SELECT $1,created_by,'import.recovery','IN_PROGRESS',CURRENT_TIMESTAMP - interval '1 hour'
+       FROM import_batches WHERE id=$2`, [key, batchId],
+    );
+    const recover = () => request(app).post(`/api/v1/imports/${batchId}/recovery`)
       .set('Cookie', cookie).set('X-CSRF-Token', csrf).set('Origin', env.ALLOWED_ORIGIN)
       .set('Idempotency-Key', key).send({ action: 'REVALIDATE' });
+    const concurrent = await Promise.all([recover(), recover()]);
+    expect(concurrent.map((response) => response.status)).toEqual([200, 200]);
+    const post = concurrent.find((response) => response.body.data.replayed !== true)!;
+    expect(concurrent.filter((response) => response.body.data.replayed === true)).toHaveLength(1);
     expect(post.status, JSON.stringify(post.body)).toBe(200);
     expect(post.body.data).toMatchObject({ performed: true, batch_id: batchId });
     const replay = await request(app).post(`/api/v1/imports/${batchId}/recovery`)
@@ -69,6 +78,11 @@ describe.skipIf(!enabled)('SRS-17 recovery inbound (PostgreSQL)', () => {
       .set('Idempotency-Key', key).send({ action: 'REVALIDATE' });
     expect(replay.status, JSON.stringify(replay.body)).toBe(200);
     expect(replay.body.data.replayed).toBe(true);
+    expect(replay.body.data.preview.preview_revision_id).toBe(post.body.data.preview.preview_revision_id);
+    const revisions = await pool.query('SELECT 1 FROM import_preview_revisions WHERE batch_id=$1', [batchId]);
+    expect(revisions.rowCount).toBe(2);
+    const recoveredAudit = await pool.query("SELECT 1 FROM audit_events WHERE batch_id=$1 AND action='import.recovery' AND outcome='SUCCESS'", [batchId]);
+    expect(recoveredAudit.rowCount).toBe(1);
     await closeDbPool();
   }, 30_000);
 

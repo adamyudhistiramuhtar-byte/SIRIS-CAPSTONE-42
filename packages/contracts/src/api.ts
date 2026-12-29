@@ -18,6 +18,8 @@ export interface ApiErrorDetail {
   field?: string;
   code: string;
   message?: string;
+  row_number?: number;
+  current_version?: number;
 }
 
 export interface ApiErrorPayload {

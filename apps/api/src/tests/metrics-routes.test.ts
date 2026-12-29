@@ -5,7 +5,7 @@ import type { UserRole } from '@siris/contracts';
 import { correlationIdMiddleware } from '../middleware/correlation-id.js';
 import { errorHandler } from '../middleware/error-handler.js';
 import { createMetricsRouter } from '../modules/metrics/metrics.routes.js';
-import { readInventoryMetricsFixture, readSupplierMetricsFixture } from '../modules/metrics/uji-fixture.js';
+import { readSupplierMetricsFixture } from '../modules/metrics/uji-fixture.js';
 
 const WAREHOUSE = '00000000-0000-4000-8000-000000000001';
 
@@ -45,10 +45,13 @@ function buildApp(role: UserRole, warehouseIds: readonly string[] = [WAREHOUSE])
         source_status: 'DB_DOMAIN',
       };
     },
-    loadInventoryRuns: async () => {
-      const fixture = readInventoryMetricsFixture();
-      return { runs: fixture.runs, source_status: 'DB_DOMAIN' };
-    },
+    loadInventory: async ({ cutoffIds }) => ({
+      cutoffs: (cutoffIds ?? []).map((cutoff_id) => ({ cutoff_id, cutoff_date: '2026-11-20',
+        cutoff_time: '19:00:00', cutoff_status: 'SIMULATED' })),
+      selection: (cutoffIds ?? []).map((cutoff_id) => ({ cutoff_id, status: 'AMBIGUOUS_PAIR' })),
+      longitudinal: [], details: { variance_items: [], excluded_items: [], total: 0, excluded_total: 0 },
+      runHistory: [], historyTotal: 0,
+    }),
   }));
   app.use(errorHandler);
   return app;
@@ -91,6 +94,17 @@ describe('UC-08 GET /api/v1/inbound/metrics', () => {
     expect(response.status).toBe(403);
   });
 
+  it('menolak ACTUAL tanpa fallback dan periode setelah as_of', async () => {
+    const app = buildApp('PURCHASING');
+    const requestMetrics = (query: Record<string, string>) => request(app).get('/api/v1/inbound/metrics')
+      .query({ warehouse_id: WAREHOUSE, ...query });
+    const actual = await requestMetrics({ mode: 'ACTUAL' });
+    expect(actual.status).toBe(422);
+    expect(actual.body.error.code).toBe('SOURCE_NOT_AVAILABLE');
+    const invalid = await requestMetrics({ as_of: '2026-12-12', date_to: '2026-12-13' });
+    expect(invalid.status).toBe(400);
+  });
+
   it('menolak query tanpa warehouse_id yang sah', async () => {
     const response = await request(buildApp('MANAGEMENT'))
       .get('/api/v1/inbound/metrics')
@@ -101,29 +115,37 @@ describe('UC-08 GET /api/v1/inbound/metrics', () => {
 });
 
 describe('UC-14 GET /api/v1/inventory/metrics', () => {
-  it('menghitung I-VAR per pasangan valid tanpa menggabungkan run', async () => {
+  it('tidak menghitung inventory KPI dari pasangan ambigu', async () => {
     const response = await request(buildApp('WAREHOUSE'))
       .get('/api/v1/inventory/metrics')
-      .query({ warehouse_id: WAREHOUSE });
+      .query({
+        warehouse_id: WAREHOUSE,
+        mode: 'UJI',
+        rule_version: 'uji-engine/proposed-0.1',
+        cutoff_ids: '00000000-0000-4000-8000-0000000000c1',
+      });
 
     expect(response.status, JSON.stringify(response.body)).toBe(200);
     const data = response.body.data;
     expect(data).toMatchObject({
-      ok: true,
       data_status: 'UJI',
       contract_status: 'PROPOSED',
       source_status: 'DB_DOMAIN',
     });
-    expect(data.runs).toHaveLength(2);
-    expect(data.runs[0].items).toHaveLength(5);
-    expect(data.runs[0].excluded).toHaveLength(4);
-    expect(data.runs[0].insufficient_data).toBe(false);
+    expect(data.groups[0]).toMatchObject({ status: 'AMBIGUOUS_PAIR', latest_run_id: null });
+    expect(data.summary).toMatchObject({ i_exact: { value: null, insufficient_data: true },
+      i_repeat: { value: null, insufficient_data: true } });
   });
 
   it('menolak role yang tidak berhak atas UC-14', async () => {
     const response = await request(buildApp('PURCHASING'))
       .get('/api/v1/inventory/metrics')
-      .query({ warehouse_id: WAREHOUSE });
+      .query({
+        warehouse_id: WAREHOUSE,
+        mode: 'UJI',
+        rule_version: 'uji-engine/proposed-0.1',
+        cutoff_ids: '00000000-0000-4000-8000-0000000000c1',
+      });
     expect(response.status).toBe(403);
   });
 });

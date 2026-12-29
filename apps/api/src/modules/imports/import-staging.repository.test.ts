@@ -323,4 +323,22 @@ describe('Import staging idempotency (API-01)', () => {
       code: 'OUTCOME_UNKNOWN',
     });
   });
+
+  it('menolak stage STOCK/COUNT ketika cutoff UJI tidak ditemukan (CUTOFF_UNVERIFIED, bukan 500)', async () => {
+    const input = {
+      ...baseInput(),
+      metadata: {
+        kind: 'STOCK' as const,
+        warehouse_id: '10000000-0000-4000-8000-000000000001',
+        mode: 'UJI' as const,
+        contract_version: 'proposed-0.1' as const,
+        source_name: 'UJI-stock.csv',
+        source_reference: 'UJI-SRC-STK-001',
+        cutoff_id: '00000000-0000-4000-8000-000000000002',
+      },
+    };
+    const { client } = createFakeClient();
+    const repository = new PostgresImportStagingRepository(createPool(client));
+    await expect(repository.createBatch(input)).rejects.toMatchObject({ code: 'CUTOFF_UNVERIFIED', statusCode: 422 });
+  });
 });

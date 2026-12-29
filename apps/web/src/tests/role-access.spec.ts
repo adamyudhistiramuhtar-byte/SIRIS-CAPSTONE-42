@@ -9,12 +9,12 @@ import {
 } from '../shared/access/access-matrix';
 import { getNavigationFor } from '../shared/access/navigation';
 
-// Nilai ekspektasi ditulis ulang dari SRS-36 §6.2 / §10.2, bukan diturunkan dari kode.
+// SRS-36 §6.2 / §10.2 dengan akses baca audit operasional UJI dari Phase 06 v2.
 const EXPECTED: Record<string, string[]> = {
-  PURCHASING: ['UC-01', 'UC-02', 'UC-04', 'UC-05', 'UC-06', 'UC-07', 'UC-08'],
+  PURCHASING: ['UC-01', 'UC-02', 'UC-04', 'UC-05', 'UC-06', 'UC-07', 'UC-08', 'UC-15'],
   WAREHOUSE: ['UC-03', 'UC-04', 'UC-05', 'UC-07', 'UC-09', 'UC-10', 'UC-11', 'UC-12', 'UC-13', 'UC-14', 'UC-15'],
-  PRODUCTION: ['UC-06'],
-  MANAGEMENT: ['UC-08', 'UC-13', 'UC-14'],
+  PRODUCTION: ['UC-06', 'UC-15'],
+  MANAGEMENT: ['UC-08', 'UC-13', 'UC-14', 'UC-15'],
 };
 
 describe('Matriks halaman UJI per role (SRS-36 §6.2)', () => {
@@ -80,7 +80,7 @@ describe('Navigasi per role', () => {
   it('Beranda selalu tampil dan grup kosong disembunyikan', () => {
     const nav = getNavigationFor('PRODUCTION', 'UJI');
     expect(nav.flatMap((g) => g.items).some((i) => i.path === '/')).toBe(true);
-    expect(nav.map((g) => g.title)).toEqual(['Utama', 'Referensi']);
+    expect(nav.map((g) => g.title)).toEqual(['Utama', 'Referensi', 'Pengawasan']);
   });
 
   it('mode ACTUAL hanya menyisakan Beranda', () => {

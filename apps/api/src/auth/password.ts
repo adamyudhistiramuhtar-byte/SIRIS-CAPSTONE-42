@@ -31,17 +31,15 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$${COST}$8$1$${salt.toString('hex')}$${derived.toString('hex')}`;
 }
 
-export async function verifyPassword(password: string, encoded: string): Promise<boolean> {
+export function isPasswordVerifier(encoded: string): boolean {
   const parts = encoded.split('$');
-  if (
-    parts.length !== 6 ||
-    parts[0] !== 'scrypt' ||
-    parts[1] !== String(COST) ||
-    parts[2] !== '8' ||
-    parts[3] !== '1'
-  )
-    return false;
-  if (!/^[0-9a-f]{32}$/i.test(parts[4]) || !/^[0-9a-f]{128}$/i.test(parts[5])) return false;
+  return parts.length === 6 && parts[0] === 'scrypt' && parts[1] === String(COST) &&
+    parts[2] === '8' && parts[3] === '1' && /^[0-9a-f]{32}$/i.test(parts[4]) && /^[0-9a-f]{128}$/i.test(parts[5]);
+}
+
+export async function verifyPassword(password: string, encoded: string): Promise<boolean> {
+  if (!isPasswordVerifier(encoded)) return false;
+  const parts = encoded.split('$');
   try {
     const expected = Buffer.from(parts[5], 'hex');
     const actual = await derive(password, Buffer.from(parts[4], 'hex'), expected.length, {

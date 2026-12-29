@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
-import { env } from '../config/env.js';
+import { allowsUjiAuthentication, env } from '../config/env.js';
 import { AppError, BadRequestError, UnauthorizedError } from '../errors/app-error.js';
 import { getDbPool } from '../shared/db/pool.js';
 import { PostgresAuthRepository } from './auth.repository.js';
@@ -24,7 +24,7 @@ const loginSchema = z
 export function createAuthRouter(options: { enabled: boolean; repository: () => AuthRepository }) {
   const router = Router();
   function dependencies() {
-    if (!options.enabled || env.NODE_ENV === 'production')
+    if (!options.enabled || !allowsUjiAuthentication)
       throw new AppError(
         503,
         'AUTH_DISABLED',
@@ -144,7 +144,7 @@ export const authRouter = createAuthRouter({
 });
 
 export function authMiddleware(): RequestHandler {
-  return (req, res, next) => createRequireAuth(postgresRepository())(req, res, next);
+  return createRequireAuth(postgresRepository);
 }
 
 export function authCsrfMiddleware(): RequestHandler {

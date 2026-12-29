@@ -2,9 +2,9 @@ name: Repository & Application CI
 
 "on":
   pull_request:
-    branches: [develop, main, feature/adam-sprint4-vertical-integration]
+    branches: [development, staging, production]
   push:
-    branches: [develop, main]
+    branches: [development, staging, production, 'feature/**']
   workflow_dispatch:
 
 permissions:
@@ -95,6 +95,7 @@ jobs:
           psql -h localhost -U postgres -d siris_ci -v ON_ERROR_STOP=1 <<'SQL'
           GRANT USAGE ON SCHEMA public TO siris_app;
           GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO siris_app;
+          REVOKE ALL ON TABLE public.siris_schema_migrations FROM siris_app;
           GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO siris_app;
           SQL
       - name: Seed UJI reference masters

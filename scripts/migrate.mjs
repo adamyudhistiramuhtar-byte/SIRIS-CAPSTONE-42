@@ -1,67 +1,99 @@
-import 'dotenv/config';
-import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import {
+  readMigrations, readStagingMigrationPlan, readUjiV2Migrations, requireUjiV2MigrationTarget,
+  runMigrations, withMigrationLock,
+} from './migration-runner.mjs';
+import { requireStagingDatabase, verifyStagingConnection } from './staging-database.mjs';
 
+const directory = fileURLToPath(new URL('../database/migrations', import.meta.url));
+const argumentsList = process.argv.slice(2);
+const useUjiV2 = argumentsList.length === 1 && argumentsList[0] === '--uji-v2';
+const checkOnly = argumentsList.join(' ') === '--staging-uji --check';
+const useStaging = checkOnly || argumentsList.join(' ') === '--staging-uji';
+if (argumentsList.length && !useUjiV2 && !useStaging) throw new Error('Argumen migrasi tidak dikenal.');
+if (!useUjiV2 && !useStaging) await import('dotenv/config');
+if (!useStaging && process.env.SIRIS_DEPLOYMENT_ENV === 'staging') {
+  throw new Error('Profil staging memerlukan jalur --staging-uji.');
+}
 const connectionString = process.env.DATABASE_MIGRATION_URL;
 if (!connectionString) throw new Error('DATABASE_MIGRATION_URL wajib diisi untuk menjalankan DDL.');
-const pool = new pg.Pool({ connectionString, max: 1 });
-const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-try {
-  await pool.query(`CREATE TABLE IF NOT EXISTS siris_schema_migrations (
-    filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-  await pool.query('ALTER TABLE siris_schema_migrations ADD COLUMN IF NOT EXISTS content_hash TEXT');
-  const directory = join(root, 'database/migrations');
-  const files = (await readdir(directory)).filter((name) => /^\d{3}_.+\.sql$/.test(name)).sort();
-  for (const filename of files) {
-    const sql = await readFile(join(directory, filename), 'utf8');
-    const contentHash = createHash('sha256').update(sql).digest('hex');
-    const exists = await pool.query(
-      'SELECT content_hash FROM siris_schema_migrations WHERE filename = $1', [filename],
-    );
-    if (exists.rowCount) {
-      const recorded = exists.rows[0]?.content_hash;
-      if (recorded && recorded !== contentHash) {
-        throw new Error(
-          `Migration content drift detected (${filename}); recorded=${recorded} actual=${contentHash}.`,
-        );
-      }
-      if (!recorded) {
-        await pool.query(
-          'UPDATE siris_schema_migrations SET content_hash = $2 WHERE filename = $1',
-          [filename, contentHash],
-        );
-        console.log(`HASH BACKFILL ${filename}`);
-      }
-      continue;
-    }
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SELECT pg_advisory_xact_lock(hashtext('siris-schema-migrations'))");
-      const recheck = await client.query(
-        'SELECT content_hash FROM siris_schema_migrations WHERE filename = $1',
-        [filename],
-      );
-      if (!recheck.rowCount) {
-        await client.query(sql);
-        await client.query(
-          'INSERT INTO siris_schema_migrations(filename, content_hash) VALUES ($1, $2)',
-          [filename, contentHash],
-        );
-        console.log(`APPLIED ${filename}`);
-      } else console.log(`SKIP ${filename} (applied concurrently)`);
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw new Error(`Migration failed (${filename}); transaction rolled back.`, { cause: error });
-    } finally {
-      client.release();
-    }
+const expectedDatabase = useUjiV2 ? requireUjiV2MigrationTarget(connectionString, process.env.NODE_ENV) : null;
+const migrations = await (useUjiV2 || useStaging ? readUjiV2Migrations(directory) : readMigrations(directory));
+
+async function migrateStaging() {
+  const migration = requireStagingDatabase(process.env, connectionString);
+  const runtime = requireStagingDatabase(process.env);
+  if (migration.target.host !== runtime.target.host || migration.role === runtime.role
+    || decodeURIComponent(migration.target.password) === decodeURIComponent(runtime.target.password)) {
+    throw new Error('Migrator dan runtime staging harus memakai role dan kredensial terpisah pada satu server.');
   }
-} finally {
-  await pool.end();
+  if (!checkOnly && process.env.SIRIS_STAGING_MIGRATION_APPROVED !== 'yes') {
+    throw new Error('Migrasi staging memerlukan SIRIS_STAGING_MIGRATION_APPROVED=yes.');
+  }
+
+  const runtimeClient = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  const migrator = new pg.Client({ connectionString });
+  try {
+    await runtimeClient.connect();
+    await verifyStagingConnection(runtimeClient, runtime);
+    await migrator.connect();
+    await verifyStagingConnection(migrator, migration);
+    const { rows: roles } = await migrator.query(`
+      SELECT rolname, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+        AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid) AS restricted,
+        has_schema_privilege(rolname, 'public', 'CREATE')
+        OR has_database_privilege(rolname, current_database(), 'CREATE') AS can_create,
+        rolcanlogin
+      FROM pg_roles WHERE rolname = ANY($1)
+    `, [[runtime.role, migration.role]]);
+    if (roles.length !== 2 || roles.some((role) => !role.restricted || !role.rolcanlogin
+      || role.can_create !== (role.rolname === migration.role))) {
+      throw new Error('Izin role staging gagal diverifikasi.');
+    }
+
+    await withMigrationLock(migrator, async () => {
+      const pending = await readStagingMigrationPlan(migrator, migrations);
+      console.log(`STAGING_MIGRATION_PLAN database=${migration.database} applied=${migrations.length - pending.length} pending=${pending.length}`);
+      if (checkOnly) {
+        for (const { filename } of pending) console.log(`PENDING ${filename}`);
+        return;
+      }
+      await runMigrations(migrator, migrations, console.log, runtime.role);
+      const { rows: [schema] } = await migrator.query(`
+        SELECT to_regclass('public.users') IS NOT NULL
+           AND to_regclass('public.import_batches') IS NOT NULL
+           AND to_regclass('public.workflow_outbox') IS NOT NULL AS present,
+           has_table_privilege($1, 'public.siris_schema_migrations', 'SELECT,INSERT,UPDATE,DELETE') AS runtime_journal_access
+      `, [runtime.role]);
+      const remaining = await readStagingMigrationPlan(migrator, migrations);
+      if (remaining.length || !schema.present || schema.runtime_journal_access) {
+        throw new Error('Verifikasi skema staging setelah migrasi gagal.');
+      }
+      console.log(`STAGING_MIGRATION_VERIFIED database=${migration.database} total=${migrations.length}`);
+    });
+  } finally {
+    await Promise.allSettled([runtimeClient.end(), migrator.end()]);
+  }
+}
+
+if (useStaging) {
+  try {
+    await migrateStaging();
+  } catch (error) {
+    console.error('STAGING_MIGRATION_FAILED', error.code ?? error.message);
+    process.exitCode = 1;
+  }
+} else {
+  const client = new pg.Client({ connectionString });
+  await client.connect();
+  try {
+    if (expectedDatabase) {
+      const { rows: [server] } = await client.query('SELECT current_database() AS database');
+      if (server?.database !== expectedDatabase) throw new Error('Database aktual tidak cocok dengan target migrasi tes v2.0.');
+    }
+    await runMigrations(client, migrations);
+  } finally {
+    await client.end();
+  }
 }

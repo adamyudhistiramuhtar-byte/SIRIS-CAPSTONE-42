@@ -1,5 +1,6 @@
-export const importKinds = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'] as const;
-export type ImportKind = typeof importKinds[number];
+import type { ImportKind } from '@siris/contracts';
+
+export { IMPORT_KINDS as importKinds, type ImportKind } from '@siris/contracts';
 export type ValidationMode = 'UJI' | 'ACTUAL';
 export type ValidationSeverity = 'ERROR' | 'WARNING';
 export type DecisionStatus = 'ACCEPTED' | 'PROPOSED' | 'OPEN DECISION' | 'SOURCE REQUIRED';
@@ -12,6 +13,10 @@ export interface ExpectedRow {
   uom: string;
   requested_date: string;
   expected_quantity: string;
+  release_date?: string | null;
+  order_date?: string | null;
+  po_ref?: string | null;
+  line_ref?: string | null;
 }
 
 export interface CommitmentRow {
@@ -30,6 +35,12 @@ export interface ReceivingRow {
   received_at: string;
   is_closing: boolean;
   closing_reference: string | null;
+  supersedes_event_ref?: string | null;
+  correction_event_at?: string | null;
+  inspection?: {
+    inspection_ref: string; evidence_ref: string; inspected_at: string;
+    inspected_quantity: string; good_quantity: string; damaged_quantity: string;
+  };
 }
 
 export interface StockRow {
@@ -91,6 +102,7 @@ export interface CommitmentReference extends ValidationScope {
 export interface CutoffReference extends ValidationScope {
   id: string;
   status: 'SIMULATED' | 'VERIFIED' | 'UNVERIFIED';
+  businessDate?: string;
 }
 
 /** Snapshot UJI only; repository implementation is supplied by the integration layer. */
@@ -101,6 +113,14 @@ export interface ReferenceSnapshot {
   expected: readonly ExpectedReference[];
   commitments: readonly CommitmentReference[];
   cutoffs: readonly CutoffReference[];
+  receipts?: readonly (ValidationScope & {
+    inboundSourceRef: string; eventRef: string; isClosing: boolean;
+    receivedAt?: string; correctionAt?: string | null; supersedesRef?: string | null; uom?: string;
+  })[];
+  existingSource?: 'DUPLICATE' | 'CONFLICT';
+  committedInspectionRefs?: readonly string[];
+  inventoryReplacement?: 'ACTIVE' | 'NOT_FOUND' | 'SUPERSEDED';
+  matchingInventoryBatchId?: string;
 }
 
 export type LookupResult<T> =
@@ -144,6 +164,8 @@ export interface ImportValidationInput<K extends ImportKind = ImportKind> {
   metadata: ValidationMetadata;
   rows: readonly NormalizedValidationRow<K>[];
   validationVersion: string;
+  /** Internal UC-17 validation for an already verified single EXPECTED release target. */
+  expectedReleaseCorrectionRef?: string;
   /** Optional already-loaded immutable snapshot; otherwise repository DI loads it. */
   referenceSnapshot?: ReferenceSnapshot;
 }
@@ -188,4 +210,5 @@ export interface ImportValidationResult {
   fingerprint: string;
   fingerprintStatus: 'PROPOSED';
   batchContext: ValidationBatchContext;
+  duplicateOfBatchId?: string;
 }

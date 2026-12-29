@@ -10,7 +10,7 @@
  * - UC-16 adalah fungsi validasi internal bersama, bukan halaman atau menu
  *   (design.md L232/L1529; MATRIK §6.2), sehingga tidak ada di matriks halaman.
  */
-import type { DataMode, UserRole } from '@siris/contracts';
+import type { DataMode, Permission, UserRole } from '@siris/contracts';
 
 export type PageUcId =
   | 'UC-01'
@@ -55,7 +55,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 /** Halaman yang diizinkan per role (§6.1 dan §10.2). */
 export const PAGE_ACCESS: Record<UserRole, readonly PageUcId[]> = {
-  PURCHASING: ['UC-01', 'UC-02', 'UC-04', 'UC-05', 'UC-06', 'UC-07', 'UC-08'],
+  PURCHASING: ['UC-01', 'UC-02', 'UC-04', 'UC-05', 'UC-06', 'UC-07', 'UC-08', 'UC-15'],
   WAREHOUSE: [
     'UC-03',
     'UC-04',
@@ -69,9 +69,32 @@ export const PAGE_ACCESS: Record<UserRole, readonly PageUcId[]> = {
     'UC-14',
     'UC-15',
   ],
-  PRODUCTION: ['UC-06'],
-  MANAGEMENT: ['UC-08', 'UC-13', 'UC-14'],
+  PRODUCTION: ['UC-06', 'UC-15'],
+  MANAGEMENT: ['UC-08', 'UC-13', 'UC-14', 'UC-15'],
 };
+
+export const PAGE_PERMISSIONS: Record<PageUcId, Permission> = {
+  'UC-01': 'inbound.plan.write',
+  'UC-02': 'inbound.plan.write',
+  'UC-03': 'inbound.receipt.write',
+  'UC-04': 'inbound.read',
+  'UC-05': 'notification.own.read',
+  'UC-06': 'work_order.read',
+  'UC-07': 'inbound.read',
+  'UC-08': 'supplier.metrics.read',
+  'UC-09': 'inventory.sources.write',
+  'UC-10': 'inventory.sources.write',
+  'UC-11': 'inventory.evidence.access',
+  'UC-12': 'reconciliation.write',
+  'UC-13': 'reconciliation.summary.read',
+  'UC-14': 'inventory.metrics.read',
+  'UC-15': 'audit.operational.read',
+};
+
+export function pagePermission(ucId: unknown): Permission | undefined {
+  return typeof ucId === 'string' && Object.prototype.hasOwnProperty.call(PAGE_PERMISSIONS, ucId)
+    ? PAGE_PERMISSIONS[ucId as PageUcId] : undefined;
+}
 
 /**
  * PMD-12 (dibalik 12 Desember 2026): UC-11 dan UC-13 dibuka untuk mode UJI,

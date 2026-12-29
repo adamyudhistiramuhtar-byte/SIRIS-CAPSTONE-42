@@ -82,7 +82,13 @@ try {
   await attempt('grant schema create migrator', () => execFormat('GRANT CREATE ON SCHEMA public TO %I', migratorRole));
   await attempt('revoke public create', () => execFormat('REVOKE CREATE ON SCHEMA public FROM PUBLIC'));
   await attempt('revoke runtime create', () => execFormat('REVOKE CREATE ON SCHEMA public FROM %I', runtimeRole));
-  await attempt('grant dml runtime', () => execFormat('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', runtimeRole));
+  const { rows: [journal] } = await client.query(
+    "SELECT to_regclass('public.siris_schema_migrations') IS NOT NULL AS present",
+  );
+  const grantDml = 'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I';
+  await attempt('grant dml runtime', () => journal.present
+    ? execFormat(`${grantDml}; REVOKE ALL ON TABLE public.siris_schema_migrations FROM %I`, runtimeRole, runtimeRole)
+    : execFormat(grantDml, runtimeRole));
   await attempt('grant sequence runtime', () => execFormat('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', runtimeRole));
   await attempt('default tables migrator', () => execFormat(
     'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I',

@@ -4,7 +4,7 @@ import { env } from './config/env.js';
 import { correlationIdMiddleware } from './middleware/correlation-id.js';
 import { requestLogger } from './middleware/request-logger.js';
 import { errorHandler } from './middleware/error-handler.js';
-import { rootRouter } from './routes/index.js';
+import { createRootRouter } from './routes/index.js';
 import { NotFoundError } from './errors/app-error.js';
 
 export function createApp(): Application {
@@ -24,7 +24,7 @@ export function createApp(): Application {
         env.ALLOWED_ORIGIN === '*' ? true : env.ALLOWED_ORIGIN.split(',').map((o) => o.trim()),
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID', 'X-CSRF-Token'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID', 'X-CSRF-Token', 'Idempotency-Key'],
       exposedHeaders: ['X-Correlation-ID'],
     }),
   );
@@ -34,11 +34,11 @@ export function createApp(): Application {
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
   // Routes
-  app.use(rootRouter);
+  app.use(createRootRouter());
 
   // 404 handler untuk route yang tidak ditemukan
-  app.use((req, _res, next) => {
-    next(new NotFoundError(`Endpoint ${req.method} ${req.originalUrl} tidak ditemukan.`));
+  app.use((_req, _res, next) => {
+    next(new NotFoundError('Endpoint tidak ditemukan.'));
   });
 
   // Centralized Error handler

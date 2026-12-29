@@ -1,0 +1,24 @@
+{
+  "kind": "STOCK",
+  "contract_version": "proposed-0.1",
+  "metadata": {
+    "kind": "STOCK",
+    "contract_version": "proposed-0.1",
+    "warehouse_id": "00000000-0000-0000-0000-000000000001",
+    "cutoff_id": "40000000-0000-4000-8000-000000000001",
+    "mode": "UJI",
+    "source_name": "stock.team-uji.json",
+    "source_reference": "TEAM-UJI-STOCK",
+    "inventory_basis": {
+      "type": "UJI_ALIGNED_ON_HAND",
+      "scenario_ref": "TEAM-UJI",
+      "population_ref": "TEAM-UJI-COUNT",
+      "effective_at": "2026-12-12T07:00:00Z",
+      "revision": "STOCK-V1"
+    }
+  },
+  "rows": [
+    { "row_number": 1, "normalized": { "material_code": "UJI-MAT-01", "uom": "KG", "system_quantity": "10.000000" } },
+    { "row_number": 2, "normalized": { "material_code": "UJI-MAT-02", "uom": "L", "system_quantity": "7.250000" } }
+  ]
+}

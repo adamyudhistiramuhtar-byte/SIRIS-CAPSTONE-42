@@ -8,6 +8,7 @@ const harness = vi.hoisted(() => ({
 vi.mock('vue-router', () => ({ useRoute: () => harness.route }));
 vi.mock('../shared/api/client', () => ({
   apiClient: { get: harness.get },
+  invalidateApiSession: vi.fn(),
   ApiClientError: class extends Error {
     constructor(public statusCode: number, message: string) { super(message); }
   },
@@ -40,5 +41,21 @@ describe('Halaman placeholder yang tersambung ke API', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Akses ditolak');
     expect(wrapper.text()).not.toContain('NOTIF-1');
+  });
+
+  it('memendekkan UUID dan hash pada tampilan tanpa mengubah data atau kode bisnis', async () => {
+    const uuid = '42000000-0000-4000-8000-000000000101';
+    const hash = 'a'.repeat(58) + 'fedcba';
+    const row = { id: uuid, source_ref: 'UJI-IN-001', provenance: { source_hash: hash } };
+    harness.get.mockResolvedValueOnce({ data: { items: [row] } });
+    const wrapper = mount(ApiBackedListPage);
+    await flushPromises();
+    expect(wrapper.text()).toContain('REF-000101');
+    expect(wrapper.text()).toContain('REF-FEDCBA');
+    expect(wrapper.text()).toContain('UJI-IN-001');
+    expect(wrapper.text()).not.toContain(uuid);
+    expect(wrapper.text()).not.toContain(hash);
+    expect(row.id).toBe(uuid);
+    expect(row.provenance.source_hash).toBe(hash);
   });
 });

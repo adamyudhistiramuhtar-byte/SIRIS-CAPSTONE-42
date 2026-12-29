@@ -11,7 +11,9 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
   res.on('finish', () => {
     const duration = Date.now() - start;
     const cid = req.correlationId || '-';
-    console.log(`[${new Date().toISOString()}] [${cid}] ${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms`);
+    const route: unknown = req.route?.path;
+    const label = typeof route === 'string' ? route : 'UNMATCHED';
+    console.log(`[${new Date().toISOString()}] [${cid}] ${req.method} ${label} ${res.statusCode} ${duration}ms`);
   });
 
   next();

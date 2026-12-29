@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import AppShell from '../layouts/AppShell.vue';
+import type { Permission } from '@siris/contracts';
 import { apiClient, ApiClientError } from '../shared/api/client';
 import { DEFAULT_UJI_CONTEXT, restoreAuthenticatedSession, sessionStore } from '../shared/session/session-context';
 
@@ -26,6 +27,17 @@ const router = createRouter({
 describe('AppShell Component Smoke Test', () => {
   beforeEach(() => {
     sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path, options) => {
+      if (path !== '/auth/permissions') return { data: { items: [] } } as never;
+      const grants: Record<string, Permission[]> = {
+        WAREHOUSE: ['inbound.receipt.write', 'inbound.read', 'inventory.sources.write', 'audit.operational.read'],
+        PURCHASING: ['inbound.plan.write', 'inbound.read', 'work_order.read', 'audit.operational.read'],
+        PRODUCTION: ['work_order.read', 'audit.operational.read'],
+      };
+      return { data: { warehouse_id: options?.params?.warehouse_id, mode: 'UJI',
+        permissions: (grants[sessionStore.state.role ?? ''] ?? []).map((permission) => ({ permission, projection: 'OPERATIONAL' })),
+      } } as never;
+    });
   });
 
   afterEach(() => {
@@ -36,6 +48,7 @@ describe('AppShell Component Smoke Test', () => {
   it('Harus merender identitas SIRIS, Context Strip, dan grup navigasi', async () => {
     router.push('/');
     await router.isReady();
+    await sessionStore.ensurePermissions();
 
     const wrapper = mount(AppShell, {
       global: {
@@ -48,6 +61,7 @@ describe('AppShell Component Smoke Test', () => {
       },
     });
 
+    await flushPromises();
     const text = wrapper.text();
 
     // Verifikasi identitas brand
@@ -55,18 +69,18 @@ describe('AppShell Component Smoke Test', () => {
     expect(text).toContain('PT Harina Chemicals Industry');
 
     // Verifikasi Context Strip (design.md signature)
-    expect(text).toContain('Konteks:');
+    expect(text).toContain('Sesi');
     expect(text).toContain('MODE UJI');
     expect(text).toContain('Gudang Bahan Baku');
 
     // Verifikasi Grup Navigasi
     expect(text).toContain('Utama');
-    expect(text).toContain('Supplier Inbound');
+    expect(text).toContain('Monitoring Pengiriman');
     expect(text).toContain('Referensi');
 
     // Konteks bawaan UJI adalah PURCHASING: grup yang bukan miliknya tidak tampil (SRS-36 §6.2)
-    expect(text).not.toContain('Persediaan');
-    expect(text).not.toContain('Pengawasan');
+    expect(text).not.toContain('Rekonsiliasi Stok');
+    expect(text).toContain('Riwayat Aktivitas');
   });
 
   function mountShell(attachToBody = false) {
@@ -81,22 +95,25 @@ describe('AppShell Component Smoke Test', () => {
 
   it('menu WAREHOUSE memuat Persediaan dan Audit, tanpa impor Purchasing', async () => {
     sessionStore.setRole('WAREHOUSE');
+    await sessionStore.ensurePermissions();
     const wrapper = mountShell();
+    await flushPromises();
     const text = wrapper.text();
-    expect(text).toContain('Persediaan');
-    expect(text).toContain('Audit Proses');
+    expect(text).toContain('Rekonsiliasi Stok');
+    expect(text).toContain('Riwayat Aktivitas');
     expect(text).toContain('Impor Penerimaan');
     expect(text).not.toContain('Impor Janji Supplier');
     expect(text).not.toContain('Metrik Supplier');
   });
 
-  it('PRODUCTION hanya melihat Beranda sebagai tautan; Referensi Material WO belum siap', async () => {
+  it('PRODUCTION melihat Beranda dan Referensi Material WO sebagai tautan aktif', async () => {
     sessionStore.setRole('PRODUCTION');
+    await sessionStore.ensurePermissions();
     const wrapper = mountShell();
+    await flushPromises();
     const links = wrapper.findAll('nav a').map((a) => a.text());
-    expect(links).toEqual(['Beranda']);
-    expect(wrapper.text()).toContain('Referensi Material WO');
-    expect(wrapper.findAll('nav [aria-disabled="true"]')).toHaveLength(1);
+    expect(links).toEqual(['Beranda', 'Kebutuhan Material WO', 'Riwayat Aktivitas']);
+    expect(wrapper.findAll('nav [aria-disabled="true"]')).toHaveLength(0);
   });
 
   it('tidak pernah menampilkan menu UC-16', async () => {
@@ -109,7 +126,7 @@ describe('AppShell Component Smoke Test', () => {
   it('Context Strip selalu menampilkan peran, gudang, dan mode', async () => {
     sessionStore.setRole('MANAGEMENT');
     const text = mountShell().text();
-    expect(text).toContain('Peran:');
+    expect(text).toContain('Peran');
     expect(text).toContain('Management');
     expect(text).toContain('Gudang Bahan Baku (WH-01)');
     expect(text).toContain('MODE UJI');
@@ -196,6 +213,7 @@ describe('AppShell Component Smoke Test', () => {
     const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
 
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
     await flushPromises();
 
@@ -212,6 +230,7 @@ describe('AppShell Component Smoke Test', () => {
     const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
 
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
     await flushPromises();
 
@@ -231,6 +250,7 @@ describe('AppShell Component Smoke Test', () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: {} } as never);
     const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
     await flushPromises();
 
@@ -246,6 +266,7 @@ describe('AppShell Component Smoke Test', () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} } as never);
     vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     const button = wrapper.get('button[aria-label="Keluar dari sesi"]').element as HTMLButtonElement;
 
     button.click();
@@ -264,6 +285,7 @@ describe('AppShell Component Smoke Test', () => {
     const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
     const wrapper = mountShell();
 
+    await wrapper.get('button[aria-label="Menu pengguna"]').trigger('click');
     await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
     await flushPromises();
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { requireUjiV2MigrationTarget } from '../../../scripts/migration-runner.mjs';
 import { MigrationGuardError, resolveDestructiveMigrationTarget } from './migration-guard.js';
 
 const baseEnv = {
@@ -108,5 +109,30 @@ describe('Guard tes migrasi destruktif', () => {
     const first = resolveDestructiveMigrationTarget({ ...baseEnv, SIRIS_MIGRATION_TEST_RUN_ID: undefined }, { runId: 'run-a', pid: 10 });
     const second = resolveDestructiveMigrationTarget({ ...baseEnv, SIRIS_MIGRATION_TEST_RUN_ID: undefined }, { runId: 'run-b', pid: 10 });
     expect(first.schemaPrefix).not.toBe(second.schemaPrefix);
+  });
+});
+
+describe('Target migrasi kandidat UJI v2.0', () => {
+  it('menerima database disposable lokal yang digunakan runner', () => {
+    expect(requireUjiV2MigrationTarget('postgresql://postgres@127.0.0.1:55432/siris_ci', 'test')).toBe('siris_ci');
+    expect(requireUjiV2MigrationTarget('postgres://postgres@[::1]:55432/siris_test_gate', 'test')).toBe('siris_test_gate');
+  });
+
+  it.each([
+    ['postgresql://u@127.0.0.1:55432/siris_ci', 'development'],
+    ['postgresql://u@127.0.0.1:55432/siris_uji', 'test'],
+    ['postgresql://u@127.0.0.1:55432/siris_actual', 'test'],
+    ['postgresql://u@127.0.0.1:55432/siris_test_shared', 'test'],
+    ['postgresql://u@127.0.0.1:55432/siris_ci?host=db.example.invalid', 'test'],
+    ['postgresql://u@127.0.0.1:55432/siris_ci?database=siris_actual', 'test'],
+    ['postgresql://u@db.example.invalid:55432/siris_ci', 'test'],
+    ['postgresql://u@127.0.0.1/siris_ci', 'test'],
+    ['postgresql://u@127.0.0.1:0/siris_ci', 'test'],
+  ])('menolak URL atau mode di luar konfigurasi database disposable (%s %s)', (url, nodeEnv) => {
+    expect(() => requireUjiV2MigrationTarget(url, nodeEnv)).toThrow('database tes disposable');
+  });
+
+  it('memberi error tetap ketika URL tidak dapat diparse', () => {
+    expect(() => requireUjiV2MigrationTarget('postgresql://[', 'test')).toThrow(/^DATABASE_MIGRATION_URL untuk registry v2\.0 tidak valid\.$/);
   });
 });

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useScopeRequests } from '../shared/composables/useScopeRequests';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { apiClient, ApiClientError } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
+import { compactTechnicalRefs } from '../shared/display/format';
 
 type Row = Record<string, unknown>;
 const route = useRoute();
@@ -15,9 +17,14 @@ const columns = computed(() => (items.value[0] ? Object.keys(items.value[0]) : [
 
 function cell(value: unknown): string {
   if (value === null || value === undefined) return '—';
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
+  return compactTechnicalRefs(typeof value === 'object' ? JSON.stringify(value) : String(value));
 }
+
+const scoped = useScopeRequests(() => {
+  items.value = [];
+  loading.value = false;
+  void load();
+});
 
 async function load(): Promise<void> {
   if (!apiPath.value || !warehouseId.value) {
@@ -25,25 +32,28 @@ async function load(): Promise<void> {
     error.value = 'Rute atau gudang aktif belum tersedia.';
     return;
   }
+  const request = scoped.start('read');
   loading.value = true;
   error.value = '';
   try {
     const response = await apiClient.get<{ items: Row[] }>(apiPath.value, {
-      params: { warehouse_id: warehouseId.value, mode: 'UJI' },
-      responseFormat: 'envelope',
+      params: { warehouse_id: warehouseId.value, mode: sessionStore.state.mode },
+      responseFormat: 'envelope', signal: request.signal,
     });
+    if (!request.current()) return;
     items.value = response.data.items ?? [];
   } catch (cause) {
+    if (!request.current()) return;
     items.value = [];
     error.value = cause instanceof ApiClientError && cause.statusCode === 403
       ? 'Akses ditolak untuk role atau gudang sesi ini.'
       : 'Data tidak dapat dimuat dari API.';
   } finally {
-    loading.value = false;
+    if (request.current()) loading.value = false;
   }
 }
 
-watch([apiPath, warehouseId], () => { void load(); });
+watch(apiPath, () => { items.value = []; void load(); });
 onMounted(() => { void load(); });
 </script>
 
@@ -52,60 +62,64 @@ onMounted(() => { void load(); });
     class="mx-auto w-full max-w-6xl space-y-4"
     :aria-busy="loading"
   >
+    <!-- Message Strip -->
     <p
       v-if="loading"
       role="status"
-      class="rounded bg-blue-50 p-3 text-sm text-blue-800"
+      class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-ink"
     >
       Memuat data dari API…
     </p>
     <div
       v-if="error"
       role="alert"
-      class="rounded bg-red-50 p-3 text-sm text-red-800"
+      class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
     >
       {{ error }}
     </div>
-    <div class="rounded border border-slate-200 bg-white p-4">
-      <h2 class="mb-3 text-base font-semibold text-slate-800">
+    <div class="rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm">
+      <h2 class="mb-1 text-lg font-bold text-siris-ink">
         {{ route.meta.title }}
       </h2>
-      <p class="mb-3 text-sm text-slate-600">
-        Data UJI CANDIDATE dari tabel domain. {{ items.length }} baris.
+      <p class="mb-4 text-sm text-siris-muted">
+        Data UJI dari tabel domain. {{ items.length }} baris.
       </p>
-      <table
+      <div
         v-if="items.length"
-        class="w-full border-collapse text-left text-xs"
+        class="overflow-x-auto rounded-lg border border-siris-border"
       >
-        <thead>
-          <tr>
-            <th
-              v-for="column in columns"
-              :key="column"
-              class="border-b border-slate-200 bg-slate-50 p-2 font-semibold"
+        <table class="min-w-full border-collapse text-left text-sm">
+          <thead>
+            <tr>
+              <th
+                v-for="column in columns"
+                :key="column"
+                class="border-b border-siris-border bg-siris-canvas px-3 py-3 font-bold text-siris-ink"
+              >
+                {{ column }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(row, index) in items"
+              :key="String(row.id ?? row.notification_id ?? row.run_id ?? index)"
+              class="transition-colors hover:bg-siris-canvas"
             >
-              {{ column }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(row, index) in items"
-            :key="String(row.id ?? row.notification_id ?? row.run_id ?? index)"
-          >
-            <td
-              v-for="column in columns"
-              :key="column"
-              class="border-b border-slate-100 p-2 align-top"
-            >
-              {{ cell(row[column]) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              <td
+                v-for="column in columns"
+                :key="column"
+                class="border-b border-siris-border px-3 py-3 align-top text-siris-ink"
+              >
+                {{ cell(row[column]) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p
         v-else
-        class="text-sm text-slate-500"
+        class="text-sm text-siris-muted"
       >
         Belum ada data UJI pada gudang ini.
       </p>

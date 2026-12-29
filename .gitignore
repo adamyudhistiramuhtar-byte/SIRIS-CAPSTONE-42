@@ -1,10 +1,19 @@
-# Kredensial dan konfigurasi lokal; hanya template kosong yang boleh masuk Git.
+# Dependencies
+node_modules/
+
+# Build outputs
+/apps/api/dist/
+/apps/web/dist/
+/packages/contracts/dist/
+.vite/
+.cache/
+*.tsbuildinfo
+
+# Environment and secrets
 .env
 .env.*
 !.env.example
-**/.env
-**/.env.*
-!**/.env.example
+!.env.template
 *.pem
 *.key
 *.p12
@@ -14,29 +23,9 @@
 .netrc
 .aws/
 .ssh/
-.codex/
-.agents/
-# Dependensi, hasil build, pengujian dan log.
-node_modules/
-dist/
-build/
-coverage/
-.vite/
-.cache/
-*.tsbuildinfo
-*.log
-logs/
-playwright-report/
-test-results/
-__pycache__/
-*.py[cod]
-# Penyimpanan privat, staging dan data operasional.
-storage/
-uploads/
-raw/
-private/
-staging/
-import-staging/
+/credential.md
+
+# Local databases and backups
 backups/
 dumps/
 *.dump
@@ -45,29 +34,48 @@ dumps/
 *.sqlite3
 *.sql.gz
 *.sql.zip
-*.sql
-!database/migrations/**/*.sql
-!database/seeds/**/*.sql
-# Berkas mitra/binary memerlukan review dan pengecualian spesifik sebelum tracking.
-*.csv
-*.tsv
-*.xls
-*.xlsx
-*.xlsm
-*.pdf
-*.doc
-*.docx
-*.png
-*.jpg
-*.jpeg
-*.webp
-*.mp4
-*.zip
-*.tar
-*.tar.gz
-# Arsip pemulihan Git lokal (mis. `git bundle`) tidak untuk dipublikasikan.
+/*.sql
 *.bundle
-# Lokal/temporary.
+
+# Private partner data
+/docs/Mitra/
+/SIRIS_PAKET_DEMO_UJI/
+private/
+storage/
+uploads/
+raw/
+import-staging/
+
+# Generated test artifacts
+coverage/
+playwright-report/
+test-results/
+*.log
+logs/
+
+# Local development reports
+/local-artifacts/
+
+# AI-generated prompts and agent files
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.github/copilot-instructions.md
+.github/agents/
+.github/instructions/
+.github/prompts/
+.codex/
+.agents/
+.claude/
+.cursor/
+/*.prompt.md
+/SIRIS_Improvement_Backend_First_Phase_Prompts*.md
+
+# Screenshots and evidence
+/screenshots/
+/release-evidence/
+
+# OS and editor temporary files
 .DS_Store
 Thumbs.db
 .idea/
@@ -77,3 +85,5 @@ Thumbs.db
 *.tmp
 /tmp/
 /temp/
+__pycache__/
+*.py[cod]

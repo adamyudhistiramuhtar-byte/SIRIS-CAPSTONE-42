@@ -8,6 +8,11 @@
 // - Event yang inbound-nya tidak ada pada EXPECTED tidak dibuang diam-diam; dilaporkan terpisah.
 // - Waktu tidak diubah zona dan tidak dikarang. Tanpa offset, teks ditampilkan apa adanya.
 
+export const INBOUND_ORDER_FILTER_KEYS = [
+  'item_code', 'po_ref', 'source_ref', 'supplier_code', 'status', 'as_of', 'date_field',
+  'receipt_from', 'receipt_to', 'order_from', 'order_to', 'requested_from', 'requested_to', 'promise_from', 'promise_to',
+] as const;
+
 export type ExpectedInput = {
   source_ref: string;
   material_code: string;

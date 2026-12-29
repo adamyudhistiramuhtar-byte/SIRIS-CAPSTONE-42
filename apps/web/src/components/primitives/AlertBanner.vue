@@ -2,9 +2,9 @@
 import { computed } from 'vue';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-vue-next';
 
-// Alert/banner SIRIS (design.md §5.7, profil keadaan P). Ikon bersifat dekoratif;
-// makna disampaikan oleh judul dan teks. Danger/warning memakai role="alert",
-// info/success memakai role="status" agar tidak menyela pembaca layar tanpa perlu.
+// Alert/banner SIRIS (design.md §5.7, profil keadaan P) dengan bentuk Message Strip SAP Horizon.
+// Ikon bersifat dekoratif; makna disampaikan oleh judul dan teks. Danger/warning memakai
+// role="alert", info/success memakai role="status" agar tidak menyela pembaca layar tanpa perlu.
 const props = withDefaults(
   defineProps<{
     variant?: 'info' | 'success' | 'warning' | 'danger';
@@ -68,14 +68,15 @@ const role = computed(() =>
 </template>
 
 <style scoped>
+/* Message Strip Horizon: sudut 0.5rem, padding vertikal lebih rapat, teks 0.875rem. */
 .siris-alert {
   display: flex;
   align-items: flex-start;
   gap: var(--space-s12);
   box-sizing: border-box;
-  padding: var(--space-s12) var(--space-s16);
+  padding: 0.625rem var(--space-s16);
   border: var(--border-default) solid transparent;
-  border-radius: var(--radius-surface);
+  border-radius: 0.5rem;
   font-family: var(--font-body);
   font-size: var(--type-body-md-size);
   line-height: var(--type-body-md-line-height);
@@ -125,7 +126,7 @@ const role = computed(() =>
 
 .siris-alert__title {
   margin: 0;
-  font-weight: var(--type-label-weight);
+  font-weight: 700;
   color: var(--siris-alert-accent);
 }
 
@@ -144,7 +145,7 @@ const role = computed(() =>
   margin-inline-end: calc(var(--space-s8) * -1);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: 0.5rem;
   background-color: transparent;
   color: var(--color-fg-default);
   cursor: pointer;

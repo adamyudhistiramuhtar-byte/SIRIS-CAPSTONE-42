@@ -17,6 +17,7 @@ export default defineConfig({
         plugins: [vue()],
         test: {
           name: 'web',
+          setupFiles: ['./apps/web/src/tests/setup.ts'],
           include: ['apps/web/**/*.{test,spec}.ts'],
           environment: 'jsdom',
           globals: true,

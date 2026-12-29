@@ -10,6 +10,7 @@ User=siris
 Group=siris
 WorkingDirectory=/opt/siris/current
 EnvironmentFile=/etc/siris/api.env
+Environment=DOTENV_CONFIG_PATH=/dev/null
 ExecStart=/usr/bin/node apps/api/dist/server.js
 Restart=on-failure
 RestartSec=5
@@ -22,7 +23,9 @@ ProtectHome=true
 ProtectKernelTunables=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
-ReadWritePaths=-/opt/siris/current/storage
+StateDirectory=siris
+StateDirectoryMode=0700
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

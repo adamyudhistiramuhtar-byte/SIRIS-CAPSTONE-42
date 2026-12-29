@@ -1,18 +1,35 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { AlertCircle, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-vue-next';
+import { useScopeRequests } from '../shared/composables/useScopeRequests';
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import AuditLineagePanel from '../components/patterns/AuditLineagePanel.vue';
+import { AlertCircle, LoaderCircle, RefreshCw } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
+import {
+  actionLabel,
+  formatDateTime,
+  moduleLabel,
+  outcomeLabel,
+  shortId,
+} from '../shared/display/format';
 
-type AuditAction = 'import.stage' | 'import.validate' | 'import.commit' | 'import.cancel'
-  | 'IMPORT_STAGED' | 'IMPORT_VALIDATED' | 'IMPORT_COMMITTED' | 'IMPORT_CANCELLED';
 interface AuditEvent {
   id: string;
   actor_id: string | null;
+  actor_kind?: string;
+  association_status?: string;
+  batch_ids?: string[];
+  run_id?: string | null;
+  evidence_id?: string | null;
+  case_id?: string | null;
+  correction_id?: string | null;
+  recommendation_id?: string | null;
+  rules_version?: string | null;
   warehouse_id: string | null;
   batch_id: string | null;
   mode: 'UJI' | null;
-  action: AuditAction;
+  action: string;
   outcome: string;
   correlation_id: string;
   context_safe: Record<string, string | number | boolean | null>;
@@ -20,22 +37,67 @@ interface AuditEvent {
 }
 
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
+const route = useRoute();
+const linkedWarehouse = route?.query.warehouse_id;
+const validLinkScope = !linkedWarehouse || linkedWarehouse === warehouseId.value;
 const events = ref<AuditEvent[]>([]);
-const action = ref<AuditAction | ''>('');
-const outcome = ref<'SUCCESS' | 'FAILURE' | 'CANCELLED' | 'DENIED' | ''>('');
-const batchId = ref('');
+const action = ref(validLinkScope && (route.query.action === 'kpi.propose' || route.query.action === 'kpi.decide') ? route.query.action : '');
+const outcome = ref('');
+const from = ref('');
+const to = ref('');
+const linkedEntity = validLinkScope && typeof route?.query.entity_type === 'string' &&
+  ['RUN', 'EVIDENCE', 'CASE', 'CORRECTION', 'RECOMMENDATION'].includes(route.query.entity_type) && typeof route.query.entity_id === 'string';
+const entityType = ref(linkedEntity ? String(route.query.entity_type) : '');
+const entityId = ref(linkedEntity ? String(route.query.entity_id) : '');
+type Target = { key: 'batch_id' | 'run_id' | 'evidence_id'; id: string };
+const target = ref<Target | null>(null);
+const period = ref<{ from?: string; to?: string; outcome?: string }>({});
+let trigger: HTMLElement | null = null;
+function inspect(next: Target, event?: MouseEvent) {
+  if (event?.currentTarget instanceof HTMLElement) trigger = event.currentTarget;
+  target.value = next;
+}
+function close() {
+  target.value = null;
+  void nextTick(() => trigger?.focus());
+}
+const batchId = ref(validLinkScope && typeof route?.query.batch_id === 'string' ? route.query.batch_id : '');
+const actorId = ref('');
 const correlationId = ref('');
 const loading = ref(false);
 const error = ref('');
 const hasMore = ref(false);
-const nextOffset = ref<number | null>(null);
+const nextCursor = ref<string | null>(null);
+let appliedFilters: Record<string, string | number | undefined> = {};
 
 function messageFor(errorValue: unknown) {
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses audit ditolak untuk role atau gudang sesi ini.';
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat audit UJI.';
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 400) return 'Filter audit tidak valid. Periksa format UUID pada ID batch atau Correlation ID, lalu coba kembali.';
-  return 'Audit UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
+  if (errorValue instanceof ApiClientError && ['SOURCE_NOT_AVAILABLE', 'MODE_NOT_ENABLED'].includes(errorValue.code)) return errorValue.message;
+  if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses riwayat aktivitas sistem ditolak untuk role atau gudang sesi ini.';
+  if (errorValue instanceof ApiClientError && errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat riwayat aktivitas sistem.';
+  if (errorValue instanceof ApiClientError && errorValue.code === 'INVALID_CURSOR') return 'Halaman sudah berubah. Muat ulang dari halaman pertama.';
+  if (errorValue instanceof ApiClientError && errorValue.statusCode === 400) return 'Periksa rentang tanggal serta format UUID pada filter referensi riwayat aktivitas.';
+  return 'Riwayat aktivitas sistem UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
 }
+
+const scoped = useScopeRequests(() => {
+  events.value = [];
+  nextCursor.value = null;
+  appliedFilters = {};
+  hasMore.value = false;
+  batchId.value = '';
+  actorId.value = '';
+  from.value = '';
+  to.value = '';
+  action.value = '';
+  outcome.value = '';
+  entityId.value = '';
+  entityType.value = '';
+  target.value = null;
+  trigger = null;
+  correlationId.value = '';
+  loading.value = false;
+  void loadEvents();
+});
 
 async function loadEvents(append = false) {
   if (!warehouseId.value) {
@@ -43,209 +105,304 @@ async function loadEvents(append = false) {
     error.value = 'Sesi tidak memiliki gudang aktif.';
     return;
   }
+  if (append && (!nextCursor.value || loading.value)) return;
+  const request = scoped.start('read');
   loading.value = true;
   error.value = '';
   try {
-    const response = await apiClient.get<{ events: AuditEvent[]; has_more: boolean; next_offset: number | null }>('/audit/events', {
-      params: {
+    if (!append) {
+      nextCursor.value = null;
+      target.value = null;
+      trigger = null;
+      events.value = [];
+      period.value = { from: from.value || undefined, to: to.value || undefined, outcome: outcome.value || undefined };
+      hasMore.value = false;
+      appliedFilters = {
         warehouse_id: warehouseId.value,
+        mode: sessionStore.state.mode,
         action: action.value || undefined,
-        outcome: outcome.value || undefined,
+        ...period.value,
+        entity_type: entityType.value || undefined,
+        entity_id: entityType.value ? entityId.value.trim() || undefined : undefined,
         batch_id: batchId.value.trim() || undefined,
+        actor_id: actorId.value.trim() || undefined,
         correlation_id: correlationId.value.trim() || undefined,
         limit: 50,
-        offset: append ? nextOffset.value ?? 0 : 0,
-      },
-      responseFormat: 'envelope',
+      };
+    }
+    const response = await apiClient.get<{ events: AuditEvent[]; has_more: boolean; next_cursor: string | null }>('/audit/events', {
+      params: { ...appliedFilters, ...(append && nextCursor.value ? { cursor: nextCursor.value } : {}) },
+      responseFormat: 'envelope', signal: request.signal,
     });
+    if (!request.current()) return;
     events.value = append ? [...events.value, ...response.data.events] : response.data.events;
-    hasMore.value = response.data.has_more;
-    nextOffset.value = response.data.next_offset;
+    nextCursor.value = response.data.next_cursor ?? null;
+    hasMore.value = response.data.has_more && nextCursor.value !== null;
   } catch (cause) {
+    if (!request.current()) return;
     if (!append) events.value = [];
+    if (cause instanceof ApiClientError && cause.code === 'INVALID_CURSOR') {
+      hasMore.value = false;
+      nextCursor.value = null;
+    }
     error.value = messageFor(cause);
   } finally {
-    loading.value = false;
+    if (request.current()) loading.value = false;
   }
 }
 
-function actorLabel(actorId: string | null): string {
-  if (!actorId) return 'Tidak tersedia';
-  return `${actorId.slice(0, 8)}…`;
+function actorLabel(event: AuditEvent): string {
+  if (event.actor_kind === 'SYSTEM') return 'Sistem';
+  return event.actor_id ? shortId('USR', event.actor_id) : 'Pelaku belum diketahui';
 }
 
-function safeContext(event: AuditEvent) {
-  return Object.entries(event.context_safe)
-    .map(([key, value]) => `${key}: ${String(value)}`)
+const CONTEXT_LABELS: Record<string, string> = {
+  notification_count: 'Jumlah pemberitahuan', row_count: 'Jumlah baris', line_count: 'Jumlah baris rekonsiliasi',
+  evidence_count: 'Jumlah bukti', event_count: 'Jumlah event', removed_objects: 'Objek dibersihkan',
+};
+function safeContext(event: AuditEvent): string {
+  return Object.entries(event.context_safe ?? {})
+    .filter(([key, value]) => Object.prototype.hasOwnProperty.call(CONTEXT_LABELS, key) && typeof value === 'number')
+    .map(([key, value]) => `${CONTEXT_LABELS[key]}: ${value}`)
     .join(' · ');
 }
+function related(event: AuditEvent): Target[] {
+  // The frozen lineage endpoint still requires the Warehouse UC-15 actor.
+  if (sessionStore.state.role !== 'WAREHOUSE') return [];
+  const targets: Target[] = [...new Set(event.batch_ids ?? (event.batch_id ? [event.batch_id] : []))]
+    .map((id) => ({ id, key: 'batch_id' }));
+  if (event.evidence_id) targets.unshift({ key: 'evidence_id', id: event.evidence_id });
+  if (event.run_id) targets.unshift({ key: 'run_id', id: event.run_id });
+  return targets;
+}
+function purchasingReference(event: AuditEvent) {
+  if (sessionStore.state.role !== 'PURCHASING') return null;
+  const query = { warehouse_id: event.warehouse_id };
+  if (event.correction_id && sessionStore.hasPermission('correction.request')) {
+    return { path: '/purchasing/corrections/' + event.correction_id, query };
+  }
+  if (event.recommendation_id && sessionStore.hasPermission('recommendation.respond')) {
+    return { path: '/purchasing/recommendations/' + event.recommendation_id, query };
+  }
+  if (event.case_id && sessionStore.hasPermission('case.read')) return { path: '/purchasing/supplier-cases/' + event.case_id, query };
+  return null;
+}
+function outcomeClass(outcome: string): string {
+  if (outcome === 'SUCCESS') return 'border-siris-success bg-siris-success-bg text-siris-success';
+  if (outcome === 'PENDING' || outcome === 'REPLAYED' || outcome === 'CANCELLED') return 'border-siris-info bg-siris-info-bg text-siris-info';
+  return 'border-siris-danger bg-siris-danger-bg text-siris-danger';
+}
 
-watch(warehouseId, () => { void loadEvents(); });
+const workflowActions = {
+  'correction.request': 'Pengajuan koreksi', 'correction.revise': 'Penggantian draf koreksi',
+  'correction.review': 'Keputusan Management atas koreksi', 'correction.apply': 'Penerapan koreksi', 'correction.cancel': 'Pembatalan koreksi',
+  'case.create': 'Pembukaan kasus', 'case.action': 'Tindak lanjut kasus',
+  'case.damage.report': 'Laporan barang rusak', 'case.damage.revise': 'Revisi laporan kerusakan',
+  'case.disposition.decide': 'Keputusan disposisi Purchasing', 'case.disposition.execute': 'Pelaksanaan disposisi',
+  'case.return.track': 'Pembaruan retur', 'case.damage.verify': 'Verifikasi barang rusak',
+  'recommendation.assign': 'Penugasan Management', 'recommendation.respond': 'Tindak lanjut penugasan',
+  'recommendation.verify': 'Hasil pemeriksaan Management', 'notification.mark_read': 'Notifikasi ditandai dibaca',
+  'kpi.propose': 'Usulan kebijakan KPI', 'kpi.decide': 'Keputusan kebijakan KPI',
+} as const;
+
+function activityLabel(action: string) {
+  return workflowActions[action as keyof typeof workflowActions] ?? actionLabel(action);
+}
+
 onMounted(() => { void loadEvents(); });
+
 </script>
 
 <template>
   <div
-    class="mx-auto w-full max-w-6xl space-y-6"
+    class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="loading"
   >
-    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
-      <header class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-15</span>
-            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">UJI — audit tersimpan</span>
-          </div>
-          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
-            Audit Proses UJI
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Event staging, validasi, dan pembatalan yang tersimpan. Tampilan ini hanya membaca event untuk gudang aktif dan tidak menampilkan berkas sumber.
-          </p>
-        </div>
-        <ShieldCheck
-          class="h-6 w-6 text-siris-primary"
-          aria-hidden="true"
-        />
-      </header>
-
-      <div class="flex flex-wrap items-end gap-3">
-        <label class="text-sm font-medium text-siris-ink">
+    <section class="space-y-5 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6">
+      <form
+        class="flex flex-wrap items-end gap-3"
+        @submit.prevent="loadEvents()"
+      >
+        <label class="text-sm text-siris-ink">
           Jenis event
           <select
             v-model="action"
-            class="mt-1 block min-h-11 rounded border border-siris-border bg-siris-card px-3"
+            class="mt-1 block min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
-            <option value="">Semua event UJI</option>
-            <option value="import.stage">Staging impor</option>
+            <option value="">Semua aktivitas</option>
+            <option value="import.stage">Simpan staging impor</option>
             <option value="import.validate">Validasi impor</option>
-            <option value="import.commit">Commit impor</option>
-            <option value="import.cancel">Pembatalan impor</option>
-            <option value="IMPORT_STAGED">Staging impor (legacy)</option>
-            <option value="IMPORT_VALIDATED">Validasi impor (legacy)</option>
-            <option value="IMPORT_COMMITTED">Commit impor (legacy)</option>
-            <option value="IMPORT_CANCELLED">Pembatalan impor (legacy)</option>
+            <option value="import.commit">Simpan data impor</option>
+            <option value="import.cancel">Batalkan impor</option>
+            <option value="import.recovery">Pemulihan impor</option>
+            <option value="notification.read">Buka pemberitahuan pesanan masuk</option>
+            <option value="work_order.read">Buka kebutuhan material work order</option>
+            <option value="evidence.create">Unggah bukti kartu stok</option>
+            <option value="evidence.read">Buka daftar bukti kartu stok</option>
+            <option value="evidence.cleanup">Bersihkan bukti kartu stok</option>
+            <option value="reconciliation.preview">Pratinjau rekonsiliasi</option>
+            <option value="reconciliation.create">Buat rekonsiliasi</option>
+            <option value="audit.lineage.read">Buka lineage audit</option>
+            <option value="IMPORT_STAGED">Staging impor (format lama)</option>
+            <option value="IMPORT_VALIDATED">Validasi impor (format lama)</option>
+            <option value="IMPORT_COMMITTED">Simpan data impor (format lama)</option>
+            <option value="IMPORT_CANCELLED">Batalkan impor (format lama)</option>
+            <option v-for="(label, code) in workflowActions" :key="code" :value="code">{{ label }}</option>
           </select>
         </label>
-        <label class="text-sm font-medium text-siris-ink">
+        <label class="grid gap-1 text-sm text-siris-ink">ID pengguna
+          <input v-model="actorId" maxlength="36" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3" placeholder="UUID pengguna (opsional)">
+        </label>
+        <label class="text-sm text-siris-ink">
           Hasil
           <select
             v-model="outcome"
-            class="mt-1 block min-h-11 rounded border border-siris-border bg-siris-card px-3"
+            class="mt-1 block min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
             <option value="">Semua hasil</option>
             <option value="SUCCESS">Berhasil</option>
             <option value="FAILURE">Gagal</option>
             <option value="CANCELLED">Dibatalkan</option>
             <option value="DENIED">Ditolak</option>
+            <option value="PENDING">Menunggu</option>
+            <option value="REPLAYED">Diputar ulang</option>
           </select>
         </label>
-        <label class="min-w-56 flex-1 text-sm font-medium text-siris-ink">
+        <label class="min-w-56 flex-1 text-sm text-siris-ink">
           ID batch
           <input
             v-model="batchId"
-            class="mt-1 block min-h-11 w-full rounded border border-siris-border px-3 font-mono text-xs"
+            class="mt-1 block min-h-9 w-full rounded-lg border border-siris-border bg-siris-card px-3 font-mono text-xs text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             placeholder="UUID batch (opsional)"
           >
         </label>
-        <label class="min-w-56 flex-1 text-sm font-medium text-siris-ink">
+        <label class="min-w-56 flex-1 text-sm text-siris-ink">
           Correlation ID
           <input
             v-model="correlationId"
-            class="mt-1 block min-h-11 w-full rounded border border-siris-border px-3 font-mono text-xs"
+            class="mt-1 block min-h-9 w-full rounded-lg border border-siris-border bg-siris-card px-3 font-mono text-xs text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             placeholder="Filter menggunakan UUID"
           >
         </label>
+        <label class="grid gap-1 text-sm text-siris-ink">Dari tanggal (WIB)<input
+          v-model="from"
+          type="date"
+          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        ></label>
+        <label class="grid gap-1 text-sm text-siris-ink">Sampai tanggal (WIB)<input
+          v-model="to"
+          type="date"
+          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        ></label>
+        <label class="grid gap-1 text-sm text-siris-ink">Jenis entitas
+          <select
+            v-model="entityType"
+            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          >
+            <option value="">Semua entitas</option><option value="RUN">Run rekonsiliasi</option><option value="EVIDENCE">Bukti</option>
+            <option value="CASE">Kasus</option><option value="CORRECTION">Permintaan koreksi</option>
+            <option value="RECOMMENDATION">Penugasan Management</option>
+          </select>
+        </label>
+        <label
+          v-if="entityType"
+          class="grid gap-1 text-sm text-siris-ink"
+        >ID entitas<input
+          v-model="entityId"
+          required
+          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        ></label>
         <button
-          type="button"
-          class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
+          type="submit"
+          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="loading"
-          @click="loadEvents()"
         >
           <LoaderCircle
             v-if="loading"
             class="h-4 w-4 animate-spin"
+            aria-hidden="true"
           />
           <RefreshCw
             v-else
             class="h-4 w-4"
+            aria-hidden="true"
           />
           Muat ulang
         </button>
-      </div>
-
-      <p class="text-xs text-siris-muted">
-        Filter yang didukung API audit UJI: jenis event, hasil, ID batch, dan Correlation ID.
-        Filter periode dan aktor belum tersedia pada kontrak API ini; actor ditampilkan sebagai
-        ID ringkas dengan ID lengkap pada atribut title.
-      </p>
+      </form>
 
       <div
         v-if="error"
         role="alert"
-        class="flex items-start gap-2 rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
+        class="flex items-start gap-2 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
       >
-        <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />{{ error }}
+        <AlertCircle
+          class="mt-0.5 h-4 w-4 shrink-0"
+          aria-hidden="true"
+        />{{ error }}
       </div>
       <div
         v-else-if="loading && events.length === 0"
         role="status"
-        class="flex items-center gap-2 rounded bg-siris-canvas p-4 text-sm text-siris-muted"
+        class="flex items-center gap-2 rounded-lg bg-siris-canvas p-4 text-sm text-siris-muted"
       >
-        <LoaderCircle class="h-4 w-4 animate-spin" /> Memuat event audit dari API…
+        <LoaderCircle
+          class="h-4 w-4 animate-spin"
+          aria-hidden="true"
+        /> Memuat riwayat aktivitas dari API…
       </div>
       <div
         v-else-if="events.length === 0"
         role="status"
-        class="rounded border border-dashed border-siris-border bg-siris-canvas p-6 text-sm text-siris-muted"
+        class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-6 text-sm text-siris-muted"
       >
-        Belum ada event audit UJI untuk filter dan gudang ini.
+        Belum ada aktivitas sistem UJI untuk filter dan gudang ini.
       </div>
       <div
         v-else
-        class="overflow-x-auto rounded border border-siris-border"
+        class="overflow-x-auto rounded-lg border border-siris-border"
       >
         <table class="min-w-full text-left text-sm">
           <caption class="sr-only">
-            Event audit UJI pada gudang aktif
+            Riwayat Aktivitas Operasional Gudang Aktif
           </caption>
-          <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+          <thead class="bg-siris-canvas text-sm text-siris-ink">
             <tr>
               <th
                 scope="col"
-                class="px-3 py-2"
+                class="px-3 py-3 font-bold"
               >
                 Waktu
               </th><th
                 scope="col"
-                class="px-3 py-2"
+                class="px-3 py-3 font-bold"
               >
-                Aksi
+                Pengguna
               </th><th
                 scope="col"
-                class="px-3 py-2"
+                class="px-3 py-3 font-bold"
+              >
+                Aktivitas
+              </th><th
+                scope="col"
+                class="px-3 py-3 font-bold"
+              >
+                Modul
+              </th><th
+                scope="col"
+                class="px-3 py-3 font-bold"
               >
                 Hasil
               </th><th
                 scope="col"
-                class="px-3 py-2"
+                class="px-3 py-3 font-bold"
               >
-                Actor
+                Referensi
               </th><th
                 scope="col"
-                class="px-3 py-2"
+                class="px-3 py-3 font-bold"
               >
-                Batch
-              </th><th
-                scope="col"
-                class="px-3 py-2"
-              >
-                Konteks aman
-              </th><th
-                scope="col"
-                class="px-3 py-2"
-              >
-                Correlation ID
+                Detail
               </th>
             </tr>
           </thead>
@@ -253,43 +410,72 @@ onMounted(() => { void loadEvents(); });
             <tr
               v-for="event in events"
               :key="event.id"
-              class="border-t border-siris-border align-top"
+              class="border-t border-siris-border align-top transition-colors hover:bg-siris-canvas"
             >
               <td class="whitespace-nowrap px-3 py-3">
-                {{ new Date(event.created_at).toLocaleString('id-ID') }}
-              </td>
-              <td class="px-3 py-3 font-medium">
-                {{ event.action }}
-              </td>
-              <td class="px-3 py-3">
-                {{ event.outcome }}
+                {{ formatDateTime(event.created_at) }}
               </td>
               <td
                 class="px-3 py-3 font-mono text-xs"
-                :title="event.actor_id ?? 'Actor tidak tercatat'"
+                :title="event.actor_id ?? 'Pengguna tidak tercatat'"
               >
-                {{ actorLabel(event.actor_id) }}
+                {{ actorLabel(event) }}
               </td>
-              <td class="px-3 py-3 font-mono text-xs">
-                {{ event.batch_id ?? '—' }}
+              <th scope="row" class="px-3 py-3 font-medium">
+                {{ activityLabel(event.action) }}
+              </th>
+              <td class="px-3 py-3">
+                {{ moduleLabel(event.action) }}
+              </td>
+              <td class="px-3 py-3">
+                <span :class="['inline-flex rounded-lg border px-2 py-0.5 text-xs font-semibold', outcomeClass(event.outcome)]">
+                  {{ outcomeLabel(event.outcome) }}
+                </span>
+              </td>
+              <td
+                class="px-3 py-3 font-mono text-xs"
+                :title="event.batch_id ?? event.correlation_id"
+              >
+                <template v-if="related(event).length">
+                  <button
+                    v-for="relatedTarget in related(event)"
+                    :key="relatedTarget.id"
+                    type="button"
+                    :title="relatedTarget.id"
+                    class="block min-h-7 rounded text-left text-sm font-semibold text-siris-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
+                    @click="inspect(relatedTarget, $event)"
+                  >
+                    {{ relatedTarget.key === 'run_id' ? 'Run' : relatedTarget.key === 'batch_id' ? 'Batch' : 'Bukti' }} {{ shortId(relatedTarget.key === 'run_id' ? 'RUN' : relatedTarget.key === 'batch_id' ? 'BAT' : 'EV', relatedTarget.id) }}
+                  </button>
+                </template>
+                <RouterLink v-else-if="purchasingReference(event)" :to="purchasingReference(event)!" class="text-siris-primary underline">Buka riwayat workflow</RouterLink>
+                <p
+                  v-else-if="event.association_status === 'UNKNOWN'"
+                  class="text-siris-muted"
+                >
+                  Hubungan historis belum diketahui
+                </p>
+                <p v-else>
+                  {{ shortId('REF', event.correlation_id) }}
+                </p>
               </td>
               <td class="max-w-sm px-3 py-3 text-xs text-siris-muted">
                 {{ safeContext(event) || '—' }}
-              </td>
-              <td class="px-3 py-3 font-mono text-xs">
-                {{ event.correlation_id }}
+                <p v-if="event.rules_version">
+                  Aturan {{ event.rules_version }}
+                </p>
               </td>
             </tr>
           </tbody>
         </table>
         <div
           v-if="hasMore"
-          class="flex justify-end border-t border-siris-border px-3 py-2"
+          class="flex justify-end border-t border-siris-border px-3 py-3"
         >
           <button
             type="button"
-            class="min-h-10 rounded border border-siris-border px-3 text-sm font-semibold disabled:opacity-50"
-            :disabled="loading || nextOffset === null"
+            class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="loading || nextCursor === null"
             @click="loadEvents(true)"
           >
             {{ loading ? 'Memuat…' : 'Muat event berikutnya' }}
@@ -297,5 +483,13 @@ onMounted(() => { void loadEvents(); });
         </div>
       </div>
     </section>
+    <AuditLineagePanel
+      v-if="target"
+      :key="`${target.key}-${target.id}`"
+      :target="target"
+      :period="period"
+      @inspect="inspect"
+      @close="close"
+    />
   </div>
 </template>

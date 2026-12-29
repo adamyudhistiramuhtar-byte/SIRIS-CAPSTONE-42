@@ -1,153 +1,111 @@
+import { isBusinessDate, jakartaBusinessDate } from '../../shared/business-time.js';
 import { createHash } from 'node:crypto';
-import { Router, type Request, type RequestHandler } from 'express';
+import { Router, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
-import { appendAuditEvent } from '../../audit/audit.repository.js';
-import { BadRequestError, ForbiddenError } from '../../errors/app-error.js';
-import { evaluateInboundExceptions, type CommitmentEventInput, type InboundExceptionInput, type ReceivingEventInput } from '../exception/inbound-exception.js';
+import { requireUseCaseActor, requireWarehouseScope } from '../../auth/data-scope.js';
+import { recordAuditEvent } from '../../audit/audit.repository.js';
+import { AppError, BadRequestError } from '../../errors/app-error.js';
+import { readCursor, writeCursor } from '../../shared/cursor.js';
+import { uuid } from '../../shared/identifiers.js';
+import { INBOUND_ASSESSMENT_RULES } from '../inbound/inbound-assessment.js';
+import { readInboundEvaluation } from '../exception/inbound-evaluation.service.js';
+import {
+  evaluateInboundExceptions, type InboundExceptionEvaluation, type InboundExceptionInput,
+} from '../exception/inbound-exception.js';
 
 export interface InboundNotificationRouterDependencies {
   getPool: () => Pool;
   authenticate: RequestHandler;
 }
 
+const category = z.enum(['delivery_delay', 'quantity_mismatch', 'open_overdue']);
+const severity = z.enum(['FINAL','OPEN']);
 const querySchema = z.object({
-  warehouse_id: z.string().uuid(),
-  mode: z.literal('UJI').default('UJI'),
-  as_of: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  warehouse_id: uuid,
+  mode: z.enum(['UJI','ACTUAL']).default('UJI'),
+  as_of: z.string().refine(isBusinessDate).optional(),
+  category: category.optional(),
+  severity: severity.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+  cursor: z.string().min(1).max(512).optional(),
 }).strict();
+const noticeCursor = z.tuple([z.literal(1), uuid, z.literal('UJI'), z.string().refine(isBusinessDate),
+  category.nullable(), severity.nullable(), severity, z.string().regex(/^NOTIF-[0-9a-f]{24}$/)]);
 
-export interface InboundNotification {
-  notification_id: string;
-  category: 'delivery_delay' | 'quantity_mismatch' | 'open_overdue';
-  inbound_id: string;
-  warehouse_id: string;
-  severity: 'FINAL' | 'OPEN';
-  message: string;
-  source: 'inbound.exception.evaluation';
-  data_status: 'CANDIDATE';
-  as_of: string;
-}
+const descriptions = {
+  delivery_delay: { severity: 'FINAL', message: 'Closing inbound melewati tanggal komitmen (proksi UJI).' },
+  quantity_mismatch: { severity: 'FINAL', message: 'Selisih jumlah penerimaan final pada referensi inbound.' },
+  open_overdue: { severity: 'OPEN', message: 'Tanggal kebutuhan inbound terlewati dan inbound masih terbuka.' },
+} as const;
 
-function todayJakarta(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' })
-    .format(new Date());
-}
-
-function authorize(req: Request, warehouseId: string): void {
-  const session = req.authContext;
-  if (!session) throw new ForbiddenError();
-  if (!isUseCaseRoleAllowed('UC-05', session.actor.role)) throw new ForbiddenError();
-  if (!session.actor.warehouses.some((warehouse) => warehouse.id === warehouseId)) {
-    throw new ForbiddenError('Gudang berada di luar assignment sesi.');
-  }
-}
-
-/** Turunan deterministik dari evaluasi exception yang sudah dihitung dari tabel domain. */
-export function deriveInboundNotifications(
-  inputs: readonly InboundExceptionInput[],
-  warehouseId: string,
-  asOf: string,
-): InboundNotification[] {
-  return evaluateInboundExceptions([...inputs]).flatMap((evaluation) => {
-    const items: InboundNotification[] = [];
-    for (const finalException of evaluation.final_exceptions) {
-      const category = finalException.replace(/ /g, '_') as 'delivery_delay' | 'quantity_mismatch';
-      const id = createHash('sha256')
-        .update(JSON.stringify([category, evaluation.inbound_id, warehouseId, asOf, 'FINAL']))
+function projectNotifications(evaluations: readonly InboundExceptionEvaluation[], warehouseId: string) {
+  return evaluations.flatMap((evaluation) => {
+    const facts = evaluation.assessment;
+    const categories: Array<keyof typeof descriptions> = evaluation.final_exceptions
+      .map((exception) => exception === 'delivery delay' ? 'delivery_delay' : 'quantity_mismatch');
+    if (evaluation.open_overdue) categories.push('open_overdue');
+    return categories.map((category) => {
+      const id = createHash('sha256').update(JSON.stringify(['UJI', warehouseId, facts.inbound_id, category]))
         .digest('hex').slice(0, 24);
-      items.push({
-        notification_id: `NOTIF-${id}`, category, inbound_id: evaluation.inbound_id,
-        warehouse_id: warehouseId, severity: 'FINAL',
-        message: category === 'delivery_delay'
-          ? 'Keterlambatan pengiriman final pada referensi inbound.'
-          : 'Selisih jumlah penerimaan final pada referensi inbound.',
-        source: 'inbound.exception.evaluation', data_status: 'CANDIDATE', as_of: asOf,
-      });
-    }
-    if (evaluation.open_overdue) {
-      const id = createHash('sha256')
-        .update(JSON.stringify(['open_overdue', evaluation.inbound_id, warehouseId, asOf, 'OPEN']))
-        .digest('hex').slice(0, 24);
-      items.push({
-        notification_id: `NOTIF-${id}`, category: 'open_overdue', inbound_id: evaluation.inbound_id,
-        warehouse_id: warehouseId, severity: 'OPEN',
-        message: 'Janji supplier lewat dari tanggal kebutuhan dan belum final.',
-        source: 'inbound.exception.evaluation', data_status: 'CANDIDATE', as_of: asOf,
-      });
-    }
-    return items;
-  });
+      return {
+        notification_id: `NOTIF-${id}`, category, inbound_id: facts.inbound_id, warehouse_id: warehouseId,
+        ...descriptions[category], as_of: facts.as_of, rules_version: facts.rules_version,
+        source: 'inbound.exception.evaluation' as const, data_status: 'CANDIDATE' as const, mode: 'UJI' as const,
+        lifecycle: facts.lifecycle, time: facts.time, quantity: facts.quantity, data_quality: facts.data_quality,
+        promised_date: evaluation.diagnostics.promised_date,
+      };
+    });
+  }).sort((a, b) => a.severity.localeCompare(b.severity) || a.notification_id.localeCompare(b.notification_id));
+}
+
+export function deriveInboundNotifications(inputs: readonly InboundExceptionInput[], warehouseId: string, asOf: string) {
+  return projectNotifications(evaluateInboundExceptions(inputs.map((input) => ({ ...input, as_of: asOf }))), warehouseId);
 }
 
 export function createInboundNotificationRouter(dependencies: InboundNotificationRouterDependencies) {
   const router = Router();
-
   router.get('/inbound/notifications', dependencies.authenticate, async (req, res, next) => {
     try {
       const parsed = querySchema.safeParse(req.query);
       if (!parsed.success) throw new BadRequestError('Filter notifikasi tidak valid.', 'INVALID_NOTIFICATION_QUERY');
-      authorize(req, parsed.data.warehouse_id);
-      const asOf = parsed.data.as_of ?? todayJakarta();
+      const query = parsed.data;
+      const actor = requireUseCaseActor(req, 'UC-05');
+      requireWarehouseScope(actor, query.warehouse_id);
+      if (query.mode !== 'UJI') throw new AppError(422, 'SOURCE_NOT_AVAILABLE', 'Sumber notifikasi ACTUAL belum tersedia.');
+      const asOf = query.as_of ?? jakartaBusinessDate(new Date());
+      const cursor = query.cursor ? readCursor(noticeCursor, query.cursor) : null;
+      if (query.cursor && (!cursor || cursor[1] !== query.warehouse_id || cursor[3] !== asOf ||
+          cursor[4] !== (query.category ?? null) || cursor[5] !== (query.severity ?? null))) {
+        throw new BadRequestError('Cursor notifikasi tidak sesuai scope dan filter.', 'INVALID_CURSOR');
+      }
       const pool = dependencies.getPool();
-      const inbound = await pool.query<{
-        id: string; source_ref: string; requested_date: string; expected_quantity: string;
-      }>(
-        `SELECT id::text AS id, source_ref, to_char(requested_date,'YYYY-MM-DD') AS requested_date,
-                expected_quantity::text AS expected_quantity
-         FROM inbound_references WHERE warehouse_id=$1 AND mode='UJI'
-         ORDER BY requested_date, source_ref`,
-        [parsed.data.warehouse_id],
-      );
-      const commitments = await pool.query<CommitmentEventInput & { inbound_id: string }>(
-        `SELECT ce.inbound_id::text, ce.event_ref, ce.event_type,
-                to_char(ce.promised_date,'YYYY-MM-DD') AS promised_date,
-                to_char(ce.event_at,'YYYY-MM-DD"T"HH24:MI:SSTZH:TZM') AS event_at
-         FROM commitment_events ce JOIN inbound_references ir ON ir.id=ce.inbound_id
-         WHERE ir.warehouse_id=$1 AND ir.mode='UJI' ORDER BY ce.event_at, ce.event_ref`,
-        [parsed.data.warehouse_id],
-      );
-      const receipts = await pool.query<ReceivingEventInput & { inbound_id: string }>(
-        `SELECT re.inbound_id::text, re.event_ref, re.received_quantity::text,
-                to_char(re.received_at,'YYYY-MM-DD"T"HH24:MI:SSTZH:TZM') AS received_at,
-                re.is_closing, re.closing_reference
-         FROM receiving_events re JOIN inbound_references ir ON ir.id=re.inbound_id
-         WHERE ir.warehouse_id=$1 AND ir.mode='UJI' ORDER BY re.received_at, re.event_ref`,
-        [parsed.data.warehouse_id],
-      );
-      const byInbound = <T extends { inbound_id: string }>(rows: T[]) => {
-        const map = new Map<string, T[]>();
-        for (const row of rows) {
-          const list = map.get(row.inbound_id) ?? [];
-          list.push(row); map.set(row.inbound_id, list);
-        }
-        return map;
-      };
-      const commitmentMap = byInbound(commitments.rows);
-      const receiptMap = byInbound(receipts.rows);
-      const inputs: InboundExceptionInput[] = inbound.rows.map((row) => ({
-        inbound_id: row.id, requested_date: row.requested_date,
-        expected_quantity: row.expected_quantity,
-        commitment_events: (commitmentMap.get(row.id) ?? []).map(({ inbound_id: _ignored, ...event }) => event),
-        receiving_events: (receiptMap.get(row.id) ?? []).map(({ inbound_id: _ignored, ...event }) => event),
-        as_of: asOf,
-      }));
-      const items = deriveInboundNotifications(inputs, parsed.data.warehouse_id, asOf);
-      await appendAuditEvent(pool as never, {
-        actorId: req.authContext?.actor.accountId ?? 'unknown',
-        warehouseId: parsed.data.warehouse_id, mode: 'UJI', batchId: null,
+      const { evaluations, inboundMeta } = await readInboundEvaluation(pool, query.warehouse_id, asOf);
+      const notices = projectNotifications(evaluations, query.warehouse_id);
+      const matching = notices.filter((item) => (!query.category || item.category === query.category) &&
+        (!query.severity || item.severity === query.severity));
+      const page = matching.filter((item) => !cursor || item.severity > cursor[6] ||
+        (item.severity === cursor[6] && item.notification_id > cursor[7])).slice(0, query.limit + 1);
+      const items = page.slice(0, query.limit).map((item) => {
+        const meta = inboundMeta.get(item.inbound_id);
+        return {
+          ...item, source_ref: meta?.source_ref ?? null, supplier_code: meta?.supplier_code ?? null,
+          supplier_name: meta?.supplier_name ?? null, requested_date: meta?.requested_date ?? null,
+        };
+      });
+      const last = items.at(-1);
+      await recordAuditEvent(pool, {
+        actorId: actor.accountId, warehouseId: query.warehouse_id, mode: 'UJI', batchId: null,
         action: 'notification.read', outcome: 'SUCCESS', correlationId: req.correlationId,
-        contextSafe: { warehouse_id: parsed.data.warehouse_id, notification_count: items.length },
+        contextSafe: { warehouse_id: query.warehouse_id, notification_count: items.length },
       });
-      res.json({
-        data: {
-          items, warehouse_id: parsed.data.warehouse_id, as_of: asOf,
-          data_status: 'CANDIDATE', contract_status: 'CANDIDATE', source_status: 'DB_DOMAIN',
-          source: 'inbound.exception.evaluation',
-        },
-        meta: { correlation_id: req.correlationId },
-      });
+      res.json({ data: {
+        items, total: matching.length, warehouse_id: query.warehouse_id, as_of: asOf, mode: 'UJI',
+        rules_version: INBOUND_ASSESSMENT_RULES,
+        data_status: 'CANDIDATE', contract_status: 'CANDIDATE', source_status: 'DB_DOMAIN', source: 'inbound.exception.evaluation',
+        next_cursor: page.length > query.limit && last ? writeCursor([1, query.warehouse_id, 'UJI', asOf,
+          query.category ?? null, query.severity ?? null, last.severity, last.notification_id]) : null,
+      }, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }
   });
 

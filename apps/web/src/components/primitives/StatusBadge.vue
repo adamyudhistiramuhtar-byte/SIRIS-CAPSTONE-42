@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Lencana status (design.md §5.6, profil keadaan P). Status selalu disampaikan lewat teks;
-// warna hanya penguat, tidak pernah menjadi satu-satunya penanda.
+// Lencana status (design.md §5.6, profil keadaan P) dengan bentuk Tag/ObjectStatus SAP Horizon.
+// Status selalu disampaikan lewat teks; warna hanya penguat, tidak pernah menjadi satu-satunya penanda.
 withDefaults(
   defineProps<{
     variant?: 'neutral' | 'success' | 'warning' | 'danger' | 'info';
@@ -19,6 +19,7 @@ withDefaults(
 </template>
 
 <style scoped>
+/* Tag Horizon: sudut 0.5rem (bukan pil), tinggi minimal 1.5rem, teks semibold 0.75rem. */
 .siris-badge {
   display: inline-flex;
   align-items: center;
@@ -27,11 +28,11 @@ withDefaults(
   padding-block: 0;
   padding-inline: var(--space-s8);
   border: var(--border-default) solid transparent;
-  border-radius: var(--radius-pill);
+  border-radius: 0.5rem;
   font-family: var(--font-body);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line-height);
-  font-weight: var(--type-label-weight);
+  font-weight: 600;
   white-space: nowrap;
 }
 

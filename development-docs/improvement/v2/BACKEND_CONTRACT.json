@@ -1,0 +1,1197 @@
+{
+  "format": 1,
+  "status": "BACKEND_PASSED",
+  "fingerprint": "a010ede6bdc3cef2a6bdf195501d6932ef5124b361a9df888d1cd49aa120c682",
+  "scopePaths": 298,
+  "head": "b245d69cd00e59d070c9dc13a27eb202a93b4643",
+  "lockfileSha256": "ce9a68e887c898f31aa0372fe2e4c9c14c271836ce50ee5dd6f8f1dbe724dec2",
+  "apiPrefix": "/api/v1",
+  "routeInventorySource": "Registered Express routes, inspected without starting a listener. Includes explicit HTTP methods and global health routes.",
+  "schema": {
+    "file": "development-docs/improvement/v2/DATABASE_SCHEMA_FREEZE.json",
+    "sha256": "bad7f69b6fa090037e94c8173fd3fe3b34373508e17257ffd422b85b7e4f65a8"
+  },
+  "routeCount": 100,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/v1/analytics/scorecards",
+      "source": {
+        "file": "apps/api/src/modules/analytics/reports.routes.ts",
+        "line": 80
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/audit/events",
+      "source": {
+        "file": "apps/api/src/modules/audit/audit.routes.ts",
+        "line": 79
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/audit/events/:eventId",
+      "source": {
+        "file": "apps/api/src/modules/audit/audit.routes.ts",
+        "line": 99
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/audit/lineage",
+      "source": {
+        "file": "apps/api/src/modules/audit/audit.routes.ts",
+        "line": 111
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "source": {
+        "file": "apps/api/src/auth/auth.routes.ts",
+        "line": 37
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "source": {
+        "file": "apps/api/src/auth/auth.routes.ts",
+        "line": 121
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/permissions",
+      "source": {
+        "file": "apps/api/src/auth/management.routes.ts",
+        "line": 65
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/session",
+      "source": {
+        "file": "apps/api/src/auth/auth.routes.ts",
+        "line": 95
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/corrections",
+      "source": {
+        "file": "apps/api/src/modules/corrections/corrections.routes.ts",
+        "line": 77
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/corrections",
+      "source": {
+        "file": "apps/api/src/modules/corrections/corrections.routes.ts",
+        "line": 102
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/corrections/:id",
+      "source": {
+        "file": "apps/api/src/modules/corrections/corrections.routes.ts",
+        "line": 85
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/corrections/:id/apply",
+      "source": {
+        "file": "apps/api/src/modules/corrections/corrections.routes.ts",
+        "line": 123
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/corrections/:id/cancellation",
+      "source": {
+        "file": "apps/api/src/modules/corrections/corrections.routes.ts",
+        "line": 109
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/corrections/:id/review",
+      "source": {
+        "file": "apps/api/src/modules/corrections/corrections.routes.ts",
+        "line": 116
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/corrections/sources/:batchId/rows/:rowId",
+      "source": {
+        "file": "apps/api/src/modules/corrections/corrections.routes.ts",
+        "line": 93
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/damage-reports",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 112
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/damage-reports",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 174
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/damage-reports/:id",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 135
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/damage-reports/:id",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 204
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/damage-reports/:id/dispositions",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 237
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/damage-reports/:id/executions",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 344
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/damage-reports/:id/return",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 273
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/damage-reports/:id/return/:returnId/actions",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 306
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/damage-reports/:id/verifications",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 385
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/dashboard",
+      "source": {
+        "file": "apps/api/src/modules/analytics/dashboard.routes.ts",
+        "line": 33
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/evidence",
+      "source": {
+        "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+        "line": 170
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/evidence",
+      "source": {
+        "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+        "line": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/evidence/:evidenceId",
+      "source": {
+        "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+        "line": 230
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/evidence/:evidenceId/content",
+      "source": {
+        "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+        "line": 238
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/evidence/cleanup",
+      "source": {
+        "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+        "line": 156
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health",
+      "source": {
+        "file": "apps/api/src/routes/health.routes.ts",
+        "line": 6
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/imports",
+      "source": {
+        "file": "apps/api/src/modules/imports/imports.routes.ts",
+        "line": 194
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/imports",
+      "source": {
+        "file": "apps/api/src/modules/imports/imports.routes.ts",
+        "line": 213
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/imports/:batchId/cancellation",
+      "source": {
+        "file": "apps/api/src/modules/imports/imports.routes.ts",
+        "line": 469
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/imports/:batchId/commit",
+      "source": {
+        "file": "apps/api/src/modules/imports/imports.routes.ts",
+        "line": 352
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/imports/:batchId/issues",
+      "source": {
+        "file": "apps/api/src/modules/imports/imports.routes.ts",
+        "line": 561
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/imports/:batchId/preview",
+      "source": {
+        "file": "apps/api/src/modules/imports/imports.routes.ts",
+        "line": 584
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/imports/:batchId/recovery",
+      "source": {
+        "file": "apps/api/src/modules/imports/imports.routes.ts",
+        "line": 387
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/imports/:batchId/recovery",
+      "source": {
+        "file": "apps/api/src/modules/imports/imports.routes.ts",
+        "line": 409
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/imports/:batchId/validation",
+      "source": {
+        "file": "apps/api/src/modules/imports/imports.routes.ts",
+        "line": 305
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inbound/exceptions",
+      "source": {
+        "file": "apps/api/src/modules/exception/inbound-exception.routes.ts",
+        "line": 37
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inbound/exceptions/summary",
+      "source": {
+        "file": "apps/api/src/modules/exception/inbound-exception.routes.ts",
+        "line": 100
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inbound/history",
+      "source": {
+        "file": "apps/api/src/modules/inbound/inbound.routes.ts",
+        "line": 48
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inbound/metrics",
+      "source": {
+        "file": "apps/api/src/modules/metrics/metrics.routes.ts",
+        "line": 68
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inbound/notifications",
+      "source": {
+        "file": "apps/api/src/modules/notification/inbound-notification.routes.ts",
+        "line": 68
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inbound/orders",
+      "source": {
+        "file": "apps/api/src/modules/inbound/inbound.routes.ts",
+        "line": 123
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inbound/orders/:id",
+      "source": {
+        "file": "apps/api/src/modules/inbound/inbound.routes.ts",
+        "line": 148
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inbound/orders/:id/revisions/:correctionId",
+      "source": {
+        "file": "apps/api/src/modules/inbound/inbound.routes.ts",
+        "line": 169
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/count-sessions",
+      "source": {
+        "file": "apps/api/src/modules/inventory/inventory.routes.ts",
+        "line": 155
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/count-sessions/:id",
+      "source": {
+        "file": "apps/api/src/modules/inventory/inventory.routes.ts",
+        "line": 156
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/cutoffs",
+      "source": {
+        "file": "apps/api/src/modules/inventory/inventory.routes.ts",
+        "line": 49
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/discrepancy-cases",
+      "source": {
+        "file": "apps/api/src/modules/reconciliation/discrepancy-cases.routes.ts",
+        "line": 81
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/inventory/discrepancy-cases",
+      "source": {
+        "file": "apps/api/src/modules/reconciliation/discrepancy-cases.routes.ts",
+        "line": 145
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/discrepancy-cases/:id",
+      "source": {
+        "file": "apps/api/src/modules/reconciliation/discrepancy-cases.routes.ts",
+        "line": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/inventory/discrepancy-cases/:id/actions",
+      "source": {
+        "file": "apps/api/src/modules/reconciliation/discrepancy-cases.routes.ts",
+        "line": 188
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/materials",
+      "source": {
+        "file": "apps/api/src/modules/inventory/inventory-catalog.routes.ts",
+        "line": 70
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/materials/:id",
+      "source": {
+        "file": "apps/api/src/modules/inventory/inventory-catalog.routes.ts",
+        "line": 71
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/metrics",
+      "source": {
+        "file": "apps/api/src/modules/metrics/metrics.routes.ts",
+        "line": 112
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/movements",
+      "source": {
+        "file": "apps/api/src/modules/inventory/inventory-catalog.routes.ts",
+        "line": 73
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/reconciliation",
+      "source": {
+        "file": "apps/api/src/modules/reconciliation/reconciliation.routes.ts",
+        "line": 55
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/reconciliation-revisions/:id",
+      "source": {
+        "file": "apps/api/src/modules/reconciliation/reconciliation.routes.ts",
+        "line": 198
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/reconciliations",
+      "source": {
+        "file": "apps/api/src/modules/reconciliation/reconciliation.routes.ts",
+        "line": 125
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/inventory/reconciliations",
+      "source": {
+        "file": "apps/api/src/modules/reconciliation/reconciliation.routes.ts",
+        "line": 106
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/reconciliations/:runId",
+      "source": {
+        "file": "apps/api/src/modules/reconciliation/reconciliation.routes.ts",
+        "line": 167
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/snapshots",
+      "source": {
+        "file": "apps/api/src/modules/inventory/inventory.routes.ts",
+        "line": 154
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/accounts",
+      "source": {
+        "file": "apps/api/src/auth/management.routes.ts",
+        "line": 78
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/management/accounts",
+      "source": {
+        "file": "apps/api/src/auth/management.routes.ts",
+        "line": 151
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/management/accounts/:id/access",
+      "source": {
+        "file": "apps/api/src/auth/management.routes.ts",
+        "line": 158
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/accounts/:id/permissions",
+      "source": {
+        "file": "apps/api/src/auth/management.routes.ts",
+        "line": 143
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/management/accounts/:id/permissions",
+      "source": {
+        "file": "apps/api/src/auth/management.routes.ts",
+        "line": 185
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/management/accounts/:id/reset",
+      "source": {
+        "file": "apps/api/src/auth/management.routes.ts",
+        "line": 176
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/accounts/:id/reset-target",
+      "source": {
+        "file": "apps/api/src/auth/management.routes.ts",
+        "line": 166
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/audit",
+      "source": {
+        "file": "apps/api/src/auth/management.routes.ts",
+        "line": 113
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/damage-reports/:id",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+        "line": 99
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/kpi-policies",
+      "source": {
+        "file": "apps/api/src/modules/analytics/kpi-policy.routes.ts",
+        "line": 78
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/management/kpi-policies",
+      "source": {
+        "file": "apps/api/src/modules/analytics/kpi-policy.routes.ts",
+        "line": 102
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/kpi-policies/:id",
+      "source": {
+        "file": "apps/api/src/modules/analytics/kpi-policy.routes.ts",
+        "line": 91
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/management/kpi-policies/:id/decision",
+      "source": {
+        "file": "apps/api/src/modules/analytics/kpi-policy.routes.ts",
+        "line": 132
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/reports",
+      "source": {
+        "file": "apps/api/src/modules/analytics/reports.routes.ts",
+        "line": 144
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/management/reports",
+      "source": {
+        "file": "apps/api/src/modules/analytics/reports.routes.ts",
+        "line": 106
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/reports/:id",
+      "source": {
+        "file": "apps/api/src/modules/analytics/reports.routes.ts",
+        "line": 162
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/reports/:id/export",
+      "source": {
+        "file": "apps/api/src/modules/analytics/reports.routes.ts",
+        "line": 171
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management/reports/preview",
+      "source": {
+        "file": "apps/api/src/modules/analytics/reports.routes.ts",
+        "line": 94
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/materials/work-orders",
+      "source": {
+        "file": "apps/api/src/modules/work-order/work-order.routes.ts",
+        "line": 33
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/notifications",
+      "source": {
+        "file": "apps/api/src/modules/notification/notification-inbox.routes.ts",
+        "line": 24
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/notifications/:id/read",
+      "source": {
+        "file": "apps/api/src/modules/notification/notification-inbox.routes.ts",
+        "line": 67
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/recommendations",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/recommendations.routes.ts",
+        "line": 35
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/recommendations",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/recommendations.routes.ts",
+        "line": 76
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/recommendations/:id",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/recommendations.routes.ts",
+        "line": 56
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/recommendations/:id/actions",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/recommendations.routes.ts",
+        "line": 100
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/supplier-cases",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/supplier-cases.routes.ts",
+        "line": 48
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/supplier-cases",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/supplier-cases.routes.ts",
+        "line": 118
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/supplier-cases/:id",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/supplier-cases.routes.ts",
+        "line": 79
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/supplier-cases/:id/actions",
+      "source": {
+        "file": "apps/api/src/modules/supplier-workflow/supplier-cases.routes.ts",
+        "line": 151
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/workflow/evidence",
+      "source": {
+        "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+        "line": 268
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/workflow/evidence",
+      "source": {
+        "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+        "line": 292
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/workflow/evidence/:evidenceId",
+      "source": {
+        "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+        "line": 318
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/workflow/evidence/:evidenceId/content",
+      "source": {
+        "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+        "line": 330
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "source": {
+        "file": "apps/api/src/routes/index.ts",
+        "line": 7
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/ready",
+      "source": {
+        "file": "apps/api/src/routes/index.ts",
+        "line": 8
+      }
+    }
+  ],
+  "contractSources": [
+    {
+      "file": "packages/contracts/src/analytics.ts",
+      "sha256": "7c3103e5f0cad9c035015f25f986eb17c16970aafb0cc650cc8e6c3fdb7613f4"
+    },
+    {
+      "file": "packages/contracts/src/api.ts",
+      "sha256": "1190a6354f8ba2b77606cb323480edb30f5bec4c24ce8ee31eb79c662487641f"
+    },
+    {
+      "file": "packages/contracts/src/auth.ts",
+      "sha256": "8fcea7deb1a52b7489b05e200bd4da8618a5262fa27fcd052fe7797de33e89fc"
+    },
+    {
+      "file": "packages/contracts/src/damage-oversight.ts",
+      "sha256": "74a8eacb5593ea355038eb9ce3e5604fbd65a7f887a2fd26bf149ffc2961a0b4"
+    },
+    {
+      "file": "packages/contracts/src/enums.ts",
+      "sha256": "10ff96263decafb8f16ab2c7eb1d6d832fcd82dd2381cde9a0aeb7d6ecf10621"
+    },
+    {
+      "file": "packages/contracts/src/foundation.ts",
+      "sha256": "e3df0420eb3ffa8bddfc8dd66dc4d91c9fbcd373e796b85a076968fe26e624d1"
+    },
+    {
+      "file": "packages/contracts/src/health.ts",
+      "sha256": "38baccac63683bfc09d2f31bbbd8b3bac37459bcf727d63891aa272c9d266ac8"
+    },
+    {
+      "file": "packages/contracts/src/import-quality.ts",
+      "sha256": "868b0c07aab9d8e94161076bee3d865338c91a56a2fd32530d332855fce649f5"
+    },
+    {
+      "file": "packages/contracts/src/inbound.ts",
+      "sha256": "ba86bff5c22f46de96dbf18a05373783b6cac332fca4d26471178276fdfbcb25"
+    },
+    {
+      "file": "packages/contracts/src/index.ts",
+      "sha256": "852e44c42ee54b2a67d27b6638ecd56707d8dffc8f0a705a3102aa91aeb7f1f7"
+    },
+    {
+      "file": "packages/contracts/src/workflow-evidence.ts",
+      "sha256": "86970e5211431c554d38ca7586fe08014b1860d51e0ffb4bde288a841e569203"
+    }
+  ],
+  "validationSources": [
+    {
+      "file": "apps/api/src/app.ts",
+      "sha256": "bfda8ff95c5c39c1df6a48b7d2ce655acbe6d17c04b9d79ab8670752f7859d35"
+    },
+    {
+      "file": "apps/api/src/audit/audit.repository.ts",
+      "sha256": "5ebc4b520fb1ea4b503e0366ff2dfff5ffdf9003736b2bd75d94bfbc066f2983"
+    },
+    {
+      "file": "apps/api/src/auth/account-access.ts",
+      "sha256": "103fc485bef810a9de2d04cd92ce4d95226fbde2f26b3bedd11d10503f80775e"
+    },
+    {
+      "file": "apps/api/src/auth/auth.routes.ts",
+      "sha256": "d4c0717cb061eb2f3c8ae77e4625dd51b5186d3da5901c66000dfda8fdad9f7c"
+    },
+    {
+      "file": "apps/api/src/auth/management.routes.ts",
+      "sha256": "32ee2c0adb5f46ed76683f78db622e8414827ab5cdace7d20b2aca1394c77be2"
+    },
+    {
+      "file": "apps/api/src/auth/scoped-permissions.ts",
+      "sha256": "940f049f42a2590d76a427a621f9ba58229e07e09b2242de95ff0346053c5e8a"
+    },
+    {
+      "file": "apps/api/src/config/env.ts",
+      "sha256": "cded437a6983b8326cebd3de2c3bd8bf85b8c69c771e29c95fa609d8ce3845d3"
+    },
+    {
+      "file": "apps/api/src/errors/app-error.ts",
+      "sha256": "ee6b2aeb85e1b6a9b82225e62e219b7afd644eed6fd5ab398b06d70e62c01639"
+    },
+    {
+      "file": "apps/api/src/middleware/error-handler.ts",
+      "sha256": "98989329d3ffe52471895efd42b5c17d309440a65ec1e78a3e4b13d324303951"
+    },
+    {
+      "file": "apps/api/src/modules/analytics/analytics-read.ts",
+      "sha256": "97397616e84d1d393b35464063e752d1ead94d8bd02aa92cc92b5702e4a7ac7c"
+    },
+    {
+      "file": "apps/api/src/modules/analytics/kpi-policy.routes.ts",
+      "sha256": "f7d58cee36dc2cb3018f42e6482e520a50d96a920923671f55e5351c279eb3ad"
+    },
+    {
+      "file": "apps/api/src/modules/analytics/reports.routes.ts",
+      "sha256": "28dbf78c184e8c273d282cad2fcd6d557108f453a78ecefacb719154843c8d09"
+    },
+    {
+      "file": "apps/api/src/modules/audit/audit.routes.ts",
+      "sha256": "e186e7ec1c205369a023b2f34fb0c7de194ea67b284ee0c596ff287b7f4f81ab"
+    },
+    {
+      "file": "apps/api/src/modules/corrections/corrections.routes.ts",
+      "sha256": "8ffce81322b8215248e0a94b5b36f2d9d214d4f80c32abd59ab7b2603d903cd6"
+    },
+    {
+      "file": "apps/api/src/modules/corrections/corrections.service.ts",
+      "sha256": "9623ca1844ba25caf38ddf2f99e44f61adcdc548186c758a17e713ae7247631e"
+    },
+    {
+      "file": "apps/api/src/modules/evidence/damage-oversight-associations.ts",
+      "sha256": "1c655c843b2f7940c4104b28730f6426fc44c60c0971fe5bf2a1cb7e51c9b023"
+    },
+    {
+      "file": "apps/api/src/modules/evidence/evidence-jobs.ts",
+      "sha256": "d395a595892f5e497d28f3ef5fe82231f93ac905303ea53bcafe941f9b8a2a5c"
+    },
+    {
+      "file": "apps/api/src/modules/evidence/evidence-policy.ts",
+      "sha256": "3354c33eb341f0365538854bb95068447f913a598a9c54b6675e7d74a7402194"
+    },
+    {
+      "file": "apps/api/src/modules/evidence/evidence.routes.ts",
+      "sha256": "a1357194f1c54041de4b894adef8f93fb0cd51f838b63493005972a67209e9bd"
+    },
+    {
+      "file": "apps/api/src/modules/evidence/workflow-evidence.ts",
+      "sha256": "b0a299f765e5daf95a928e9df63b94615e0ae0623bd700daef295ae8cfbab210"
+    },
+    {
+      "file": "apps/api/src/modules/exception/inbound-exception.routes.ts",
+      "sha256": "61346cfe5c971428f756583be187cac3c7c2c32d253531b51faa51b223616fff"
+    },
+    {
+      "file": "apps/api/src/modules/import-validation/normalized-row-schemas.ts",
+      "sha256": "6177bafe790aa65f94abc7bef04142c5c1ce226e7b48a039493733b9bb0db6e4"
+    },
+    {
+      "file": "apps/api/src/modules/import-validation/stock-components.ts",
+      "sha256": "3cbe8166a921e04fe6ff31189775bd4d2477c0a1c17f9a8de6401336c51efa53"
+    },
+    {
+      "file": "apps/api/src/modules/imports/fixture-source-adapter.ts",
+      "sha256": "5286e3493341c32b1e155c1dd0f67942596b9d3b78639620da865bcbe9f21163"
+    },
+    {
+      "file": "apps/api/src/modules/imports/imports.routes.ts",
+      "sha256": "8cef70c4cee0e7d309fef2a6ebc3743e607b6e46eba0c64f6ec38b261cdac826"
+    },
+    {
+      "file": "apps/api/src/modules/imports/staging-contract.ts",
+      "sha256": "c343d51359c350b83ecff6a1fe5454cf83676efea2cef432d2e755eee80f4e37"
+    },
+    {
+      "file": "apps/api/src/modules/inbound/inbound-order-read.ts",
+      "sha256": "279c5e174463d218809144dfa5a831804031da811c0ab4eb880c1e6f268b6ad1"
+    },
+    {
+      "file": "apps/api/src/modules/inbound/inbound.routes.ts",
+      "sha256": "ed94bcf931435b6ad403e6d63b0bb0c88678527abd68d5664709ac82a49ed548"
+    },
+    {
+      "file": "apps/api/src/modules/inventory/inventory-basis.ts",
+      "sha256": "b0161f8529fe17606fca441d29de3c67442c53310d7526001a43df5c0001c744"
+    },
+    {
+      "file": "apps/api/src/modules/inventory/inventory-catalog.routes.ts",
+      "sha256": "242dc37c03cc5ff1004b0841c38ddadf0f045b77b34ded1b6582c5d7249e130e"
+    },
+    {
+      "file": "apps/api/src/modules/inventory/inventory.routes.ts",
+      "sha256": "f1454fb3ba9a7d266a21c7891e66296276dac628f9d181e3e9b45d371bb31a7e"
+    },
+    {
+      "file": "apps/api/src/modules/metrics/metrics.routes.ts",
+      "sha256": "d07845ed4955b1e040f84c4bbea6c4fac418343b9cc88c01ccc9e978c69cab51"
+    },
+    {
+      "file": "apps/api/src/modules/notification/inbound-notification.routes.ts",
+      "sha256": "1eb41cc1fc12a3deedce0d2eb29e8d85b23503439145324a1a2b38655374c0a4"
+    },
+    {
+      "file": "apps/api/src/modules/notification/notification-inbox.routes.ts",
+      "sha256": "4a240e2c587c94437859f5f10a25672ee22d53cae9972db637a130eee1c494b7"
+    },
+    {
+      "file": "apps/api/src/modules/reconciliation/discrepancy-cases.routes.ts",
+      "sha256": "f481054b75c8e9bb036ce42b5312b86ef86ccd4f9622c7849432211f393cf314"
+    },
+    {
+      "file": "apps/api/src/modules/reconciliation/reconciliation.routes.ts",
+      "sha256": "b53380cce74e9e70831ed005ce695b73a066a70cc4edaf3b278d4ee35fbc3453"
+    },
+    {
+      "file": "apps/api/src/modules/supplier-workflow/damage-oversight.ts",
+      "sha256": "88fdb096b81d37fa047fe19280a8e04ab53d7a8772cb7bc250a9cf6140afa067"
+    },
+    {
+      "file": "apps/api/src/modules/supplier-workflow/damage.routes.ts",
+      "sha256": "fc18b1af27be40abeb79c47f267c7b2478307c93e755310c8399f683e9677ad3"
+    },
+    {
+      "file": "apps/api/src/modules/supplier-workflow/recommendations.routes.ts",
+      "sha256": "b525bb6228af576b755c31e416a3d145882995a009c685faf7afc04944a8c298"
+    },
+    {
+      "file": "apps/api/src/modules/supplier-workflow/supplier-cases.routes.ts",
+      "sha256": "71716029a06d958025442929ec19dae26762914b9e98c5a7f065eb9d67b3855a"
+    },
+    {
+      "file": "apps/api/src/modules/supplier-workflow/workflow.ts",
+      "sha256": "69f83fdfdf9d1c1e6a8dea3fbdd357676adb3a012397be35eafc41e16f788477"
+    },
+    {
+      "file": "apps/api/src/modules/work-order/work-order.routes.ts",
+      "sha256": "474fa7a13c47fdaa6f2c87ae9f7b9d11f9ce4ded913899425185d23370764d2f"
+    },
+    {
+      "file": "apps/api/src/shared/cursor.ts",
+      "sha256": "3e032d24c7054e1bbf8397ba7eb97deb5c425fc3379fbb84a0d7fdb991c45e0b"
+    },
+    {
+      "file": "apps/api/src/shared/identifiers.ts",
+      "sha256": "8d8f1c37fb9c4c36ca54130432d7b6427e9753cdfa965b3595cc16e0e814ea6b"
+    }
+  ],
+  "acceptanceScope": "UJI",
+  "gateEvidence": {
+    "manifestSha256": "7d3dfeaf62c2f7ae411500d202bd27998f3ee2d47bad630418d14b07c054ecff",
+    "gateLogSha256": "15384974e24fc115de74e977c09c048f672205c85164f5827e1cf15b493bb07b",
+    "exitSha256": "cb49a3a2d8567f24d7c39f20daaf045d622adc399da3aa3841ab71e77fc66b74",
+    "fullAuditSha256": "f1558d8ff3828b0d537326c290d2d3b3c4c62ccae2e96514d83eacde7aea000a",
+    "runtimeAuditSha256": "fc99b5da8d6e6e3923bd74320703521bf04967d5aa17d2fdb3914b859e913594",
+    "backendPathsSha256": "a1b793793e8c3d9e78385705ea9f3b5750e6fa12588501283352d6196ec5048d",
+    "restoreVerboseSha256": "3813e697dd93cd7619919004d41c8debd66559d0edf9002e8d621878f580063a",
+    "v2CatalogAndRestoreSha256": "2ce2bb64545fb5b17262a640f1bff6ef001b2d12a993f211f827f2f8e4c90b45",
+    "dryRunUjiSha256": "b497eceec95e7df2c0ecb79aa36b05b919894ad3ca8601d647ec8cc781ac45e6",
+    "dryRunActualSha256": "26056717c4cc9000290d4575519eb461afe3f622f96584df446989f690ad0ddc"
+  },
+  "previousCandidate": {
+    "fingerprint": "4c4169accafa736bc6991f411b5c50e8772a40f7db8756f4c464a11c147c03bc",
+    "scopePaths": 294,
+    "contractSha256": "16f6f5589eeaa8d261391c4712e699637f04ebc3b4f58b5cc541f2561cf675a1",
+    "schemaSha256": "854cbb31006dec008308dc73b319be7f7fd8a9f71521e7e10589e2bf1c4c5a40",
+    "gateEvidence": {
+      "manifestSha256": "7a7b43b723ef6a2e41c0f7f4f8c213b13fa9c68f5055f90463b074bed35e5be9",
+      "gateLogSha256": "7172f53befc831bf2f27a7b631c333d58d4a383ded0fbde17592e29a397fb483",
+      "exitSha256": "f61455d3fc3b2c090423266d9a8d3ec5cf1a56b5d0a3c0b33d8818566871beaa",
+      "fullAuditSha256": "f1558d8ff3828b0d537326c290d2d3b3c4c62ccae2e96514d83eacde7aea000a",
+      "runtimeAuditSha256": "fc99b5da8d6e6e3923bd74320703521bf04967d5aa17d2fdb3914b859e913594",
+      "backendPathsSha256": "df97d1b25499779fd188fb6a276eaaf0c29cc8c1421841237600a75bffb34f53"
+    },
+    "previousCandidate": {
+      "fingerprint": "d90d27c9e386ee9e823a5c6a6296c78d9f4c9845135129469dc70f47737250ff",
+      "scopePaths": 291,
+      "contractSha256": "097456980f36e40960323074fed5f4fa25339afa9d5bdf095a0665c424dfaa87",
+      "schemaSha256": "855205cb958f2a37af5debf9a8d425939b450835f8e4036d651a7b0d4dc936b5",
+      "gateEvidence": {
+        "manifestSha256": "61520074264f060c54638680d93e815ac3fb7c3f9b1b514e55e4639008b3e4c8",
+        "gateLogSha256": "ee015d146d9fa5db46aee7c912f2d3018a4391ab7b24a8f2c69723a932221da7",
+        "runtimeAuditSha256": "fc99b5da8d6e6e3923bd74320703521bf04967d5aa17d2fdb3914b859e913594"
+      }
+    }
+  },
+  "phase09rExtensions": {
+    "correctionSource": {
+      "method": "GET",
+      "path": "/api/v1/corrections/sources/:batchId/rows/:rowId",
+      "query": [
+        "warehouse_id",
+        "mode"
+      ],
+      "roles": [
+        "PURCHASING"
+      ],
+      "mode": "UJI",
+      "authorization": "Current warehouse scope, owner of the committed EXPECTED/COMMITMENT batch, exact row and current inbound target.",
+      "responseDto": "CommittedCorrectionSourceDto",
+      "submitWith": "POST /api/v1/corrections"
+    },
+    "workflowEvidence": {
+      "basePath": "/api/v1/workflow/evidence",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "objectPaths": [
+        "/:evidenceId",
+        "/:evidenceId/content"
+      ],
+      "scopeQuery": [
+        "warehouse_id",
+        "mode",
+        "case_id XOR recommendation_id"
+      ],
+      "mode": "UJI",
+      "uploadRole": "PURCHASING",
+      "multipartField": "file",
+      "requestHeaders": [
+        "Origin",
+        "X-CSRF-Token",
+        "Idempotency-Key"
+      ],
+      "uploadStatuses": [
+        201,
+        202
+      ],
+      "permissions": {
+        "supplierCase": "case.supplier_follow_up",
+        "recommendation": "recommendation.respond",
+        "physicalRead": "supplier.case.verify_physical",
+        "evaluationRead": "supplier.case.verify_evaluation",
+        "damageRead": "damage.verify",
+        "recommendationRead": "recommendation.verify"
+      },
+      "responseDtos": [
+        "WorkflowEvidenceDto",
+        "WorkflowEvidencePageDto"
+      ],
+      "requiredAssociationState": "READY"
+    }
+  },
+  "phase09r2Extensions": {
+    "damageOversight": {
+      "method": "GET",
+      "path": "/api/v1/management/damage-reports/:id",
+      "role": "MANAGEMENT",
+      "grant": "damage.oversight.read",
+      "scope": [
+        "warehouse_id",
+        "mode=UJI",
+        "damage_report_id"
+      ],
+      "dto": "ManagementDamageOversightDto",
+      "evidenceAssociationDto": "DamageEvidenceAssociation",
+      "relatedCaseLink": "GET /api/v1/supplier-cases/:id adds damage_report_id only for Management with damage.oversight.read and a DAMAGE case.",
+      "evidence": "Existing workflow evidence list, metadata and content require the same grant and exact case_id. READY evidence must be linked to this case, report, verification or return and must target this case or its original receipt.",
+      "writeAccess": false
+    },
+    "resetTarget": {
+      "method": "GET",
+      "path": "/api/v1/management/accounts/:id/reset-target",
+      "role": "MANAGEMENT",
+      "grant": "account.reset",
+      "scope": [
+        "warehouse_id",
+        "mode=UJI",
+        "account_id"
+      ],
+      "dto": "AccountResetTargetDto",
+      "fields": [
+        "account_id",
+        "version"
+      ],
+      "authorizer": "Shared with POST /api/v1/management/accounts/:id/reset.",
+      "auditAction": "account.reset.target.read"
+    },
+    "kpiGovernance": {
+      "proposal": "POST /api/v1/management/kpi-policies requires proposal_reason, trimmed, 1–500 characters, no NUL.",
+      "history": "GET list and detail include proposal_reason (null for legacy), proposed_at, decision_reason, checker_id, decided_at and decision.",
+      "decisionSource": "supplier_kpi_policy_decisions.reason",
+      "grants": [
+        "kpi.config.propose",
+        "kpi.config.approve"
+      ],
+      "independentReview": true,
+      "changesScorecardCalculation": false
+    },
+    "taskPriority": {
+      "status": "SCOPE_DECISION_REQUIRED",
+      "uc": "UC-22",
+      "fr": [
+        "FR-39",
+        "FR-40"
+      ],
+      "pending": [
+        "values and ordering",
+        "who may set or change priority",
+        "null or approved legacy semantics"
+      ]
+    }
+  }
+}

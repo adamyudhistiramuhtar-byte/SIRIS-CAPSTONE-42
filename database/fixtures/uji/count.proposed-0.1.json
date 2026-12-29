@@ -12,7 +12,7 @@
     "kind": "COUNT",
     "warehouse_id": "00000000-0000-4000-8000-000000000001",
     "mode": "UJI",
-    "cutoff_id": "00000000-0000-4000-8000-000000000002",
+    "cutoff_id": "40000000-0000-4000-8000-000000000001",
     "source_name": "UJI-count.csv",
     "source_reference": "UJI-SRC-CNT-001",
     "contract_version": "proposed-0.1"

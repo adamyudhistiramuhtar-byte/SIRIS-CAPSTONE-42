@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { ApiClientError, apiClient } from '../shared/api/client';
+import { sessionStore } from '../shared/session/session-context';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
 import { router } from '../router';
 import expectedFixture from '../../../../database/fixtures/uji/expected.proposed-0.1.json';
@@ -113,62 +116,149 @@ describe('format tampilan', () => {
   });
 });
 
-const fixtureHistory = buildInboundHistory(expected, commitments);
+const warehouseId = '10000000-0000-4000-8000-000000000001';
+const asOf = '2026-11-13';
+const provenance = {
+  inbound_id: 'IN-A', source_ref: 'PO-42-LINE-1', material_code: 'MAT-01', supplier_code: 'SUP-01',
+  occurred_at_exact: '2026-11-10T01:00:00.123456Z', recorded_at: '2026-11-10T01:00:00Z',
+  expected_quantity: '100.000000', reference_uom: 'KG', requested_date: '2026-11-10',
+  source_batch_id: 'e-batch', source_row_id: 'e-line', received_quantity: null,
+};
+const expectedEvent = { ...provenance, event_id: 'E', event_type: 'EXPECTED', event_time_basis: 'REQUESTED_DATE' };
+const receipt = {
+  ...provenance, event_id: 'R8', event_ref: 'RCPT-8', event_type: 'RECEIVING', receipt_event_kind: 'RECEIPT',
+  receipt_status: 'SUPERSEDED', received_quantity: '8.000000', uom: 'KG',
+};
+const correction = {
+  ...receipt, event_id: 'R10', event_ref: 'RCPT-10', receipt_event_kind: 'CORRECTION',
+  receipt_status: 'ACTIVE', supersedes_event_ref: 'RCPT-8', received_quantity: '10.000000',
+};
+const assessment = {
+  lifecycle: 'OPEN', requested_date: provenance.requested_date, closing_at: null,
+  original_commitment: { promised_date: '2026-11-11', event_ref: 'COM-01' },
+  effective_commitment: { promised_date: '2026-11-13', event_ref: 'COM-02' },
+  time: { status: 'UNKNOWN', basis: 'UNAVAILABLE', physical_delivery_status: 'UNKNOWN', physical_delivery_at: null },
+  quantity: {
+    status: 'PENDING', progress: 'PARTIAL', expected_uom: 'KG',
+    observed_received_quantity: '40.000000', remaining_quantity: '60.000000', observed_by_uom: [],
+  },
+  source_coverage: 'UNKNOWN', data_quality: [],
+};
+
+async function openHistory() {
+  const views = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/inbound/history', name: 'inbound-history', component: InboundHistoryPage },
+    { path: '/inbound/import-receiving', name: 'inbound-import-receiving', component: InboundHistoryPage },
+  ] });
+  await views.push('/inbound/history');
+  const wrapper = mount(InboundHistoryPage, { global: { plugins: [views] } });
+  await flushPromises();
+  return wrapper;
+}
+
+function mockHistory(items: unknown[], expectedAssessment: unknown = assessment, cursor: string | null = null) {
+  return vi.spyOn(apiClient, 'get').mockImplementation(async (path) => ({
+    data: path === '/inbound/exceptions'
+      ? { items: expectedAssessment ? [{ inbound_id: provenance.inbound_id, assessment: expectedAssessment }] : [], next_cursor: null }
+      : { items, next_cursor: cursor, as_of: asOf },
+  }) as never);
+}
 
 describe('InboundHistoryPage', () => {
-  it('menampilkan judul UC-07, label UJI, dan tanpa aksi mengubah data', () => {
-    const wrapper = mount(InboundHistoryPage, { props: { history: fixtureHistory } });
-    expect(wrapper.text()).toContain('UC-07');
-    expect(wrapper.text()).toContain('Riwayat Inbound');
-    expect(wrapper.text()).toContain('Data simulasi (UJI), hanya lihat');
-    expect(wrapper.findAll('button')).toHaveLength(0);
-    expect(wrapper.find('input[type="file"]').exists()).toBe(false);
+  beforeEach(() => sessionStore.setAccount({
+    accountId: 'warehouse', role: 'WAREHOUSE', displayName: 'Warehouse',
+    warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+  }));
+  afterEach(() => { vi.restoreAllMocks(); sessionStore.clearAccount(); });
+
+  it('menampilkan kebutuhan dan kedua janji sebagai tanggal terpisah serta progres OPEN', async () => {
+    mockHistory([expectedEvent, {
+      ...provenance, event_id: 'COM1', event_ref: 'COM-01', event_type: 'INITIAL', promised_date: '2026-11-11',
+    }, {
+      ...provenance, event_id: 'COM2', event_ref: 'COM-02', event_type: 'CHANGE', promised_date: '2026-11-13',
+    }]);
+    const wrapper = await openHistory();
+    expect(wrapper.text()).toContain('Tanggal kebutuhan10 Nov 2026');
+    expect(wrapper.text()).toContain('Janji awal11 Nov 2026');
+    expect(wrapper.text()).toContain('Janji efektif13 Nov 2026');
+    expect(wrapper.text()).toContain('Perubahan janji');
+    expect(wrapper.text()).toContain('OPEN · Masih terbuka');
+    expect(wrapper.text()).toContain('Penerimaan aktif40 KG');
+    expect(wrapper.text()).toContain('Sisa sebanding60 KG');
+    expect(wrapper.text()).toContain('Diterima sebagian');
+    expect(wrapper.text()).not.toContain('SHORT');
+    expect(wrapper.get('a').attributes('href')).toBe('/inbound/import-receiving');
   });
 
-  it('memilih inbound pertama dan menampilkan tanggal kebutuhan terpisah dari janji saat ini', () => {
-    const wrapper = mount(InboundHistoryPage, { props: { history: fixtureHistory } });
-    expect(wrapper.get('[data-testid="requested-date"]').text()).toBe('10 Nov 2026');
-    expect(wrapper.get('[data-testid="current-promise"]').text()).toBe('13 Nov 2026');
+  it('menampilkan kedua receipt serta kuantitas aktif dan hasil FINAL yang diterbitkan API', async () => {
+    mockHistory([expectedEvent, receipt, correction, {
+      ...receipt, event_id: 'C', event_ref: 'CLOSE-EVENT', receipt_status: 'ACTIVE', is_closing: true,
+      received_quantity: '0.000000', closing_reference: 'CLOSE-42',
+    }], {
+      ...assessment, lifecycle: 'FINAL', closing_at: '2026-11-13T01:00:00Z',
+      time: { ...assessment.time, status: 'ON_TIME', basis: 'CLOSING_PROXY' },
+      quantity: { ...assessment.quantity, status: 'SHORT', observed_received_quantity: '10.000000', remaining_quantity: '90.000000' },
+    });
+    const wrapper = await openHistory();
+    expect(wrapper.text()).toContain('FINAL · Sudah ditutup');
+    expect(wrapper.text()).toContain('SHORT · Kurang');
+    expect(wrapper.text()).toContain('Penerimaan aktif10 KG');
+    expect(wrapper.text()).toContain('Kedatangan fisikBelum terverifikasi');
+    expect(wrapper.find('a').exists()).toBe(false);
     const rows = wrapper.findAll('tbody tr');
-    expect(rows).toHaveLength(2);
-    expect(rows[0].text()).toContain('UJI-COM-001');
-    expect(rows[0].text()).toContain('INITIAL');
-    expect(rows[0].text()).toContain('10 Nov 2026 08:00 (UTC+07:00)');
-    expect(rows[1].text()).toContain('UJI-COM-002');
-    expect(wrapper.findAll('tbody tr').filter((row) => row.text().includes('Janji saat ini'))).toHaveLength(1);
-    expect(rows[1].text()).toContain('Janji saat ini');
+    expect(rows[1].text()).toContain('RCPT-8');
+    expect(rows[1].text()).toContain('Digantikan oleh koreksi');
+    expect(rows[2].text()).toContain('Menggantikan RCPT-8');
+    expect(rows[2].text()).toContain('Aktif pada tanggal evaluasi');
+    expect(rows[3].text()).toContain('CLOSE-42');
+    expect(rows[2].get('time').attributes('datetime')).toBe(provenance.occurred_at_exact);
   });
 
-  it('inbound tanpa janji menampilkan keadaan kosong, bukan tanggal karangan', async () => {
-    const wrapper = mount(InboundHistoryPage, { props: { history: fixtureHistory } });
-    await wrapper.get('select').setValue('UJI-IN-002');
-    expect(wrapper.text()).toContain('Belum ada janji supplier untuk inbound ini.');
-    expect(wrapper.get('[data-testid="current-promise"]').text()).toBe('Belum ada janji');
-    expect(wrapper.get('[data-testid="requested-date"]').text()).toBe('11 Nov 2026');
-    expect(wrapper.find('table').exists()).toBe(false);
+  it('memisahkan dua line pada material yang sama dan mempertahankan janji yang belum tersedia', async () => {
+    mockHistory([expectedEvent, {
+      ...expectedEvent, event_id: 'E2', inbound_id: 'IN-B', source_ref: 'PO-42-LINE-2',
+    }]);
+    const wrapper = await openHistory();
+    expect(wrapper.findAll('option').map((item) => item.text())).toEqual([
+      'Pilih pesanan', 'PO-42-LINE-1 · MAT-01', 'PO-42-LINE-2 · MAT-01',
+    ]);
+    await wrapper.get('select').setValue('IN-B');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Detail pesanan PO-42-LINE-2');
+    expect(wrapper.text()).toContain('Janji efektifTidak tersedia');
+    expect(wrapper.text()).not.toContain('40 KG');
   });
 
-  it('memperingatkan urutan CHANGE tanpa INITIAL', () => {
-    const history = buildInboundHistory(
-      [EXPECTED_A],
-      [event('E1', 'CHANGE', '2026-11-12', '2026-11-10T08:00:00+07:00')],
-    );
-    const wrapper = mount(InboundHistoryPage, { props: { history } });
-    expect(wrapper.text()).toContain('Urutan janji tidak sah');
-    expect(wrapper.findAll('tbody tr')).toHaveLength(1);
+  it('mengirim cursor tanpa mengubahnya lalu memulai ulang pada as_of baru', async () => {
+    const get = mockHistory([expectedEvent], assessment, 'opaque.cursor/:==');
+    const wrapper = await openHistory();
+    await wrapper.findAll('button').find((button) => button.text().includes('halaman riwayat berikutnya'))!.trigger('click');
+    await flushPromises();
+    expect(get).toHaveBeenCalledWith('/inbound/history', expect.objectContaining({
+      params: expect.objectContaining({ cursor: 'opaque.cursor/:==' }),
+    }));
+    await wrapper.get('input[type=date]').setValue('2026-11-11');
+    await flushPromises();
+    expect(get).toHaveBeenCalledWith('/inbound/history', expect.objectContaining({
+      params: expect.objectContaining({ cursor: undefined, as_of: '2026-11-11' }),
+    }));
   });
 
-  it('memperingatkan event tanpa referensi dan menyebut kodenya', () => {
-    const orphan = negatives.find((item) => item.case_id === 'UJI-COM-NEG-02')!.normalized;
-    const history = buildInboundHistory(expected, [...commitments, orphan]);
-    const wrapper = mount(InboundHistoryPage, { props: { history } });
-    expect(wrapper.text()).toContain('MISSING_REFERENCE');
-    expect(wrapper.text()).toContain('UJI-COM-004');
+  it('menampilkan langkah pemulihan ketika cursor versi lama ditolak', async () => {
+    const get = mockHistory([expectedEvent], assessment, 'old');
+    const wrapper = await openHistory();
+    get.mockRejectedValueOnce(new ApiClientError(400, { code: 'INVALID_CURSOR', message: 'invalid', correlation_id: 'uji' }));
+    await wrapper.findAll('button').find((button) => button.text().includes('halaman riwayat berikutnya'))!.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[role=alert]').text()).toContain('Muat ulang riwayat dari awal');
   });
 
-  it('menampilkan keadaan kosong bila tidak ada inbound', () => {
-    const wrapper = mount(InboundHistoryPage, { props: { history: { entries: [], orphanEvents: [] } } });
-    expect(wrapper.text()).toContain('Belum ada data inbound untuk ditampilkan.');
+  it('menyediakan keadaan kosong UJI tanpa aksi mutasi', async () => {
+    mockHistory([]);
+    const wrapper = await openHistory();
+    expect(wrapper.text()).toContain('Data UJI');
+    expect(wrapper.text()).toContain('Belum ada data pesanan masuk untuk tanggal ini');
+    expect(wrapper.find('input[type="file"]').exists()).toBe(false);
     expect(wrapper.find('select').exists()).toBe(false);
   });
 

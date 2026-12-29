@@ -6,6 +6,7 @@ import {
   evaluateInboundExceptions,
   projectInboundException,
   summarizeInboundExceptions,
+  summarizeOperationalFindings,
   type CommitmentEventInput,
   type InboundExceptionInput,
   type ReceivingEventInput,
@@ -45,9 +46,11 @@ const toInput = (inbound: FixtureInbound): InboundExceptionInput => ({
   inbound_id: inbound.inbound_id,
   requested_date: inbound.requested_date,
   expected_quantity: inbound.expected_quantity,
+  expected_uom: inbound.uom,
   commitment_events: inbound.commitment_events,
-  receiving_events: inbound.receiving_events,
-  as_of: fixture.reference_date,
+  receiving_events: inbound.receiving_events.map((event) => ({ ...event, uom: inbound.uom })),
+  // The legacy fixture oracle includes final receipts through 20 November.
+  as_of: '2026-11-20',
 });
 
 describe('SRS-20 fixture exception.proposed-0.1', () => {
@@ -83,6 +86,13 @@ describe('SRS-20 fixture exception.proposed-0.1', () => {
   it('ringkasan per kategori menghitung inbound unik (AC-11)', () => {
     const evaluations = evaluateInboundExceptions(fixture.inbounds.map(toInput));
     expect(summarizeInboundExceptions(evaluations)).toEqual(fixture.expected_summary);
+  });
+
+  it('mengecualikan penutup yang belum terlihat pada reference date fixture', () => {
+    const evaluation = evaluateInboundException({ ...toInput(fixture.inbounds[3]), as_of: fixture.reference_date });
+    expect(evaluation.is_final).toBe(false);
+    expect(evaluation.final_exceptions).toEqual([]);
+    expect(evaluation.diagnostics.total_received).toBe('0.000000');
   });
 
   it('proyeksi API-06 hanya memuat empat field response', () => {
@@ -193,5 +203,107 @@ describe('SRS-20 validasi input evaluasi', () => {
     expect(() => evaluateInboundException({ ...input, as_of: 'bukan-tanggal' })).toThrow(
       InvalidInboundExceptionInputError,
     );
+  });
+});
+
+
+describe('Canonical inbound assessment', () => {
+  const input: InboundExceptionInput = {
+    inbound_id: 'uji-assessment',
+    requested_date: '2026-11-10',
+    expected_quantity: '100',
+    expected_uom: 'KG',
+    as_of: '2026-11-15',
+    commitment_events: [
+      { event_ref: 'INITIAL', event_type: 'INITIAL', promised_date: '2026-11-11', event_at: '2026-11-09T08:00:00+07:00' },
+      { event_ref: 'CHANGE', event_type: 'CHANGE', promised_date: '2026-11-13', event_at: '2026-11-11T08:00:00+07:00' },
+    ],
+    receiving_events: [],
+  };
+  const original: ReceivingEventInput = {
+    event_ref: 'A', received_quantity: '8', uom: 'KG', received_at: '2026-11-12T00:30:00+07:00',
+    is_closing: false, closing_reference: null,
+  };
+  const replacement = (ref: string, supersedes: string, quantity: string, date: string): ReceivingEventInput => ({
+    ...original, event_ref: ref, received_quantity: quantity, supersedes_event_ref: supersedes, correction_event_at: date,
+  });
+  const closing: ReceivingEventInput = {
+    ...original, event_ref: 'CLOSE', received_quantity: '0', received_at: '2026-11-15T00:00:00+07:00',
+    is_closing: true, closing_reference: 'UJI-CLOSE',
+  };
+
+  it('mempertahankan original dan memilih effective berdasarkan batas waktu exact', () => {
+    const evaluation = evaluateInboundException({ ...input, as_of: '2026-11-10' });
+    expect(evaluation.assessment).toMatchObject({
+      requested_date: '2026-11-10',
+      original_commitment: { event_ref: 'INITIAL' }, effective_commitment: { event_ref: 'INITIAL' },
+      quantity: { status: 'UNKNOWN', observed_received_quantity: '0.000000', remaining_quantity: null },
+    });
+    const later = evaluateInboundException(input);
+    expect(later.assessment).toMatchObject({ original_commitment: { event_ref: 'INITIAL' }, effective_commitment: { event_ref: 'CHANGE' } });
+  });
+
+  it('menggunakan receipt aktif dalam chain koreksi tanpa menjumlahkan histori', () => {
+    const events = [
+      replacement('C', 'B', '11.5', '2026-11-14T23:59:59.999999+07:00'),
+      original,
+      replacement('B', 'A', '10', '2026-11-13T00:00:00.000000+07:00'),
+    ];
+    for (const [asOf, quantity, active] of [
+      ['2026-11-12', '8.000000', 'A'], ['2026-11-13', '10.000000', 'B'], ['2026-11-14', '11.500000', 'C'],
+    ]) {
+      expect(evaluateInboundException({ ...input, as_of: asOf, receiving_events: events }).assessment)
+        .toMatchObject({ active_receipt_refs: [active], quantity: { observed_received_quantity: quantity, progress: 'PARTIAL' } });
+    }
+  });
+
+  it('tidak menilai OPEN 40 dari 100 sebagai final SHORT', () => {
+    const evaluation = evaluateInboundException({ ...input, receiving_events: [{ ...original, received_quantity: '40' }] });
+    expect(evaluation.final_exceptions).toEqual([]);
+    expect(evaluation.assessment).toMatchObject({
+      lifecycle: 'OPEN',
+      quantity: { status: 'PENDING', observed_received_quantity: '40.000000', remaining_quantity: '60.000000', progress: 'PARTIAL' },
+    });
+  });
+
+  it('memisahkan FINAL SHORT dan proxy keterlambatan serta menghitung union distinct', () => {
+    const record = evaluateInboundException({ ...input, receiving_events: [{ ...original, received_quantity: '40' }, closing] });
+    expect(record.assessment).toMatchObject({
+      lifecycle: 'FINAL', quantity: { status: 'SHORT', observed_received_quantity: '40.000000' },
+      time: { status: 'LATE', basis: 'CLOSING_PROXY', physical_delivery_at: null },
+    });
+    expect(record.assessment.quantity.last_observed_receipt_at).toBe(original.received_at);
+    expect(record.assessment.closing_at).toBe(closing.received_at);
+    expect(summarizeOperationalFindings([record, record])).toMatchObject({
+      operational_exception_count: 1, time_exception_count: 1, quantity_exception_count: 1,
+    });
+  });
+
+  it('menampilkan time exception walau receipt berbeda UOM', () => {
+    const record = evaluateInboundException({ ...input, receiving_events: [{ ...original, uom: 'PCS' }, closing] });
+    expect(record.final_exceptions).toEqual(['delivery delay']);
+    expect(record.assessment.quantity).toMatchObject({
+      status: 'NOT_COMPARABLE', observed_received_quantity: null, variance: null,
+      observed_by_uom: [{ uom: 'PCS', quantity: '8.000000' }, { uom: 'KG', quantity: '0.000000' }],
+    });
+    expect(summarizeOperationalFindings([record])).toEqual({
+      operational_exception_count: 1, time_exception_count: 1, quantity_exception_count: 0, not_comparable_count: 1,
+      data_quality_inbound_count: 1,
+    });
+  });
+
+  it('tidak mengasumsikan UOM referensi untuk receipt tanpa unit', () => {
+    const record = evaluateInboundException({ ...input, receiving_events: [{ ...original, uom: undefined }] });
+    expect(record.assessment.quantity).toMatchObject({
+      status: 'NOT_COMPARABLE', observed_received_quantity: null, variance: null,
+      observed_by_uom: [{ uom: null, quantity: '8.000000' }],
+    });
+  });
+
+  it('menjaga closing tanpa komitmen sebagai penilaian waktu UNKNOWN', () => {
+    const record = evaluateInboundException({ ...input, commitment_events: [], receiving_events: [closing] });
+    expect(record.assessment.time.status).toBe('UNKNOWN');
+    expect(record.assessment.data_quality).toContain('MISSING_COMMITMENT');
+    expect(record.final_exceptions).not.toContain('delivery delay');
   });
 });

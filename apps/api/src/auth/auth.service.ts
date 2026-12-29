@@ -30,9 +30,10 @@ export class AuthService {
       tokenHash: sha256(token),
       csrfHash: sha256(csrf),
       expiresAt,
+      accessChangedAt: user.accessChangedAt,
     });
     const session = await this.repository.findSession(sha256(token));
-    if (!session) throw new Error('Sesi tidak dapat dibaca setelah dibuat.');
+    if (!session) throw new UnauthorizedError();
     return { token, csrf, session };
   }
 

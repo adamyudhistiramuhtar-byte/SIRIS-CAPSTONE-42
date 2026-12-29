@@ -11,9 +11,10 @@
  * - I-REPEAT tidak dihitung (definisi periode tidak ditemukan).
  * Log hanya menerima { code, correlation_id }. Objek error tidak pernah dicetak.
  */
-import { computeExactCover, type ExactCoverResult } from './exact-cover.js';
+import { computeExactCover, type ExactCoverResult, type RatioMetric } from './exact-cover.js';
 import { computeIVar, type IVarLineInput, type IVarRunResult } from './i-var.js';
 import { selectLatestCommitted, type RunSummary } from './latest-run.js';
+import { computeRepeat } from './repeat.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -68,10 +69,23 @@ export interface MetricsGroupResult {
   exact_cover: ExactCoverResult | null;
 }
 
+export interface SummaryRatio extends RatioMetric {
+  /** Jumlah cutoff eligible yang menyumbang numerator/denominator. */
+  eligible_cutoffs: number;
+}
+
+export interface MetricsSummary {
+  i_exact: SummaryRatio;
+  i_cover: SummaryRatio;
+  i_repeat: ReturnType<typeof computeRepeat>;
+}
+
 export interface MetricsResult {
   warehouse_id: string;
   mode: 'ACTUAL' | 'UJI';
+  rule_version: string;
   groups: MetricsGroupResult[];
+  summary: MetricsSummary;
 }
 
 function assertFilter(filter: MetricsFilter): void {
@@ -144,6 +158,33 @@ export class InventoryMetricsService {
       }
       groups.push({ ...base, i_var: iVar.runs[0], exact_cover: exactCover.result });
     }
-    return { warehouse_id: filter.warehouse_id, mode: filter.mode, groups };
+    return { warehouse_id: filter.warehouse_id, mode: filter.mode, rule_version: filter.rule_version, groups, summary: buildSummary(groups) };
   }
+}
+
+function ratio(numerator: number, denominator: number, eligibleCutoffs: number): SummaryRatio {
+  return denominator === 0
+    ? { numerator, denominator, percent: null, insufficient_data: true, eligible_cutoffs: eligibleCutoffs }
+    : { numerator, denominator, percent: (numerator * 100) / denominator, insufficient_data: false, eligible_cutoffs: eligibleCutoffs };
+}
+
+function buildSummary(groups: MetricsGroupResult[]): MetricsSummary {
+  let exactNumerator = 0;
+  let exactDenominator = 0;
+  let coverNumerator = 0;
+  let coverDenominator = 0;
+  let eligibleCutoffs = 0;
+  for (const group of groups) {
+    if (!group.exact_cover) continue;
+    eligibleCutoffs += 1;
+    exactNumerator += group.exact_cover.i_exact.numerator;
+    exactDenominator += group.exact_cover.i_exact.denominator;
+    coverNumerator += group.exact_cover.i_cover.numerator;
+    coverDenominator += group.exact_cover.i_cover.denominator;
+  }
+  return {
+    i_exact: ratio(exactNumerator, exactDenominator, eligibleCutoffs),
+    i_cover: ratio(coverNumerator, coverDenominator, eligibleCutoffs),
+    i_repeat: computeRepeat(groups.map((group) => ({ cutoff_id: group.cutoff_id, i_var: group.i_var }))),
+  };
 }

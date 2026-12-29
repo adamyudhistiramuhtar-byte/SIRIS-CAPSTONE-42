@@ -1,3 +1,4 @@
+import { parseQuantity, formatQuantity } from '../../shared/quantity.js';
 /**
  * I-VAR per pasangan valid (SRS-32, UC-14). Fungsi murni tanpa DB, I/O, jam, atau acak.
  *
@@ -12,7 +13,7 @@
 export const I_VAR_RULE_VERSION = 'uji-i-var/proposed-0.1';
 
 export type ReconciliationStatus =
-  'MATCHED' | 'DISCREPANCY' | 'COUNT_MISSING' | 'NOT_COUNTED' | 'STOCK_MISSING' | 'UOM_MISMATCH';
+  'MATCHED' | 'DISCREPANCY' | 'COUNT_MISSING' | 'NOT_COUNTED' | 'STOCK_MISSING' | 'UOM_MISMATCH' | 'OUTSIDE_COUNT_POPULATION';
 
 /** Bentuk mengikuti DTO ReconciliationLine DOC-09 (PROPOSED). */
 export interface IVarLineInput {
@@ -68,26 +69,8 @@ const NONVALID_STATUSES = new Set<ReconciliationStatus>([
   'NOT_COUNTED',
   'STOCK_MISSING',
   'UOM_MISMATCH',
+  'OUTSIDE_COUNT_POPULATION',
 ]);
-const SCALE = 1_000_000n;
-const DECIMAL = /^(-?)(\d{1,14})(?:\.(\d{1,6}))?$/;
-
-function parseDecimal(value: unknown): bigint | null {
-  if (typeof value !== 'string') return null;
-  const match = DECIMAL.exec(value);
-  if (!match) return null;
-  const [, sign, whole, fraction = ''] = match;
-  const scaled = BigInt(whole) * SCALE + BigInt(fraction.padEnd(6, '0'));
-  return sign === '-' ? -scaled : scaled;
-}
-
-function formatDecimal(scaled: bigint): string {
-  const negative = scaled < 0n;
-  const absolute = negative ? -scaled : scaled;
-  const fraction = (absolute % SCALE).toString().padStart(6, '0');
-  return `${negative ? '-' : ''}${absolute / SCALE}.${fraction}`;
-}
-
 function isText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
@@ -110,9 +93,9 @@ function inconsistent(runId?: string, materialId?: string): Rejection {
  * sehingga hasil engine yang tidak konsisten tidak diteruskan sebagai metrik.
  */
 function validIVar(line: IVarLineInput): bigint | null {
-  const system = parseDecimal(line.system_quantity);
-  const physical = parseDecimal(line.physical_quantity);
-  const stored = parseDecimal(line.variance);
+  const system = parseQuantity(line.system_quantity);
+  const physical = parseQuantity(line.physical_quantity);
+  const stored = parseQuantity(line.variance, 21);
   if (system === null || physical === null || stored === null) return null;
   const difference = physical - system;
   if (difference !== stored) return null;
@@ -137,7 +120,7 @@ function computeRun(run: IVarRunInput): IVarRunResult | Rejection {
     if (VALID_STATUSES.has(line.status)) {
       const value = validIVar(line);
       if (value === null) return inconsistent(run.run_id, line.material_id);
-      items.push({ material_id: line.material_id, i_var: formatDecimal(value) });
+      items.push({ material_id: line.material_id, i_var: formatQuantity(value) });
     } else if (NONVALID_STATUSES.has(line.status)) {
       // Nonvalid wajib tanpa variance (BR-INV-05); variance terisi berarti data rusak.
       if (line.variance !== null) return inconsistent(run.run_id, line.material_id);

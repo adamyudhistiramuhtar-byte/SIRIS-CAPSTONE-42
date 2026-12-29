@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import type { UserRole } from '@siris/contracts';
-import { env } from '../config/env.js';
+import { allowsUjiAuthentication, env } from '../config/env.js';
 import { ForbiddenError, UnauthorizedError, AppError } from '../errors/app-error.js';
 import { AuthService, SESSION_COOKIE, CSRF_COOKIE } from './auth.service.js';
 import type { AuthRepository } from './auth.types.js';
@@ -46,19 +46,21 @@ export function assertTrustedOrigin(req: Request): void {
 }
 
 export function createRequireAuth(
-  repository: AuthRepository,
+  repository: AuthRepository | (() => AuthRepository),
   enabled = env.SIRIS_UJI_AUTH_ENABLED,
 ): RequestHandler {
-  const service = new AuthService(repository, env.SIRIS_SESSION_TTL_HOURS);
   return async (req, _res, next) => {
     try {
-      if (!enabled || env.NODE_ENV === 'production')
+      if (!enabled || !allowsUjiAuthentication)
         throw new AppError(
           503,
           'AUTH_DISABLED',
           'Autentikasi akun UJI tidak tersedia pada environment ini.',
         );
-      const { session } = await service.authenticate(readCookie(req, SESSION_COOKIE));
+      const token = readCookie(req, SESSION_COOKIE);
+      if (!token) throw new UnauthorizedError();
+      const service = new AuthService(typeof repository === 'function' ? repository() : repository, env.SIRIS_SESSION_TTL_HOURS);
+      const { session } = await service.authenticate(token);
       req.authContext = session;
       next();
     } catch (error) {
