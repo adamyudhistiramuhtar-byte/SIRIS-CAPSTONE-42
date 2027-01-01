@@ -289,7 +289,7 @@ try {
         PRODUCTION: ['/materials/work-orders'],
       }[role];
       for (const path of priorityPath) {
-        const name = records.find((record) => record.path === path || record.path === path + '/:id?').name;
+        const name = routes.find((record) => record.path === path || record.path === path + '/:id?').name;
         for (const size of ['tablet', 'mobile']) {
           await page.setViewportSize(viewport[size]);
           await capture(page, { role, route: path, name, state: 'reflow', size });
