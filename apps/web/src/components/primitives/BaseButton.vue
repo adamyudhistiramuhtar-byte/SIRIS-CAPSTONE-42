@@ -89,7 +89,7 @@ function onClick(event: MouseEvent) {
 </template>
 
 <style scoped>
-/* Bentuk Horizon: tinggi 2.25rem (sm 1.625rem, lg 2.75rem), sudut membulat penuh 1rem, padding 1rem,
+/* Bentuk Horizon: tinggi 2.25rem (sm 1.625rem, lg 2.75rem), sudut halus (radius-control), padding 1rem,
    label semibold tanpa letter-spacing. Warna tetap dari token SIRIS. */
 .siris-button {
   display: inline-grid;
@@ -100,7 +100,7 @@ function onClick(event: MouseEvent) {
   padding-block: 0;
   padding-inline: 1rem;
   border: var(--border-default) solid transparent;
-  border-radius: 1rem;
+  border-radius: var(--radius-control);
   font-family: var(--font-body);
   font-size: var(--type-label-size);
   line-height: var(--type-label-line-height);
@@ -160,8 +160,8 @@ function onClick(event: MouseEvent) {
 
 .siris-button--secondary {
   background-color: var(--color-bg-surface);
-  border-color: var(--color-accent-default);
-  color: var(--color-accent-default);
+  border-color: var(--color-border-default);
+  color: var(--color-fg-default);
 }
 
 .siris-button--tertiary {
@@ -181,7 +181,11 @@ function onClick(event: MouseEvent) {
     background-color: var(--button-primary-hover);
   }
 
-  .siris-button--secondary:hover:not([aria-disabled='true']),
+  .siris-button--secondary:hover:not([aria-disabled='true']) {
+    border-color: var(--color-accent-default);
+    color: var(--color-accent-default);
+  }
+
   .siris-button--tertiary:hover:not([aria-disabled='true']) {
     background-color: var(--color-bg-hover);
   }

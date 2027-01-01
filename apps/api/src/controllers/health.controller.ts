@@ -40,6 +40,19 @@ export async function getReadiness(req: Request, res: Response): Promise<void> {
             AND COALESCE(has_table_privilege(to_regclass('evidence_upload_jobs'), 'SELECT'),false) AS ready`,
       );
       ready = rows[0]?.ready === true;
+      if (ready && env.SIRIS_DEPLOYMENT_ENV === 'staging') {
+        const result = await getDbPool().query<{ ready: boolean }>(
+          `SELECT ready AND NOT EXISTS (
+             SELECT 1 FROM unnest($1::text[]) AS required(relation)
+             WHERE NOT COALESCE(has_table_privilege(to_regclass(relation), 'SELECT'), false)
+           ) AS ready FROM public.siris_staging_ready`,
+          [['workflow_outbox', 'workflow_delivery_attempts', 'notification_inbox', 'correction_recompute_jobs',
+            'supplier_kpi_policies', 'damage_reports', 'account_permission_grants', 'reconciliation_assessment_revisions']],
+        );
+        ready = result.rows[0]?.ready === true && env.SIRIS_UJI_AUTH_ENABLED &&
+          env.SIRIS_UJI_WORKFLOW_DELIVERY_ENABLED && env.SIRIS_UJI_IMPORT_MAX_BYTES > 0 &&
+          env.SIRIS_UJI_PREVIEW_TTL_SECONDS > 0;
+      }
       if (ready && env.SIRIS_UJI_AUTH_ENABLED) {
         const storage = configuredEvidenceStorage(env.PRIVATE_STORAGE_ROOT);
         ready = storage !== null;

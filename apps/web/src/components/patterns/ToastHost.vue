@@ -23,7 +23,7 @@ const variantClasses: Record<ToastVariant, { border: string; icon: string; bg: s
       <div
         v-for="toast in toastState.items"
         :key="toast.id"
-        class="pointer-events-auto w-full max-w-sm overflow-hidden rounded-xl border shadow-lg"
+        class="pointer-events-auto w-full max-w-sm overflow-hidden rounded-lg border shadow-lg"
         :class="[variantClasses[toast.variant].border, variantClasses[toast.variant].bg]"
         role="status"
         aria-live="polite"
@@ -55,7 +55,7 @@ const variantClasses: Record<ToastVariant, { border: string; icon: string; bg: s
             />
           </span>
           <div class="min-w-0 flex-1">
-            <p class="text-sm font-bold text-siris-ink">
+            <p class="text-sm font-semibold text-siris-ink">
               {{ toast.title }}
             </p>
             <p
@@ -67,7 +67,7 @@ const variantClasses: Record<ToastVariant, { border: string; icon: string; bg: s
           </div>
           <button
             type="button"
-            class="shrink-0 rounded-lg p-1 text-siris-ink hover:bg-siris-card focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
+            class="shrink-0 rounded-md p-1 text-siris-ink hover:bg-siris-card focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
             aria-label="Tutup notifikasi"
             @click="dismissToast(toast.id)"
           >

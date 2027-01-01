@@ -11,6 +11,7 @@ import { apiClient } from '../../shared/api/client';
 import { useScopedMutation } from '../../shared/composables/useWarehouseMutation';
 import { useScopedResource } from '../../shared/composables/useWarehouseResource';
 import { formatDateTime, shortId } from '../../shared/display/format';
+import { businessLabel } from '../../shared/display/business';
 import { CORRECTION_STATES, correctionChanges, correctionKind, correctionSnapshotRows, recomputeLabel } from '../../shared/display/warehouse';
 import { sessionStore } from '../../shared/session/session-context';
 
@@ -92,7 +93,7 @@ function cancel() {
           <div v-if="data.reviewed_at"><dt class="text-siris-muted">Keputusan Management</dt><dd>{{ formatDateTime(data.reviewed_at) }} · {{ shortId('USR', data.reviewed_by) }} · {{ data.review_reason }}</dd></div>
           <div v-if="data.cancelled_at"><dt class="text-siris-muted">Pembatalan</dt><dd>{{ formatDateTime(data.cancelled_at) }} · {{ data.cancellation_reason }}</dd></div>
           <div><dt class="text-siris-muted">Waktu efektif</dt><dd>{{ formatDateTime(data.effective_at) }}</dd></div>
-          <div><dt class="text-siris-muted">Perhitungan ulang</dt><dd>{{ recomputeLabel(data.recompute_status) }}<span v-if="data.recompute_failure_code"> · {{ data.recompute_failure_code }}</span></dd></div>
+          <div><dt class="text-siris-muted">Perhitungan ulang</dt><dd>{{ recomputeLabel(data.recompute_status) }}<span v-if="data.recompute_failure_code"> · {{ businessLabel(data.recompute_failure_code) }}</span></dd></div>
         </dl>
         <div class="flex flex-wrap gap-3">
           <BaseButton variant="secondary" :disabled="mutation.pending.value || mutation.unconfirmed.value" @click="mutation.reloadBasis(load)">Muat ulang status</BaseButton>
@@ -100,7 +101,13 @@ function cancel() {
         </div>
       </section>
       <ContentState v-if="data.recompute_status === 'PENDING' || data.recompute_status === 'FAILED'" state="stale"
-        message="Hasil turunan dapat masih menampilkan versi sebelumnya. Periksa kembali status perhitungan ulang." />
+        :message="data.recompute_status === 'PENDING'
+          ? 'Perhitungan masih berjalan. Muat ulang status untuk memeriksa hasil terbaru.'
+          : 'Perhitungan ulang berhenti. Periksa sumber dan revisi sebelum menggunakan hasil sebelumnya.'" />
+      <RouterLink v-if="data.recompute_status === 'FAILED' && ['STOCK', 'COUNT'].includes(data.kind) && sessionStore.hasPermission('reconciliation.write')"
+        class="inline-block font-medium text-siris-primary underline" :to="{ path: '/inventory/reconcile', query: { warehouse_id: warehouse } }">
+        Periksa pasangan stok dan hasil hitung
+      </RouterLink>
       <ChangeComparison :title="review ? 'Data Sebelum Koreksi dan Usulan Perubahan' : 'Perbandingan Nilai Sumber yang Tersimpan'" :changes="changes.slice(0, visible)" />
       <BaseButton v-if="changes.length > visible" variant="secondary" @click="visible += 100">Tampilkan perubahan berikutnya</BaseButton>
       <TableSection v-if="data.preview_issues.length" title="Catatan Validasi Sumber Pengganti">

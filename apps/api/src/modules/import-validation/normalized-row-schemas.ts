@@ -23,6 +23,7 @@ export const normalizedRowShapes = {
   COMMITMENT: z.object({ inbound_source_ref: sourceKey, event_ref: sourceKey, event_type: z.enum(['INITIAL', 'CHANGE']),
     promised_date: date, event_at: sourceInstant }).strict(),
   RECEIVING: z.object({ inbound_source_ref: sourceKey, event_ref: sourceKey, received_quantity: nonnegative, uom: sourceUom,
+    physical_delivery_ref: sourceKey.nullable().optional(),
     received_at: sourceInstant, is_closing: z.boolean(), closing_reference: sourceKey.nullable(),
     supersedes_event_ref: sourceKey.nullable().optional(), correction_event_at: sourceInstant.nullable().optional(),
     inspection: receiptInspection.optional() }).strict(),
@@ -34,6 +35,11 @@ export const normalizedRowSchemas = {
   RECEIVING: normalizedRowShapes.RECEIVING.superRefine((row, context) => {
     if (row.is_closing && !row.closing_reference) {
       context.addIssue({ code: 'custom', path: ['closing_reference'], message: 'Referensi final wajib tersedia.' });
+    }
+    if (row.physical_delivery_ref && (!row.is_closing || row.supersedes_event_ref || row.correction_event_at ||
+        parseQuantity(row.received_quantity) === 0n)) {
+      context.addIssue({ code: 'custom', path: ['physical_delivery_ref'],
+        message: 'Bukti kedatangan fisik hanya berlaku pada penerimaan final dengan jumlah positif.' });
     }
     if (!row.inspection) return;
     const inspected = parseQuantity(row.inspection.inspected_quantity);

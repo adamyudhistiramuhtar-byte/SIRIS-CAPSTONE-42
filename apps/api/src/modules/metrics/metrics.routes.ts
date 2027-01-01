@@ -100,7 +100,7 @@ export function createMetricsRouter(dependencies: MetricsRouterDependencies) {
           s_fill: computed.result.s_fill.slice(offset, offset + query.limit),
           source_status: loaded.source_status,
           rules_version: SUPPLIER_EVALUATION_VERSION, as_of: asOf,
-          completion_time_basis: computed.completion_time_basis, physical_delivery_status: 'UNKNOWN',
+          completion_time_basis: computed.completion_time_basis, physical_delivery_status: computed.completion_time_basis === 'DOCUMENTED_UJI' ? 'DOCUMENTED_UJI' : 'UNKNOWN',
           population: computed.population, metric_definitions: metricDefinitions('supplier'),
           inbound_facts: computed.facts.slice(offset, offset + query.limit),
           pagination: { page: query.page, limit: query.limit,
@@ -161,6 +161,6 @@ export function createMetricsRouter(dependencies: MetricsRouterDependencies) {
 }
 
 const INVENTORY_METRICS_OPEN_DECISIONS = [
-  'Populasi resmi I-COVER memerlukan definisi cakupan dari stakeholder.',
+  'Cakupan UJI memakai daftar material yang direncanakan saat impor hasil hitung.',
   'Periode baku I-REPEAT dan otoritas pemilihan sumber ACTUAL belum disahkan.',
 ];

@@ -68,12 +68,12 @@ function actorLabel(event: AdministrativeAuditDto) {
 <template>
   <section class="space-y-4">
     <div v-if="!editing && !creating" class="flex flex-wrap items-center gap-3">
-      <RouterLink to="/management/administration" class="text-sm font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Kembali ke Administrasi</RouterLink>
+      <RouterLink to="/management/administration" class="text-sm font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Kembali ke Administrasi</RouterLink>
       <BaseButton variant="secondary" :loading="loading" @click="load()">Muat ulang</BaseButton>
       <BaseButton v-if="accountsView && sessionStore.hasPermission('scope.manage', 'ADMINISTRATIVE')" variant="secondary"
         @click="openAccount()">Tambah akun</BaseButton>
     </div>
-    <p v-if="notice" role="status" class="rounded-lg border border-siris-success bg-siris-success-bg px-3 py-2.5 text-sm text-siris-success">{{ notice }}</p>
+    <p v-if="notice" role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-success bg-siris-success-bg px-4 py-3 text-sm text-siris-ink">{{ notice }}</p>
     <div v-if="accountsView && (editing || creating)" ref="editor" tabindex="-1">
       <ManagedAccountActions :key="editing?.account_id ?? 'new'" :account="editing" :create="creating"
         @changed="changed" @close="closeAccount" />
@@ -85,7 +85,7 @@ function actorLabel(event: AdministrativeAuditDto) {
         <template v-if="accountsView" #filters>
           <label class="grid max-w-sm gap-1 text-sm font-semibold">Cari di daftar akun
             <input ref="searchInput" v-model="search" type="search" placeholder="Nama atau nama pengguna"
-              class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary font-normal">
+              class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary font-normal">
           </label>
         </template>
         <template #head>
@@ -110,7 +110,7 @@ function actorLabel(event: AdministrativeAuditDto) {
         </template>
         <template v-else>
           <tr v-for="event in events" :key="event.id">
-            <th scope="row" class="p-2 sm:p-3">{{ formatDateTime(event.created_at) }}
+            <th scope="row" class="whitespace-nowrap p-2 sm:p-3">{{ formatDateTime(event.created_at) }}
               <span class="block font-normal">{{ actorLabel(event) }}</span></th><td class="p-2 sm:p-3">{{ actionLabel(event.action) }}</td>
             <td class="p-2 sm:p-3">{{ outcomeLabel(event.outcome) }}</td>
             <td class="p-2 sm:p-3"><details>

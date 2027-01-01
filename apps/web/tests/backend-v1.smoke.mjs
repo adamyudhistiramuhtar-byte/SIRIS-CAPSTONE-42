@@ -812,9 +812,12 @@ try {
   await oldReadFinished;
   assert.equal(await uploadRow.count(), 0);
   await captureSmoke(page, 'WAREHOUSE', 'S-71', 'evidence', 'scope-changed', warehouseOther);
+  await page.waitForLoadState('networkidle');
+  const revoked = page.waitForResponse(response => response.status() === 401);
   await db.query(`UPDATE auth_sessions SET revoked_at=CURRENT_TIMESTAMP
     WHERE user_id=(SELECT id FROM users WHERE username=$1)`, [process.env.SIRIS_UJI_WAREHOUSE_USERNAME]);
   await button('Muat ulang').click();
+  await revoked;
   await page.waitForURL(/\/login(?:\?|$)/, { waitUntil: 'domcontentloaded' });
   await captureSmoke(page, 'WAREHOUSE', 'S-01', 'login', 'session-revoked', warehouseOther);
   if (exportDirectory) {

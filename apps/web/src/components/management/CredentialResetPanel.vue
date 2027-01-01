@@ -80,28 +80,28 @@ function resetCredential() {
 </script>
 
 <template>
-  <section v-if="canReset" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
-    <h2 v-if="!accountId" class="text-lg font-bold text-siris-ink">Reset kata sandi</h2>
+  <section v-if="canReset" class="space-y-3 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
+    <h2 v-if="!accountId" class="text-lg font-semibold text-siris-ink">Reset kata sandi</h2>
     <form v-if="!accountId" class="flex flex-wrap items-end gap-3" @submit.prevent="selectTarget">
       <label class="grid gap-1 text-sm text-siris-ink">Rujukan akun
-        <input v-model.trim="input" required maxlength="36" placeholder="Tempel rujukan dari pengelola" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" :disabled="busy">
+        <input v-model.trim="input" required maxlength="36" placeholder="Tempel rujukan dari pengelola" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" :disabled="busy">
       </label>
       <BaseButton type="submit" variant="secondary" :loading="basis.loading.value" :disabled="busy">Periksa akun</BaseButton>
     </form>
     <ContentState v-if="confirmedTarget && basis.loading.value" state="loading" message="Memeriksa akun…" />
     <ContentState v-if="confirmedTarget && basis.error.value" state="error" :message="basis.error.value" retry-label="Periksa kembali akun" @retry="refreshBasis" />
-    <p v-if="completedVersion !== null && confirmedTarget" role="status" class="rounded-lg border border-siris-success bg-siris-success-bg px-3 py-2.5 text-sm text-siris-success">Kata sandi berhasil direset. Semua sesi aktif akun telah ditutup.</p>
+    <p v-if="completedVersion !== null && confirmedTarget" role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-success bg-siris-success-bg px-4 py-3 text-sm text-siris-ink">Kata sandi berhasil direset. Semua sesi aktif akun telah ditutup.</p>
     <form v-else-if="basis.data.value && basis.data.value.account_id === target && confirmedTarget && !mutation.stale.value" class="space-y-2" @submit.prevent="resetCredential">
       <p v-if="!accountId" class="text-sm">Akun diperiksa · {{ shortId('Akun', basis.data.value.account_id) }}</p>
       <label class="grid gap-1 text-sm text-siris-ink">Kode reset dari pengelola
-        <input v-model="verifier" required type="password" autocomplete="off" maxlength="255" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" :disabled="busy || disabled">
+        <input v-model="verifier" required type="password" autocomplete="off" maxlength="255" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" :disabled="busy || disabled">
       </label>
       <BaseButton type="submit" :disabled="busy || disabled">Reset kata sandi</BaseButton>
     </form>
     <ContentState v-if="confirmedTarget && mutation.stale.value" state="stale" message="Akses akun sudah berubah. Periksa kembali sebelum mencoba lagi."
       retry-label="Periksa kembali akun" @retry="refreshBasis" />
     <BaseButton v-if="completedVersion !== null && accountId" variant="tertiary" :disabled="disabled" @click="refreshBasis">Reset lagi</BaseButton>
-    <p v-if="formError" role="alert" class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger">{{ formError }}</p>
+    <p v-if="formError" role="alert" class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink">{{ formError }}</p>
     <MutationFeedback :error="mutation.error.value" :stale="false" :pending="mutation.pending.value" :unconfirmed="mutation.unconfirmed.value" @retry="mutation.retry" />
   </section>
 </template>

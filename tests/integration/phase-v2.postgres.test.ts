@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { Client } from 'pg';
@@ -770,6 +771,13 @@ describe.skipIf(!enabled)('Gate backend UJI v2.0 pada PostgreSQL',()=>{
     const run=verifyResponse(await request(app).post('/api/v1/inventory/reconciliations').set(headers(w)).send(pair),201);
     const saved=verifyResponse(await request(app).get(`/api/v1/inventory/reconciliations/${run.run_id}`).set('Cookie',w.cookie),200);
     expect(saved.lines[0]).toMatchObject({variance:'-2.000000',status:'DISCREPANCY'});
+    const inventory = verifyResponse(await request(app).get(scoped('inventory/metrics', `&cutoff_ids=${cutoff.id}`))
+      .set('Cookie', w.cookie), 200);
+    expect(inventory.summary).toMatchObject({
+      i_cover: { numerator: 1, denominator: 1, value: 100, unavailable_reason: null },
+      i_exact: { numerator: 0, denominator: 1, value: 0 },
+      i_repeat: { value: null, unavailable_reason: 'NO_LONGITUDINAL_COMPARISON' },
+    });
     const doc=await PDFDocument.create(); doc.addPage();
     const proof=verifyResponse(await request(app).post('/api/v1/evidence').set(headers(w)).field('count_line_id',saved.lines[0].count_line_id)
       .attach('file',Buffer.from(await doc.save()),{filename:'count.pdf',contentType:'application/pdf'}),201);
@@ -1021,4 +1029,55 @@ describe.skipIf(!enabled)('Gate backend UJI v2.0 pada PostgreSQL',()=>{
       .set('Cookie',p.cookie),200);
     expect(audit.events.map((event:{action:string})=>event.action)).toEqual(expect.arrayContaining(['evidence.accept','evidence.create','evidence.read']));
   },30_000);
+
+  it('UC-08 membedakan bukti kedatangan UJI dari penutupan administratif dan memakai tanggal WIB', async () => {
+    const ref = `V2-TIME-${tag}`;
+    const files = JSON.parse(await readFile(new URL('../../database/fixtures/uji/delivery.team-uji.json',
+      import.meta.url), 'utf8')) as Record<string, string[]>;
+    for (const [kind, actor] of [['EXPECTED', p], ['COMMITMENT', p], ['RECEIVING', w]] as const) {
+      const csv = files[kind].join('\n') + '\n';
+      await commit(actor, await stage(actor, kind, csv, ref + '-' + kind));
+    }
+    const header = 'inbound_source_ref,event_ref,uom,received_quantity,received_at,is_closing,closing_reference,physical_delivery_ref';
+    const metrics = verifyResponse(await request(app).get(scoped('inbound/metrics',
+      '&date_from=2026-02-04&date_to=2026-02-04&as_of=2026-02-04')).set('Cookie', p.cookie), 200);
+    expect(metrics).toMatchObject({ completion_time_basis: 'DOCUMENTED_UJI', metrics: {
+      otd_r: { value: 50, denominator: 2 }, otd_c: { value: 50, denominator: 2 },
+      s_lead: { value: 2, denominator: 2 }, quantity_mismatch_rate: { value: 50, denominator: 2 },
+    } });
+    const invalid = await request(app).post('/api/v1/imports').set(headers(w))
+      .field('metadata', JSON.stringify({kind:'RECEIVING', warehouse_id:warehouseId, mode:'UJI',
+        contract_version:'proposed-0.1', source_name:'invalid.csv', source_reference:ref+'-INVALID'}))
+      .attach('file', Buffer.from(`${header}\n${ref},EMPTY,KG,0,2026-02-03T17:00:00Z,TRUE,CLOSE,POD\n`),
+        {filename:'invalid.csv',contentType:'text/csv'});
+    expect(invalid.status).toBe(422);
+  });
+
+  it('menutup pekerjaan koreksi stok tanpa pasangan pada percobaan kelima', async () => {
+    const pool = getDbPool();
+    const {rows:[cutoff]} = await pool.query(`INSERT INTO cutoff_contexts(warehouse_id,cutoff_date,cutoff_time,mode,status)
+      VALUES($1,$2,'22:45','UJI','SIMULATED') RETURNING id`, [warehouseId, today]);
+    const balance = (quantity: string) => [{row_number:1,component:'balance',
+      normalized:{material_code:'UJI-MAT-01',uom:'KG',system_quantity:quantity}}];
+    const source = await inventoryFixture('STOCK', cutoff.id, 'unpaired-v1', balance('29'));
+    const original = await commit(w, source.id);
+    const replacement = await inventoryFixture('STOCK', cutoff.id, 'unpaired-v2', balance('31'), 'unpaired-v1');
+    const revision = await preview(w, replacement.id);
+    const correction = verifyResponse(await post(w, 'corrections', {workflow_kind:'COMMITTED',source_batch_id:source.id,
+      replacement_batch_id:replacement.id,expected_source_preview_fingerprint:original.fingerprint,
+      replacement_preview_fingerprint:revision.fingerprint,evidence_reference:replacement.reference,reason:'Perbaikan saldo UJI'}),201);
+    verifyResponse(await post(checker, `corrections/${correction.id}/review`, {decision:'APPROVED',
+      expected_version:correction.version,reason:'Saldo diverifikasi',preview_fingerprint:revision.fingerprint,
+      warning_set_hash:revision.warning_set_hash}),200);
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      await pool.query('UPDATE correction_recompute_jobs SET available_at=clock_timestamp() WHERE correction_id=$1', [correction.id]);
+      const stop = startReconciliationRecompute(pool);
+      try {
+        await expect.poll(async () => (await pool.query(
+          'SELECT status,attempts,failure_code FROM correction_recompute_jobs WHERE correction_id=$1', [correction.id])).rows[0])
+          .toMatchObject({attempts:attempt, status:attempt < 5 ? 'PENDING' : 'FAILED',
+            failure_code:attempt < 5 ? null : expect.stringMatching(/PAIR|BASIS/)});
+      } finally { await stop(); }
+    }
+  });
 });

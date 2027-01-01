@@ -93,14 +93,18 @@ export function projectInventoryEvaluation(input: InventoryEvaluationInput) {
   const recurringCount = new Set([...recurring.values()].map((item) => item.material_id)).size;
   const repeatAvailable = longitudinalMaterials.size > 0;
   const summaries = input.selection.flatMap(({ run }) => run ? [run.result_summary] : []);
+  const coverage = rollup('i_cover', 'I_COVER');
+  const unknownPopulation = groups.filter((group) => group.population?.source_coverage === 'UNKNOWN').length;
   return {
     groups,
     summary: {
       i_var: varianceRollup(summaries),
       i_exact: rollup('i_exact', 'I_EXACT'),
-      i_cover: { ...rollup('i_cover', 'I_COVER'), unknown_population_cutoff_count: groups
-        .filter((group) => group.population?.source_coverage === 'UNKNOWN').length },
+      i_cover: { ...coverage, unknown_population_cutoff_count: unknownPopulation,
+        unavailable_reason: coverage.value !== null ? null : unknownPopulation > 0 ? 'UNKNOWN_PLANNED_POPULATION'
+          : summaries.length ? 'ZERO_DENOMINATOR' : 'NO_COMMITTED_RUN' },
       i_repeat: { metric_code: 'I_REPEAT', unit: 'COUNT', value: repeatAvailable ? recurringCount : null,
+        unavailable_reason: repeatAvailable ? null : 'NO_LONGITUDINAL_COMPARISON',
         count: repeatAvailable ? recurringCount : null, insufficient_data: !repeatAvailable,
         eligible_count: longitudinalMaterials.size, eligible_cutoffs: longitudinalCutoffs.size,
         selected_cutoff_ids: [...longitudinalCutoffs].sort(),

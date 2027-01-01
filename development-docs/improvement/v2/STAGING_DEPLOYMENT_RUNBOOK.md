@@ -12,18 +12,17 @@ Promosikan kandidat dari `development` ke `staging` setelah gate dan persetujuan
 4. Jalankan build dengan `npm ci && npm run build` dari source kandidat. Jalankan preflight dan catat registry serta rencana perubahan.
 
 ```bash
-bash deploy/staging-templates/preflight.sh
-node scripts/migrate.mjs --staging-uji --check
+bash deploy/staging-templates/preflight.sh --plan
 ```
 
-5. Setelah snapshot dan backup diverifikasi serta persetujuan migrasi diterima, jalankan perintah berikut pada environment job. Simpan hasil audit dan jalankan preflight ulang. Kondisi target siap menunjukkan 38 diterapkan, 0 tertunda, dan runtime ditolak saat mencoba mengubah skema atau membaca ledger.
+5. Setelah snapshot dan backup diverifikasi serta persetujuan migrasi diterima, jalankan perintah berikut pada environment job. Simpan hasil audit dan jalankan preflight ulang. Jalankan juga jalur migrasi pada instalasi lama yang sudah lengkap untuk memasang view readiness. Mode `--plan` hanya menampilkan rencana. Preflight biasa dan `--check` gagal jika migrasi tertunda. Kondisi target siap menunjukkan 38 diterapkan, 0 tertunda, dan runtime ditolak saat mencoba mengubah skema atau membaca ledger.
 
 ```bash
 SIRIS_STAGING_MIGRATION_APPROVED=yes node scripts/migrate.mjs --staging-uji
-node scripts/migrate.mjs --staging-uji --check
+bash deploy/staging-templates/preflight.sh
 ```
 
-6. Muat referensi sintetis yang disetujui dan buat akun staging secara independen. Untuk satu akun per role, gunakan `node scripts/seed-uji-accounts.mjs --staging-uji` dengan `SIRIS_UJI_SEED_ENABLED=true` dan empat pasangan `SIRIS_UJI_<ROLE>_USERNAME` serta `SIRIS_UJI_<ROLE>_PASSWORD`. Seed memperbarui kata sandi pada username yang sudah terdaftar dengan role yang sama. Gunakan sebagai bootstrap terencana. Kelola perluasan akun dan grant melalui jalur Management berizin dan audit.
+6. Muat referensi sintetis yang disetujui dan buat akun staging secara independen. Untuk satu akun per role, gunakan `node scripts/seed-uji-accounts.mjs --staging-uji` dengan `SIRIS_UJI_SEED_ENABLED=true` dan empat pasangan `SIRIS_UJI_<ROLE>_USERNAME` serta `SIRIS_UJI_<ROLE>_PASSWORD`. Seed memperbarui kata sandi pada username yang sudah terdaftar dengan role yang sama. Gunakan sebagai bootstrap terencana. Untuk gudang baru, jalankan `SELECT siris_bootstrap_management_uji($1,$2,$3)` sebagai migrator dengan parameter ID Management hasil seed, ID gudang WH-01 dan UUID permintaan. Fungsi ini mencatat audit dan menolak inisialisasi ganda. Melalui administrasi, siapkan dua akun Management berbeda untuk pengusul dan pemeriksa KPI serta dua Warehouse berbeda untuk pelaksana dan verifikator. Tetapkan izin sesuai matriks per gudang.
 7. Siapkan storage bukti privat dengan ownership service `siris`. Terapkan template systemd dan Nginx. Tambahkan CIDR VPN/runner yang disetujui sebelum `deny all`. Lakukan `nginx -t` serta uji akses dari jaringan diizinkan dan jaringan ditolak. Jalankan start/restart hanya pada jendela deployment yang diotorisasi.
 
 ## Verifikasi setelah deployment

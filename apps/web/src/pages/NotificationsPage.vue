@@ -149,7 +149,7 @@ async function markRead(notice: NotificationDto) {
     <div class="flex flex-wrap items-end gap-3">
       <label class="grid gap-1 text-sm font-semibold">
         Status baca
-        <select v-model="filter" :disabled="!!writing" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" @change="load()">
+        <select v-model="filter" :disabled="!!writing" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" @change="load()">
           <option value="all">Semua notifikasi</option>
           <option value="unread">Belum dibaca</option>
           <option value="read">Sudah dibaca</option>

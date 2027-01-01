@@ -49,28 +49,28 @@ const returnHistory = computed(() => props.item.returns.flatMap((row) => row.act
 
 <template>
   <section class="space-y-5">
-    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
-      <h2 class="text-lg font-bold text-siris-ink">Laporan Barang Rusak {{ shortId('LAP', report.id) }}</h2>
+    <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
+      <h2 class="text-lg font-semibold text-siris-ink">Laporan Barang Rusak {{ shortId('LAP', report.id) }}</h2>
       <p>{{ damageState(report.state) }} · versi {{ report.version }} · {{ warehouse }} · UJI</p>
       <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div><dt class="text-xs text-siris-muted">Pemasok</dt><dd class="mt-1 font-semibold text-siris-ink">{{ item.source?.supplier_code ?? 'Kode belum tersedia' }} · {{ item.source?.supplier_name ?? 'Nama belum tercatat' }}</dd></div>
-        <div><dt class="text-xs text-siris-muted">Kode dan nama material</dt><dd class="mt-1 font-semibold text-siris-ink">{{ item.source?.material_code ?? 'Kode belum tersedia' }} · {{ item.source?.material_name ?? 'Nama belum tersedia' }}</dd></div>
-        <div><dt class="text-xs text-siris-muted">Jumlah rusak dan diterima</dt><dd class="mt-1 font-semibold text-siris-ink">{{ formatQuantity(report.damaged_quantity, report.uom) }} dari {{ formatQuantity(report.received_quantity, report.uom) }}</dd></div>
-        <div><dt class="text-xs text-siris-muted">Kondisi dan karantina</dt><dd class="mt-1 break-words font-semibold text-siris-ink">{{ report.condition }} · {{ report.quarantine_reference ?? 'Referensi karantina belum tercatat' }}</dd></div>
-        <div><dt class="text-xs text-siris-muted">Pesanan dan baris</dt><dd class="mt-1 font-semibold text-siris-ink">{{ report.source_ref }} · PO {{ item.source?.po_ref ?? 'belum tercatat' }} · baris {{ item.source?.line_ref ?? 'belum tercatat' }}</dd></div>
-        <div><dt class="text-xs text-siris-muted">Tanggal pemesanan dan kebutuhan</dt><dd class="mt-1 font-semibold text-siris-ink">{{ item.source?.order_date ? formatDate(item.source.order_date) : 'Pemesanan belum tercatat' }} · {{ item.source?.requested_date ? formatDate(item.source.requested_date) : 'Kebutuhan belum tersedia' }}</dd></div>
-        <div><dt class="text-xs text-siris-muted">Penerimaan</dt><dd class="mt-1 font-semibold text-siris-ink">{{ item.source?.receipt_ref ?? shortId('TRM', report.receipt_id) }} · {{ item.source?.received_at ? formatDateTime(item.source.received_at) : 'Waktu belum tersedia' }}</dd></div>
-        <div><dt class="text-xs text-siris-muted">Pelapor dan waktu kejadian</dt><dd class="mt-1 font-semibold text-siris-ink">{{ shortId('USR', report.reported_by) }} · {{ formatDateTime(report.occurred_at) }}</dd></div>
-        <div><dt class="text-xs text-siris-muted">Pembaruan laporan</dt><dd class="mt-1 font-semibold text-siris-ink">{{ formatDateTime(report.updated_at) }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Pemasok</dt><dd class="mt-1 font-medium text-siris-ink">{{ item.source?.supplier_code ?? 'Kode belum tersedia' }} · {{ item.source?.supplier_name ?? 'Nama belum tercatat' }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Kode dan nama material</dt><dd class="mt-1 font-medium text-siris-ink">{{ item.source?.material_code ?? 'Kode belum tersedia' }} · {{ item.source?.material_name ?? 'Nama belum tersedia' }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Jumlah rusak dan diterima</dt><dd class="mt-1 font-medium text-siris-ink">{{ formatQuantity(report.damaged_quantity, report.uom) }} dari {{ formatQuantity(report.received_quantity, report.uom) }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Kondisi dan karantina</dt><dd class="mt-1 break-words font-medium text-siris-ink">{{ report.condition }} · {{ report.quarantine_reference ?? 'Referensi karantina belum tercatat' }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Pesanan dan baris</dt><dd class="mt-1 font-medium text-siris-ink">{{ report.source_ref }} · PO {{ item.source?.po_ref ?? 'belum tercatat' }} · baris {{ item.source?.line_ref ?? 'belum tercatat' }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Tanggal pemesanan dan kebutuhan</dt><dd class="mt-1 font-medium text-siris-ink">{{ item.source?.order_date ? formatDate(item.source.order_date) : 'Pemesanan belum tercatat' }} · {{ item.source?.requested_date ? formatDate(item.source.requested_date) : 'Kebutuhan belum tersedia' }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Penerimaan</dt><dd class="mt-1 font-medium text-siris-ink">{{ item.source?.receipt_ref ?? shortId('TRM', report.receipt_id) }} · {{ item.source?.received_at ? formatDateTime(item.source.received_at) : 'Waktu belum tersedia' }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Pelapor dan waktu kejadian</dt><dd class="mt-1 font-medium text-siris-ink">{{ shortId('USR', report.reported_by) }} · {{ formatDateTime(report.occurred_at) }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Pembaruan laporan</dt><dd class="mt-1 font-medium text-siris-ink">{{ formatDateTime(report.updated_at) }}</dd></div>
       </dl>
       <p><span class="font-semibold">Kasus {{ shortId('KAS', item.case.id) }}</span> · {{ workflowStateLabel(item.case.state) }} · versi {{ item.case.version }}</p>
       <p>Pemilik {{ shortId('USR', item.case.owner_id) }} · PIC {{ item.case.assignee_id ? shortId('USR', item.case.assignee_id) : 'Belum ditugaskan' }} · target {{ item.case.due_at ? formatDateTime(item.case.due_at) : 'Belum dijadwalkan' }}</p>
       <p class="text-sm text-siris-muted">Pembaruan kasus {{ formatDateTime(item.case.updated_at) }}. Gunakan muat ulang untuk melihat catatan terbaru.</p>
       <div class="flex flex-wrap gap-3">
-        <RouterLink v-if="can('supplier.metrics.read')" :to="{ path: '/management/inbound', query: { ...scope, inbound_id: report.inbound_id } }" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka evaluasi pesanan</RouterLink>
-        <RouterLink v-if="can('recommendation.assign')" :to="{ path: '/management/recommendations', query: { ...scope, source_case_id: item.case.id } }" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Siapkan penugasan dari kasus</RouterLink>
-        <RouterLink v-if="can('audit.operational.read')" :to="{ path: '/audit', query: { ...scope, entity_type: 'CASE', entity_id: item.case.id } }" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka audit kasus</RouterLink>
-        <a v-if="evidenceLabels.size" :href="'#' + evidenceSection" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka bukti privat kasus</a>
+        <RouterLink v-if="can('supplier.metrics.read')" :to="{ path: '/management/inbound', query: { ...scope, inbound_id: report.inbound_id } }" class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka evaluasi pesanan</RouterLink>
+        <RouterLink v-if="can('recommendation.assign')" :to="{ path: '/management/recommendations', query: { ...scope, source_case_id: item.case.id } }" class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Siapkan penugasan dari kasus</RouterLink>
+        <RouterLink v-if="can('audit.operational.read')" :to="{ path: '/audit', query: { ...scope, entity_type: 'CASE', entity_id: item.case.id } }" class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka audit kasus</RouterLink>
+        <a v-if="evidenceLabels.size" :href="'#' + evidenceSection" class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka bukti privat kasus</a>
       </div>
     </section>
 
@@ -95,7 +95,7 @@ const returnHistory = computed(() => props.item.returns.flatMap((row) => row.act
         <td class="p-3">{{ damageState(row.outcome) }} · {{ formatQuantity(row.quantity, row.uom) }}<span class="block break-words">{{ row.reason }}</span>
           <span v-if="row.condition" class="block break-words">{{ row.condition }}</span></td>
         <td class="p-3">{{ shortId('USR', row.verifier_id) }} · {{ formatDateTime(row.verified_at) }}</td>
-        <td class="p-3"><a v-if="evidenceFor('VERIFICATION', row.id)" :href="'#' + evidenceSection" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ evidenceFor('VERIFICATION', row.id) }}</a><span v-else>Belum ada bukti tertaut</span></td>
+        <td class="p-3"><a v-if="evidenceFor('VERIFICATION', row.id)" :href="'#' + evidenceSection" class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ evidenceFor('VERIFICATION', row.id) }}</a><span v-else>Belum ada bukti tertaut</span></td>
       </tr>
       <tr v-if="!item.verifications.length"><td colspan="4" class="p-3 text-siris-muted">Belum ada hasil verifikasi fisik yang tercatat.</td></tr>
     </TableSection>
@@ -109,7 +109,7 @@ const returnHistory = computed(() => props.item.returns.flatMap((row) => row.act
         <td class="p-3">{{ row.sent_at ? formatDateTime(row.sent_at) : 'Belum tercatat' }}</td>
         <td class="p-3">{{ row.confirmed_at ? formatDateTime(row.confirmed_at) : 'Belum tercatat' }}</td>
         <td class="p-3">{{ row.closed_at ? formatDateTime(row.closed_at) : 'Belum tercatat' }}</td>
-        <td class="p-3"><a v-if="evidenceFor('RETURN', row.id)" :href="'#' + evidenceSection" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ evidenceFor('RETURN', row.id) }}</a><span v-else>Belum ada bukti tertaut</span></td>
+        <td class="p-3"><a v-if="evidenceFor('RETURN', row.id)" :href="'#' + evidenceSection" class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ evidenceFor('RETURN', row.id) }}</a><span v-else>Belum ada bukti tertaut</span></td>
       </tr>
       <tr v-if="!item.returns.length"><td colspan="6" class="p-3 text-siris-muted">Belum ada retur yang tercatat.</td></tr>
     </TableSection>
@@ -130,7 +130,7 @@ const returnHistory = computed(() => props.item.returns.flatMap((row) => row.act
         <td class="p-3">{{ formatDateTime(row.occurred_at) }} · {{ shortId('USR', row.actor_id) }}</td>
         <td class="p-3 break-words">{{ row.reason }}<span v-if="row.channel || row.contact_occurred_at" class="block">{{ row.channel ? channels[row.channel] ?? row.channel : 'Kanal belum tercatat' }} · {{ formatDateTime(row.contact_occurred_at) }}</span>
           <span v-if="row.summary" class="block">{{ row.summary }}</span><span v-if="row.supplier_reference" class="block">Referensi pemasok {{ row.supplier_reference }}</span></td>
-        <td class="p-3"><a v-if="evidenceFor('CASE_ACTION', item.case.id, row.case_version)" :href="'#' + evidenceSection" class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ evidenceFor('CASE_ACTION', item.case.id, row.case_version) }}</a><span v-else>Belum ada bukti tertaut</span></td>
+        <td class="p-3"><a v-if="evidenceFor('CASE_ACTION', item.case.id, row.case_version)" :href="'#' + evidenceSection" class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ evidenceFor('CASE_ACTION', item.case.id, row.case_version) }}</a><span v-else>Belum ada bukti tertaut</span></td>
       </tr>
       <tr v-if="!item.case_actions.length"><td colspan="4" class="p-3 text-siris-muted">Belum ada riwayat tindakan pada kasus ini.</td></tr>
     </TableSection>
@@ -147,7 +147,7 @@ const returnHistory = computed(() => props.item.returns.flatMap((row) => row.act
       <template #head><tr><th scope="col" class="p-3">Referensi tugas</th><th scope="col" class="p-3">PIC Purchasing</th><th scope="col" class="p-3">Status dan target</th></tr></template>
       <tr v-for="row in item.follow_up_tasks" :key="row.id">
         <th scope="row" class="p-3"><RouterLink v-if="can('dashboard.operational.read')" :to="{ path: '/management/recommendations/' + row.id, query: scope }"
-          class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ shortId('TGS', row.id) }}</RouterLink><span v-else>{{ shortId('TGS', row.id) }}</span> · versi {{ row.version }}</th>
+          class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">{{ shortId('TGS', row.id) }}</RouterLink><span v-else>{{ shortId('TGS', row.id) }}</span> · versi {{ row.version }}</th>
         <td class="p-3">{{ shortId('USR', row.assigned_to) }}</td><td class="p-3">{{ workflowStateLabel(row.state) }} · {{ row.due_at ? formatDateTime(row.due_at) : 'Belum dijadwalkan' }}</td>
       </tr>
     </TableSection>

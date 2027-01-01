@@ -1,3 +1,4 @@
+import { inboundBusinessDate } from '../inbound/inbound-time.js';
 import type { Pool } from 'pg';
 import type { InboundRecord, SupplierMetricSource } from '../../features/supplier-metrics/index.js';
 import { readInboundEvaluation } from '../exception/inbound-evaluation.service.js';
@@ -31,7 +32,8 @@ export function supplierSource(evaluations: readonly InboundExceptionEvaluation[
       inbound_ref: ref, warehouse_id: warehouseId, mode: 'UJI', supplier_code: metadata.supplier_code ?? '',
       material_code: metadata.material_code ?? '', uom: metadata.uom, release_date: assessment.release_date,
       requested_date: assessment.requested_date, expected_quantity: metadata.expected_quantity, status: assessment.lifecycle,
-      final_arrival_date: null, final_completion_at: assessment.time.physical_delivery_at, source_reference: ref,
+      final_arrival_date: assessment.time.physical_delivery_at ? inboundBusinessDate(assessment.time.physical_delivery_at) : null,
+      final_completion_at: assessment.time.physical_delivery_at, source_reference: ref,
     });
     commitments.push(...assessment.eligible_commitment_history.map((event) => ({
       ...event, inbound_ref: ref, source_reference: ref,

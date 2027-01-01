@@ -4,7 +4,7 @@ import { ShieldAlert } from 'lucide-vue-next';
 
 <template>
   <div
-    class="p-6 rounded-2xl bg-siris-card border border-siris-border shadow-sm space-y-3"
+    class="p-6 rounded-lg bg-siris-card border border-siris-border space-y-3"
     role="alert"
   >
     <div class="flex items-center gap-2 text-siris-ink">
@@ -12,7 +12,7 @@ import { ShieldAlert } from 'lucide-vue-next';
         class="w-5 h-5 text-siris-danger"
         aria-hidden="true"
       />
-      <h2 class="text-lg font-bold">
+      <h2 class="text-lg font-semibold">
         Halaman tidak tersedia untuk peran atau mode saat ini
       </h2>
     </div>
@@ -22,7 +22,7 @@ import { ShieldAlert } from 'lucide-vue-next';
     </p>
     <router-link
       to="/"
-      class="inline-flex min-h-9 items-center rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary hover:bg-siris-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2"
+      class="inline-flex min-h-9 items-center rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink hover:border-siris-primary hover:text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2"
     >
       Kembali ke Beranda
     </router-link>

@@ -2,6 +2,12 @@
 
 W = Warehouse, P = Purchasing, M = Management, R = Production. API relatif terhadap `/api/v1`. Path `modules/` berada di `apps/api/src/`. Status **SUDAH ADA**, **PARSIAL**, **BELUM**, dan **BLOCKED DATA** pada bagian baseline merujuk hasil inspeksi awal. Kolom FR memakai Bagian A v2.0. Hasil eksekusi final backend UJI berada pada matriks acceptance; redaksi dan prioritas resmi proposal tetap mengikuti sumber aslinya. [Sumber acuan](<../../../SIRIS_Improvement_Backend_First_Phase_Prompts (2).md#3-traceability-24-uc-nomor-target>) · Acceptance final
 
+## Kandidat UJI V2
+
+Target tim mencakup 24 UC, 50 FR, 20 NFR dan 14 BR. Baseline awal 16 UC, 29 FR dan 14 NFR dipertahankan sebagai konteks historis. [Kontrak backend](BACKEND_CONTRACT.json) mengidentifikasi sumber yang diuji dan [alur lintas peran](FINAL_CROSS_ROLE_WORKFLOWS.md) menghubungkan masalah, tindakan dan skenario UJI. Status pada checkpoint sebelumnya berlaku untuk kandidat saat itu.
+
+UC-08 mensyaratkan bukti fisik untuk indikator waktu kedatangan. UC-14 memisahkan cakupan dari kecocokan dan pengulangan. UC-17 menandai kegagalan jika pasangan belum ditemukan setelah lima percobaan. FR-50 tetap bersyarat pada ketersediaan sumber WO eksplisit. Nilai tanpa dasar hitung ditampilkan sebagai tidak tersedia. UAT dan pengujian infrastruktur setelah deployment dinilai terpisah.
+
 ## Kandidat backend pada audit Phase 08
 
 Jalur di bawah terpasang secara statis melalui `apps/api/src/routes/v1.routes.ts`. Nomor, aktor, FR dan acceptance dirinci pada baseline Phase 00 di bagian berikutnya. Hasil gate mengikuti laporan Gate 09.

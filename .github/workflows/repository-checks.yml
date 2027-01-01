@@ -30,7 +30,7 @@ jobs:
 
   application-ci:
     name: application-ci
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -119,3 +119,12 @@ jobs:
         run: npm run build
       - name: Run tests
         run: npm run test
+      - name: Mandatory PostgreSQL 16 V2 workflows and restore
+        run: |
+          if [[ ! -x /usr/lib/postgresql/16/bin/pg_ctl ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql-16 postgresql-client-16
+          fi
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          pg_ctl --version | grep -E ' 16\.'
+          bash scripts/test-backend-release.sh v2

@@ -19,6 +19,7 @@ export interface ReceivingEventInput {
   uom?: string;
   is_closing: boolean;
   closing_reference: string | null;
+  physical_delivery_ref?: string | null;
   supersedes_event_ref?: string | null;
   correction_event_at?: string | null;
 }
@@ -154,6 +155,10 @@ export function assessInbound(input: InboundExceptionInput) {
     : variance === null ? 'UNKNOWN'
     : !closing ? 'PENDING'
     : variance < 0n ? 'SHORT' : variance > 0n ? 'OVER' : 'MATCH';
+  // A closing marker alone provides no evidence of physical delivery.
+  const physical = closing?.event.physical_delivery_ref?.trim() &&
+    requireQuantity(closing.event.received_quantity, 'received_quantity') > 0n ? closing : null;
+  if (physical) quality.delete('MISSING_DELIVERY_TIME');
   const timeStatus = closing && effective
     ? closing.businessDate > requireDate(effective.event.promised_date, 'promised_date') ? 'LATE' : 'ON_TIME'
     : 'UNKNOWN';
@@ -176,7 +181,8 @@ export function assessInbound(input: InboundExceptionInput) {
     closing_reference: closing?.event.closing_reference ?? null,
     open_overdue: !closing && asOf > requestedDate,
     time: { status: timeStatus, basis: closing ? 'CLOSING_PROXY' as const : 'UNAVAILABLE' as const,
-      physical_delivery_at: null, physical_delivery_status: 'UNKNOWN' as const },
+      physical_delivery_at: physical?.instant ?? null,
+      physical_delivery_status: physical ? 'DOCUMENTED_UJI' as const : 'UNKNOWN' as const },
     quantity: {
       status: quantityStatus,
       expected_uom: input.expected_uom,

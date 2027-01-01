@@ -23,7 +23,7 @@ export interface SupplierMetricsFilterCandidate {
 }
 
 export const SUPPLIER_METRICS_OPEN_DECISIONS: readonly string[] = [
-  'OD-06: waktu completion fisik dan otoritas koreksi setelah FINAL masih membutuhkan keputusan.',
+  'UJI memakai waktu penerimaan final positif dengan referensi bukti kedatangan fisik.',
   'Definisi SRC-09 digunakan dalam evaluasi UJI. Populasi, periode baku dan penerapan ACTUAL masih membutuhkan pengesahan.',
   'CF-06: batas expected_quantity nol tetap memakai aturan kandidat UJI dan dilaporkan sebagai eksklusi.',
 ];

@@ -1,15 +1,15 @@
 {
   "format": 1,
   "status": "BACKEND_PASSED",
-  "fingerprint": "a010ede6bdc3cef2a6bdf195501d6932ef5124b361a9df888d1cd49aa120c682",
-  "scopePaths": 298,
-  "head": "b245d69cd00e59d070c9dc13a27eb202a93b4643",
+  "fingerprint": "1bdcdd71f37df1cb9acbb682449bf1d1bbfe59d87673e7ec8c014ef1709cdeb3",
+  "scopePaths": 303,
+  "head": "061a86ddefa0435bc2e9c6b5d916cd2b84b694d3",
   "lockfileSha256": "ce9a68e887c898f31aa0372fe2e4c9c14c271836ce50ee5dd6f8f1dbe724dec2",
   "apiPrefix": "/api/v1",
   "routeInventorySource": "Registered Express routes, inspected without starting a listener. Includes explicit HTTP methods and global health routes.",
   "schema": {
     "file": "development-docs/improvement/v2/DATABASE_SCHEMA_FREEZE.json",
-    "sha256": "bad7f69b6fa090037e94c8173fd3fe3b34373508e17257ffd422b85b7e4f65a8"
+    "sha256": "a78253211a6e0675b611578aac97e19d57cb53909888e316b67775e8508b9c20"
   },
   "routeCount": 100,
   "routes": [
@@ -66,7 +66,7 @@
       "path": "/api/v1/auth/permissions",
       "source": {
         "file": "apps/api/src/auth/management.routes.ts",
-        "line": 65
+        "line": 66
       }
     },
     {
@@ -362,7 +362,7 @@
       "path": "/api/v1/inbound/metrics",
       "source": {
         "file": "apps/api/src/modules/metrics/metrics.routes.ts",
-        "line": 68
+        "line": 70
       }
     },
     {
@@ -474,7 +474,7 @@
       "path": "/api/v1/inventory/metrics",
       "source": {
         "file": "apps/api/src/modules/metrics/metrics.routes.ts",
-        "line": 112
+        "line": 114
       }
     },
     {
@@ -538,7 +538,7 @@
       "path": "/api/v1/management/accounts",
       "source": {
         "file": "apps/api/src/auth/management.routes.ts",
-        "line": 78
+        "line": 79
       }
     },
     {
@@ -546,7 +546,7 @@
       "path": "/api/v1/management/accounts",
       "source": {
         "file": "apps/api/src/auth/management.routes.ts",
-        "line": 151
+        "line": 152
       }
     },
     {
@@ -554,7 +554,7 @@
       "path": "/api/v1/management/accounts/:id/access",
       "source": {
         "file": "apps/api/src/auth/management.routes.ts",
-        "line": 158
+        "line": 159
       }
     },
     {
@@ -562,7 +562,7 @@
       "path": "/api/v1/management/accounts/:id/permissions",
       "source": {
         "file": "apps/api/src/auth/management.routes.ts",
-        "line": 143
+        "line": 144
       }
     },
     {
@@ -570,7 +570,7 @@
       "path": "/api/v1/management/accounts/:id/permissions",
       "source": {
         "file": "apps/api/src/auth/management.routes.ts",
-        "line": 185
+        "line": 186
       }
     },
     {
@@ -578,7 +578,7 @@
       "path": "/api/v1/management/accounts/:id/reset",
       "source": {
         "file": "apps/api/src/auth/management.routes.ts",
-        "line": 176
+        "line": 177
       }
     },
     {
@@ -586,7 +586,7 @@
       "path": "/api/v1/management/accounts/:id/reset-target",
       "source": {
         "file": "apps/api/src/auth/management.routes.ts",
-        "line": 166
+        "line": 167
       }
     },
     {
@@ -594,7 +594,7 @@
       "path": "/api/v1/management/audit",
       "source": {
         "file": "apps/api/src/auth/management.routes.ts",
-        "line": 113
+        "line": 114
       }
     },
     {
@@ -875,11 +875,11 @@
     },
     {
       "file": "apps/api/src/auth/auth.routes.ts",
-      "sha256": "d4c0717cb061eb2f3c8ae77e4625dd51b5186d3da5901c66000dfda8fdad9f7c"
+      "sha256": "39798774aecb4b2403c992b0ba4e4cce5d5181757000899251a2a113057bbe7e"
     },
     {
       "file": "apps/api/src/auth/management.routes.ts",
-      "sha256": "32ee2c0adb5f46ed76683f78db622e8414827ab5cdace7d20b2aca1394c77be2"
+      "sha256": "f83838fdb0326c9bf33f45bf750ed6c502ddbc94ef7a94f7663cfe4b084f7359"
     },
     {
       "file": "apps/api/src/auth/scoped-permissions.ts",
@@ -887,7 +887,7 @@
     },
     {
       "file": "apps/api/src/config/env.ts",
-      "sha256": "cded437a6983b8326cebd3de2c3bd8bf85b8c69c771e29c95fa609d8ce3845d3"
+      "sha256": "1fc09117c29708a3d0b6aa664179c0b68e82626834f8cb0b8ed79eb832af6302"
     },
     {
       "file": "apps/api/src/errors/app-error.ts",
@@ -947,7 +947,7 @@
     },
     {
       "file": "apps/api/src/modules/import-validation/normalized-row-schemas.ts",
-      "sha256": "6177bafe790aa65f94abc7bef04142c5c1ce226e7b48a039493733b9bb0db6e4"
+      "sha256": "eb1e7438e100619659b11a1e03312659cd9f06c5fc8016aedb914c977221c7a4"
     },
     {
       "file": "apps/api/src/modules/import-validation/stock-components.ts",
@@ -987,11 +987,11 @@
     },
     {
       "file": "apps/api/src/modules/metrics/metrics.routes.ts",
-      "sha256": "d07845ed4955b1e040f84c4bbea6c4fac418343b9cc88c01ccc9e978c69cab51"
+      "sha256": "7649bca9acb4dff9e8c1bd46fd26c869ac4a2878c7beee3045e548601aac0fef"
     },
     {
       "file": "apps/api/src/modules/notification/inbound-notification.routes.ts",
-      "sha256": "1eb41cc1fc12a3deedce0d2eb29e8d85b23503439145324a1a2b38655374c0a4"
+      "sha256": "bd5b748a64578f2dc45c6819fa2d16047386981ac6b371daf5706bb8f5584433"
     },
     {
       "file": "apps/api/src/modules/notification/notification-inbox.routes.ts",
@@ -1040,16 +1040,10 @@
   ],
   "acceptanceScope": "UJI",
   "gateEvidence": {
-    "manifestSha256": "7d3dfeaf62c2f7ae411500d202bd27998f3ee2d47bad630418d14b07c054ecff",
-    "gateLogSha256": "15384974e24fc115de74e977c09c048f672205c85164f5827e1cf15b493bb07b",
-    "exitSha256": "cb49a3a2d8567f24d7c39f20daaf045d622adc399da3aa3841ab71e77fc66b74",
-    "fullAuditSha256": "f1558d8ff3828b0d537326c290d2d3b3c4c62ccae2e96514d83eacde7aea000a",
-    "runtimeAuditSha256": "fc99b5da8d6e6e3923bd74320703521bf04967d5aa17d2fdb3914b859e913594",
-    "backendPathsSha256": "a1b793793e8c3d9e78385705ea9f3b5750e6fa12588501283352d6196ec5048d",
-    "restoreVerboseSha256": "3813e697dd93cd7619919004d41c8debd66559d0edf9002e8d621878f580063a",
-    "v2CatalogAndRestoreSha256": "2ce2bb64545fb5b17262a640f1bff6ef001b2d12a993f211f827f2f8e4c90b45",
-    "dryRunUjiSha256": "b497eceec95e7df2c0ecb79aa36b05b919894ad3ca8601d647ec8cc781ac45e6",
-    "dryRunActualSha256": "26056717c4cc9000290d4575519eb461afe3f622f96584df446989f690ad0ddc"
+    "backendPathsSha256": "1bdcdd71f37df1cb9acbb682449bf1d1bbfe59d87673e7ec8c014ef1709cdeb3",
+    "gateLogSha256": "1508525f4cf6d583b925fbb80d24499fc1da945a54d8cbe2143c36caa927869f",
+    "command": "bash scripts/test-backend-release.sh gate",
+    "exitCode": 0
   },
   "previousCandidate": {
     "fingerprint": "4c4169accafa736bc6991f411b5c50e8772a40f7db8756f4c464a11c147c03bc",

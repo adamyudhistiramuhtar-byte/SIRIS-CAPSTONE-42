@@ -33,7 +33,7 @@ const model = defineModel<string>({ default: '' });
   padding-block: 0;
   padding-inline: 0.625rem;
   border: var(--border-default) solid var(--control-border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control);
   background-color: var(--control-bg);
   color: var(--control-fg);
   font-family: var(--font-body);

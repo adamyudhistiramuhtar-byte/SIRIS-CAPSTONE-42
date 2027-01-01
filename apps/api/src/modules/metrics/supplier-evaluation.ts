@@ -64,7 +64,8 @@ export function evaluateSupplierPerformance(
     { ...source, inbound: quantityInbound }, fixtureVersion,
     { ...source, commitments: visibleChanges }, { ...source, inbound: timeInbound },
   );
-  const timeBasis = factsByRef ? 'UNAVAILABLE' : 'SYNTHETIC_FIXTURE';
+  const documented = timeInbound.some((item) => item.status === 'FINAL' && item.final_arrival_date !== null);
+  const timeBasis = factsByRef ? (documented ? 'DOCUMENTED_UJI' : 'UNAVAILABLE') : 'SYNTHETIC_FIXTURE';
   const annotateTime = (metric: MetricResult) => withProvenance(
     factsByRef && metric.value === null && metric.exclusions.some(({ reason }) => reason === 'MISSING_PHYSICAL_COMPLETION')
       ? { ...metric, unavailable_reason: 'MISSING_PHYSICAL_COMPLETION' } : metric,

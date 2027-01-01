@@ -71,7 +71,7 @@ async function handleSubmit() {
   <div class="siris-login min-h-screen bg-siris-canvas flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 text-sm text-siris-ink">
     <div class="sm:mx-auto sm:w-full sm:max-w-md text-center">
       <!-- Teks SIRIS murni tanpa logo -->
-      <h1 class="text-3xl font-bold tracking-tight text-siris-primary">
+      <h1 class="text-3xl font-semibold tracking-tight text-siris-primary">
         SIRIS
       </h1>
       <p class="mt-1 text-base font-semibold text-siris-ink">
@@ -84,8 +84,8 @@ async function handleSubmit() {
 
     <div class="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
       <!-- Kartu log on gaya SAP Horizon: sudut besar, bayangan lembut -->
-      <div class="bg-siris-card py-8 px-6 shadow-md rounded-2xl border border-siris-border sm:px-8">
-        <h2 class="text-lg font-bold text-siris-ink">
+      <div class="bg-siris-card py-8 px-6 shadow-md rounded-lg border border-siris-border sm:px-8">
+        <h2 class="text-lg font-semibold text-siris-ink">
           Masuk
         </h2>
         <p class="mt-1 mb-5 text-sm text-siris-muted">
@@ -96,7 +96,7 @@ async function handleSubmit() {
         <div
           v-if="errorMessage"
           id="login-error"
-          class="mb-4 p-3 rounded-lg bg-siris-danger-bg border border-siris-danger flex items-start gap-2 text-sm text-siris-danger"
+          class="mb-4 p-3 rounded-md bg-siris-danger-bg border border-siris-danger flex items-start gap-2 text-sm text-siris-danger"
           role="alert"
         >
           <AlertCircle
@@ -127,7 +127,7 @@ async function handleSubmit() {
               autocomplete="username"
               :aria-invalid="errorMessage ? 'true' : undefined"
               :aria-describedby="errorMessage ? 'login-error' : undefined"
-              class="mt-1 block h-9 w-full px-3 text-sm text-siris-ink placeholder:text-siris-muted bg-siris-card border border-siris-border rounded-lg hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
+              class="mt-1 block h-9 w-full px-3 text-sm text-siris-ink placeholder:text-siris-muted bg-siris-card border border-siris-border rounded-md hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
               placeholder="Masukkan username"
             >
           </div>
@@ -149,12 +149,12 @@ async function handleSubmit() {
                 autocomplete="current-password"
                 :aria-invalid="errorMessage ? 'true' : undefined"
                 :aria-describedby="errorMessage ? 'login-error' : undefined"
-                class="block h-9 w-full pl-3 pr-10 text-sm text-siris-ink placeholder:text-siris-muted bg-siris-card border border-siris-border rounded-lg hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
+                class="block h-9 w-full pl-3 pr-10 text-sm text-siris-ink placeholder:text-siris-muted bg-siris-card border border-siris-border rounded-md hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
                 placeholder="Masukkan kata sandi"
               >
               <button
                 type="button"
-                class="absolute inset-y-0 right-0 w-9 flex items-center justify-center text-siris-muted hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded-lg"
+                class="absolute inset-y-0 right-0 w-9 flex items-center justify-center text-siris-muted hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded-md"
                 :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
                 :aria-pressed="showPassword"
                 @click="showPassword = !showPassword"
@@ -178,7 +178,7 @@ async function handleSubmit() {
             <button
               type="submit"
               :disabled="isLoading"
-              class="w-full flex justify-center items-center h-9 px-4 border border-transparent rounded-lg text-sm font-semibold text-[var(--button-primary-fg)] bg-siris-primary hover:bg-siris-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-siris-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              class="w-full flex justify-center items-center h-9 px-4 border border-transparent rounded-md text-sm font-semibold text-[var(--button-primary-fg)] bg-siris-primary hover:bg-siris-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-siris-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               <span v-if="isLoading">Memproses...</span>
               <span v-else>Masuk ke Aplikasi</span>

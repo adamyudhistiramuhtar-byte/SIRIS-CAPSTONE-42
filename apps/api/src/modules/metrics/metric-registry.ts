@@ -1,5 +1,5 @@
-export const SUPPLIER_EVALUATION_VERSION = 'uji-supplier-evaluation/5';
-export const INVENTORY_EVALUATION_VERSION = 'uji-inventory-evaluation/5';
+export const SUPPLIER_EVALUATION_VERSION = 'uji-supplier-evaluation/6';
+export const INVENTORY_EVALUATION_VERSION = 'uji-inventory-evaluation/6';
 
 type MetricDefinition = {
   definition: string;
@@ -17,7 +17,7 @@ type MetricDefinition = {
   status: 'VERIFIED_UJI' | 'BLOCKED_SOURCE' | 'PARTIAL_UJI';
 };
 
-const timeLimit = 'Bukti completion fisik berwenang diperlukan';
+const timeLimit = 'Penerimaan final positif dengan referensi bukti kedatangan fisik UJI';
 const finalQuantity = 'FINAL, expected positif dan penerimaan aktif sebanding';
 const approvedFormula = 'DOC-03, definisi metrik SRC-09 §6.6';
 const candidateMetrics = {
@@ -25,12 +25,12 @@ const candidateMetrics = {
     grain: 'Inbound line/schedule', population: 'FINAL yang memiliki bukti completion dan tanggal kebutuhan',
     cohort_anchor: 'PHYSICAL_COMPLETION_DATE', eligibility: timeLimit, exclusions: ['OPEN_NOT_FINAL','MISSING_PHYSICAL_COMPLETION','MISSING_REQUESTED_DATE'],
     numerator: 'Completion pada atau sebelum requested date', denominator: 'FINAL eligible untuk R',
-    aggregation: 'Rasio atas total record', unit: 'PERCENT', tolerance: null, status: 'BLOCKED_SOURCE' },
+    aggregation: 'Rasio atas total record', unit: 'PERCENT', tolerance: null, status: 'VERIFIED_UJI' },
   OTD_C: { definition: 'Ketepatan terhadap janji efektif sebelum completion', source_reference: approvedFormula + ', OD-06',
     grain: 'Inbound line/schedule', population: 'FINAL yang memiliki bukti completion dan komitmen yang sah',
     cohort_anchor: 'PHYSICAL_COMPLETION_DATE', eligibility: timeLimit, exclusions: ['OPEN_NOT_FINAL','MISSING_PHYSICAL_COMPLETION','NO_COMMITMENT'],
     numerator: 'Completion pada atau sebelum effective commitment', denominator: 'FINAL eligible untuk C',
-    aggregation: 'Rasio atas total record', unit: 'PERCENT', tolerance: null, status: 'BLOCKED_SOURCE' },
+    aggregation: 'Rasio atas total record', unit: 'PERCENT', tolerance: null, status: 'VERIFIED_UJI' },
   QUANTITY_MISMATCH_RATE: { definition: 'Proporsi inbound FINAL dengan ketidaksesuaian kuantitas', source_reference: approvedFormula,
     grain: 'Inbound line/schedule', population: 'FINAL pada periode closing UJI',
     cohort_anchor: 'CLOSING_BUSINESS_DATE', eligibility: finalQuantity,
@@ -48,7 +48,7 @@ const candidateMetrics = {
     eligibility: timeLimit + ' dan completion tidak sebelum release',
     exclusions: ['OPEN_NOT_FINAL','MISSING_PHYSICAL_COMPLETION','MISSING_RELEASE_DATE','INVALID_DATE_ORDER'],
     numerator: 'Jumlah hari kalender untuk mean', denominator: 'Jumlah record FINAL eligible',
-    aggregation: 'Mean hari kalender dalam Asia/Jakarta', unit: 'DAYS', tolerance: null, status: 'BLOCKED_SOURCE' },
+    aggregation: 'Mean hari kalender dalam Asia/Jakarta', unit: 'DAYS', tolerance: null, status: 'VERIFIED_UJI' },
   S_CHANGE: { definition: 'Jumlah CHANGE sah yang terlihat dalam periode', source_reference: approvedFormula,
     grain: 'Event CHANGE per inbound', population: 'Event pada inbound scoped, OPEN atau FINAL',
     cohort_anchor: 'COMMITMENT_EVENT_BUSINESS_DATE', eligibility: 'Histori canonical dengan INITIAL sah dan CHANGE terlihat pada as_of',
@@ -71,7 +71,7 @@ const candidateMetrics = {
     exclusions: ['INVALID_PAIR','UNKNOWN_PLANNED_POPULATION','OUTSIDE_COUNT_POPULATION'],
     numerator: 'Pasangan valid dalam cakupan', denominator: 'Item snapshot dalam cakupan COUNT',
     aggregation: 'Rasio atas jumlah item snapshot yang scoped, perbandingan valid boleh nol', unit: 'PERCENT',
-    tolerance: '0', status: 'PARTIAL_UJI' },
+    tolerance: '0', status: 'VERIFIED_UJI' },
   I_REPEAT: { definition: 'Material berselisih pada minimal dua cutoff berbeda', source_reference: approvedFormula + ', V2 §inventory',
     grain: 'Material longitudinal dengan unit dan basis konsisten', population: 'Material comparable pada ≥2 cutoff UJI eligible',
     cohort_anchor: 'CUTOFF_BUSINESS_DATE', eligibility: 'Material dan UOM sama dalam populasi dan skenario sebanding',

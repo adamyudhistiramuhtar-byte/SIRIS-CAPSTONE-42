@@ -121,7 +121,7 @@ function toggle(row: WorkflowEvidenceDto) {
 </script>
 
 <template>
-  <section v-if="canRead" class="space-y-3 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
+  <section v-if="canRead" class="space-y-3 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
     <FileUploadField v-if="mayEdit" v-model="file" label="Berkas bukti pendukung"
       accept="application/pdf,image/jpeg,image/png,.pdf,.jpeg,.jpg,.png" :max-bytes="5242880"
       format-note="PDF, JPEG atau PNG hingga 5 MiB." :disabled="busy">
@@ -135,7 +135,7 @@ function toggle(row: WorkflowEvidenceDto) {
       :unconfirmed="upload.unconfirmed.value" @retry="upload.retry" />
     <ContentState v-if="list.error.value || detailError" state="error" :message="list.error.value || detailError" />
     <ContentState v-if="damageOversight && list.loading.value && !list.data.value" state="loading" message="Memuat bukti privat yang terkait laporan ini…" />
-    <p v-if="recent && rows.some((row) => row.evidence_id === recent?.evidence_id && row.status === 'PENDING_FINALIZE')" role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info">
+    <p v-if="recent && rows.some((row) => row.evidence_id === recent?.evidence_id && row.status === 'PENDING_FINALIZE')" role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">
       Unggahan diterima. Periksa status hingga bukti siap dipilih.
     </p>
     <div v-if="mayEdit" class="flex flex-wrap items-center gap-3">
@@ -143,7 +143,7 @@ function toggle(row: WorkflowEvidenceDto) {
       <BaseButton v-if="selected.length" variant="tertiary" size="sm" :disabled="busy" @click="selected = []">Bersihkan pilihan</BaseButton>
     </div>
     <BaseButton variant="secondary" :loading="list.loading.value" :disabled="busy || !!busyId" @click="refresh">Muat ulang daftar bukti</BaseButton>
-    <div v-if="metadata && canRead && matches(metadata)" class="rounded-xl bg-siris-canvas p-4 text-sm" role="status">
+    <div v-if="metadata && canRead && matches(metadata)" class="rounded-lg bg-siris-canvas p-4 text-sm" role="status">
       <p class="font-semibold break-all">{{ metadata.file_name }}</p>
       <p>{{ metadata.media_type }} · {{ formatBytes(metadata.size_bytes) }} · {{ businessLabel(metadata.status) }}</p>
       <p>Verifikasi berkas {{ metadata.verified_at ? formatDateTime(metadata.verified_at) : 'belum tercatat' }}</p>
