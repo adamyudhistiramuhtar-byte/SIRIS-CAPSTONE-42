@@ -1,7 +1,7 @@
 {
   "format": 1,
   "scope": "UJI v2 PostgreSQL 16.6 fresh migration registry",
-  "backendFingerprint": "a010ede6bdc3cef2a6bdf195501d6932ef5124b361a9df888d1cd49aa120c682",
+  "backendFingerprint": "1bdcdd71f37df1cb9acbb682449bf1d1bbfe59d87673e7ec8c014ef1709cdeb3",
   "derivation": "Effective definitions from frozen DDL and the migration-runner journal. Table, view, column and constraint totals and the new constraints were cross-checked against PostgreSQL 16.6. PK/FK totals were independently checked with gate restore.",
   "excludedMigrations": [
     "database/migrations/proposed/024_reconcile_idempotency_scope.sql"

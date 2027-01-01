@@ -1,6 +1,10 @@
 # Peta kontrak backend UJI untuk Gate 09
 
-**Kontrak UJI dibekukan pada kandidat `BACKEND_PASSED`.** Identitas, daftar metode/jalur dan SHA-256 sumber berada pada manifest final. [Freeze final Phase 09R](#freeze-final-phase-09r)
+Kandidat akademik UJI terkini tercatat di [kontrak](BACKEND_CONTRACT.json). Fingerprint adalah SHA-256 [manifest sumber](backend-paths.sha256) dengan path terurut. Jalankan `shasum -a 256 -c development-docs/improvement/v2/backend-paths.sha256` dari root. Nilai `head` mengacu pada commit sumber backend sebelum pembaruan manifest dan UI. Bagian Phase 09 di bawah merupakan riwayat.
+
+- UC-08 menerima kolom RECEIVING opsional `physical_delivery_ref`. Tim menggunakan waktu penerimaan final positif dengan rujukan tersebut sebagai waktu kedatangan fisik UJI. Janji pembanding harus mendahului waktu itu. Penutupan tanpa bukti tetap dikecualikan dari metrik waktu.
+- UC-14 menghitung cakupan dari item stok dalam rencana COUNT. Alasan untuk nilai kosong tersedia di `unavailable_reason`. UC-17 mengulang pencarian pasangan setiap dua menit hingga lima percobaan. Jika gagal, periksa kode alasan dan lakukan rekonsiliasi dari revisi yang sesuai.
+- Staging menggunakan view khusus `siris_staging_ready` yang dipasang oleh job migrasi. Runtime hanya membutuhkan SELECT pada view tersebut. Preflight memeriksa registry dan hak akses sebelum layanan mulai menerima trafik.
 
 Route dipasang di `/api/v1` dengan sesi UJI, warehouse scoped, dan empat role existing. UUID canonical 36 karakter; referensi eksternal maksimal 128; SHA-256 digest tetap 64. Mutasi browser memakai CSRF. Workflow mutations memakai `Idempotency-Key` UUID, expected version dan state bila berlaku. Payload `{data,meta}` atau `{error}` tetap konsisten. Range date bisnis WIB dari tanggal schema yang eksplisit; timestamp tersimpan UTC mikrodetik. Raw file dan kunci evidence tidak termasuk proyeksi. Reserved direct mutation, stale, mismatch fingerprint/permission/conflict dilaporkan sebagai error terstruktur.
 
