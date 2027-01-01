@@ -117,9 +117,13 @@ export async function readInboundObservations(
     const { rows: receipts } = await client.query<ReceivingEventInput & { inbound_id: string }>(
       `SELECT re.inbound_id::text, re.event_ref, re.received_quantity::text, re.uom,
               to_char(re.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at,
+              src.normalized_payload->>'physical_delivery_ref' AS physical_delivery_ref,
               re.is_closing, re.closing_reference, target.event_ref AS supersedes_event_ref,
               to_char(re.correction_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS correction_event_at
        FROM receiving_events re JOIN inbound_references ir ON ir.id=re.inbound_id
+       LEFT JOIN staging_rows src ON src.id=re.source_row_id
+         AND EXISTS (SELECT 1 FROM import_batches b WHERE b.id=src.batch_id AND b.kind='RECEIVING'
+           AND b.warehouse_id=ir.warehouse_id AND b.mode=ir.mode AND b.status='COMMITTED')
        LEFT JOIN receiving_events target ON target.id=re.supersedes_receiving_id AND target.inbound_id=re.inbound_id
        ${correctionApproval('re')}
        WHERE ir.warehouse_id=$1 AND ir.mode='UJI' AND ir.id=ANY($3::uuid[])

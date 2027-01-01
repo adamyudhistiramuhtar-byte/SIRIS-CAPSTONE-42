@@ -290,7 +290,7 @@ async function handleLogout() {
     <a
       href="#main-content"
       :inert="isMobileMenuOpen"
-      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-siris-card focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-siris-primary focus:ring-2 focus:ring-siris-primary"
+      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-siris-card focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-siris-primary focus:ring-2 focus:ring-siris-primary"
     >
       Lewati ke konten utama
     </a>
@@ -301,7 +301,7 @@ async function handleLogout() {
       Tanpa breadcrumb dan tanpa tab navigasi di dalam shell bar.
     -->
     <header
-      class="h-12 lg:h-[3.25rem] bg-siris-card border-b border-siris-border px-3 lg:px-4 flex items-center justify-between sticky top-0 z-30 shadow-sm"
+      class="h-12 lg:h-[3.25rem] bg-siris-card border-b border-siris-border px-3 lg:px-4 flex items-center justify-between sticky top-0 z-30"
       :inert="isMobileMenuOpen"
     >
       <div class="flex items-center gap-2 sm:gap-3">
@@ -309,7 +309,7 @@ async function handleLogout() {
         <button
           ref="menuButton"
           type="button"
-          class="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg text-siris-ink hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-md text-siris-ink hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
           aria-label="Buka navigasi"
           aria-controls="primary-navigation"
           :aria-expanded="isMobileMenuOpen"
@@ -330,7 +330,7 @@ async function handleLogout() {
         <!-- Tombol side navigation: desktop = ciutkan/perluas panel (embedded mode) -->
         <button
           type="button"
-          class="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg text-siris-ink hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-md text-siris-ink hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
           :aria-label="isSidebarCollapsed ? 'Perluas navigasi' : 'Ciutkan navigasi'"
           :title="isSidebarCollapsed ? 'Perluas navigasi' : 'Ciutkan navigasi'"
           aria-controls="primary-navigation"
@@ -346,9 +346,9 @@ async function handleLogout() {
         <!-- Brand: Teks SIRIS murni tanpa logo per design.md -->
         <router-link
           to="/"
-          class="flex items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="flex items-center gap-3 rounded-md focus:outline-none focus:ring-2 focus:ring-siris-primary"
         >
-          <span class="text-xl font-bold tracking-tight text-siris-primary">SIRIS</span>
+          <span class="text-lg font-semibold tracking-[0.08em] text-siris-ink">SIRIS</span>
           <span
             class="hidden sm:inline-block h-5 w-px bg-siris-border"
             aria-hidden="true"
@@ -362,7 +362,7 @@ async function handleLogout() {
         <!-- Gudang aktif: pemilih bila lebih dari satu assignment, label biasa bila satu -->
         <div
           v-if="hasMultipleWarehouses"
-          class="hidden sm:flex h-8 items-center gap-1.5 px-2.5 rounded-lg bg-siris-card text-sm text-siris-ink border border-siris-border hover:bg-siris-canvas"
+          class="hidden sm:flex h-8 items-center gap-1.5 px-2.5 rounded-md bg-siris-card text-sm text-siris-ink border border-siris-border hover:bg-siris-canvas"
         >
           <Warehouse
             class="w-4 h-4 text-siris-muted"
@@ -390,7 +390,7 @@ async function handleLogout() {
         </div>
         <div
           v-else
-          class="hidden sm:flex h-8 items-center gap-1.5 px-2.5 rounded-lg bg-siris-canvas text-sm text-siris-ink border border-siris-border"
+          class="hidden sm:flex h-8 items-center gap-1.5 px-2.5 rounded-md bg-siris-canvas text-sm text-siris-ink border border-siris-border"
         >
           <Warehouse
             class="w-4 h-4 text-siris-muted"
@@ -401,7 +401,7 @@ async function handleLogout() {
 
         <!-- Mode Badge (Default UJI) — gaya Tag/ObjectStatus SAP -->
         <span
-          class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-siris-warning-bg text-siris-warning border border-siris-warning"
+          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold bg-siris-warning-bg text-siris-warning before:h-1.5 before:w-1.5 before:rounded-full before:bg-current before:content-['']"
         >
           MODE {{ session.mode || 'UJI' }}
         </span>
@@ -411,7 +411,7 @@ async function handleLogout() {
           to="/notifications"
           aria-label="Notifikasi"
           title="Notifikasi"
-          class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-siris-ink hover:bg-siris-canvas focus-visible:ring-2 focus-visible:ring-siris-primary"
+          class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-siris-ink hover:bg-siris-canvas focus-visible:ring-2 focus-visible:ring-siris-primary"
         >
           <Bell class="h-5 w-5" aria-hidden="true" />
         </RouterLink>
@@ -431,7 +431,7 @@ async function handleLogout() {
             @click="toggleUserMenu"
           >
             <span
-              class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-siris-primary text-xs font-bold text-white"
+              class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-siris-primary text-xs font-semibold text-white"
               aria-hidden="true"
             >{{ userInitials }}</span>
             <ChevronDown
@@ -444,7 +444,7 @@ async function handleLogout() {
           <div
             v-if="isUserMenuOpen"
             id="user-menu"
-            class="absolute right-0 top-full mt-2 w-64 rounded-lg border border-siris-border bg-siris-card p-1 shadow-lg"
+            class="absolute right-0 top-full mt-2 w-64 rounded-md border border-siris-border bg-siris-card p-1 shadow-lg"
           >
             <div class="px-3 py-2">
               <p class="text-sm font-semibold text-siris-ink">
@@ -460,7 +460,7 @@ async function handleLogout() {
             />
             <button
               type="button"
-              class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-siris-ink transition-colors hover:bg-siris-danger-bg hover:text-siris-danger focus:outline-none focus:ring-2 focus:ring-siris-primary disabled:cursor-not-allowed disabled:opacity-60"
+              class="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm text-siris-ink transition-colors hover:bg-siris-danger-bg hover:text-siris-danger focus:outline-none focus:ring-2 focus:ring-siris-primary disabled:cursor-not-allowed disabled:opacity-60"
               aria-label="Keluar dari sesi"
               :disabled="isLoggingOut"
               @click="handleLogout"
@@ -498,7 +498,7 @@ async function handleLogout() {
           <button
             ref="drawerCloseButton"
             type="button"
-            class="rounded-lg p-2 text-siris-muted hover:bg-siris-canvas hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="rounded-md p-2 text-siris-muted hover:bg-siris-canvas hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
             aria-label="Tutup navigasi"
             @click="closeMobileMenu(true)"
           >
@@ -522,7 +522,7 @@ async function handleLogout() {
               placeholder="Cari menu"
               aria-label="Cari menu"
               autocomplete="off"
-              class="h-9 w-full rounded-lg border border-siris-border bg-siris-card pl-8 pr-2 text-sm text-siris-ink placeholder:text-siris-muted focus:outline-none focus:ring-2 focus:ring-siris-primary"
+              class="h-9 w-full rounded-md border border-siris-border bg-siris-card pl-8 pr-2 text-sm text-siris-ink placeholder:text-siris-muted focus:outline-none focus:ring-2 focus:ring-siris-primary"
             >
           </div>
         </div>
@@ -545,7 +545,7 @@ async function handleLogout() {
             <h2 class="nav-group-header">
               <button
                 type="button"
-                class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold text-siris-ink transition-colors hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
+                class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm font-semibold text-siris-ink transition-colors hover:bg-siris-canvas focus:outline-none focus:ring-2 focus:ring-siris-primary"
                 :aria-expanded="isGroupOpen(group.title)"
                 :aria-controls="`nav-group-${groupIndex}`"
                 @click="toggleGroup(group.title)"
@@ -570,7 +570,7 @@ async function handleLogout() {
                 <router-link
                   v-if="isNavItemAvailable(item)"
                   :to="item.path"
-                  class="nav-item flex items-center gap-2.5 px-3 py-2 min-h-10 rounded-lg text-sm transition-colors"
+                  class="nav-item flex items-center gap-2.5 px-3 py-2 min-h-9 rounded-md text-sm transition-colors"
                   :class="
                     isNavigationActive(item.path)
                       ? 'bg-siris-primary-light text-[var(--navigation-selected-fg)] font-semibold'
@@ -589,7 +589,7 @@ async function handleLogout() {
                 </router-link>
                 <span
                   v-else
-                  class="nav-item flex cursor-not-allowed items-center gap-2.5 rounded-lg px-3 py-2 min-h-10 text-sm text-siris-muted"
+                  class="nav-item flex cursor-not-allowed items-center gap-2.5 rounded-md px-3 py-2 min-h-9 text-sm text-siris-muted"
                   aria-disabled="true"
                   :title="isSidebarCollapsed ? `${item.name}: belum tersedia` : 'Belum tersedia: sumber atau keputusan masih diperlukan'"
                 >
@@ -599,7 +599,7 @@ async function handleLogout() {
                     aria-hidden="true"
                   />
                   <span class="nav-label min-w-0 leading-snug">{{ item.name }}</span>
-                  <span class="nav-badge ml-auto shrink-0 rounded-lg border border-siris-border px-1.5 py-0.5 text-xs font-semibold">
+                  <span class="nav-badge ml-auto shrink-0 rounded-md border border-siris-border px-1.5 py-0.5 text-xs font-semibold">
                     Belum siap
                   </span>
                 </span>
@@ -628,7 +628,7 @@ async function handleLogout() {
         <!-- Page Header (gaya Dynamic Page Header SAP): judul, deskripsi, atribut konteks -->
         <div class="bg-siris-card border-b border-siris-border px-4 sm:px-6 lg:px-8 py-4">
           <div class="max-w-7xl mx-auto">
-            <h1 ref="pageHeading" tabindex="-1" class="text-xl sm:text-2xl font-bold text-siris-ink tracking-tight">
+            <h1 ref="pageHeading" tabindex="-1" class="text-xl font-semibold text-siris-ink tracking-tight">
               {{ currentTitle }}
             </h1>
             <p v-if="currentDescription" class="mt-1 text-sm text-siris-muted">
@@ -638,18 +638,18 @@ async function handleLogout() {
             <!-- Context Strip (design.md §2) dalam format pasangan label–nilai ala header objek SAP -->
             <dl class="mt-4 flex flex-wrap items-start gap-x-8 gap-y-3">
               <div>
-                <dt class="text-xs text-siris-muted">
+                <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
                   Peran
                 </dt>
-                <dd class="mt-0.5 text-sm font-semibold text-siris-ink">
+                <dd class="mt-0.5 text-sm font-medium text-siris-ink">
                   {{ roleLabel }}
                 </dd>
               </div>
               <div>
-                <dt class="text-xs text-siris-muted">
+                <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
                   Gudang
                 </dt>
-                <dd class="mt-0.5 text-sm font-semibold text-siris-ink">
+                <dd class="mt-0.5 text-sm font-medium text-siris-ink">
                   {{ warehouseName }} ({{ warehouseCode }})
                 </dd>
                 <label
@@ -660,7 +660,7 @@ async function handleLogout() {
                   <select
                     id="active-warehouse-mobile"
                     data-testid="warehouse-switcher-mobile"
-                    class="max-w-48 rounded-lg border border-siris-border bg-siris-card px-2 py-1 text-sm text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
+                    class="max-w-48 rounded-md border border-siris-border bg-siris-card px-2 py-1 text-sm text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
                     :value="session.activeWarehouseId ?? ''"
                     @change="changeWarehouse"
                   >
@@ -675,12 +675,12 @@ async function handleLogout() {
                 </label>
               </div>
               <div>
-                <dt class="text-xs text-siris-muted">
+                <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
                   Mode
                 </dt>
                 <dd class="mt-0.5">
                   <span
-                    class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-siris-warning-bg text-siris-warning border border-siris-warning"
+                    class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold bg-siris-warning-bg text-siris-warning before:h-1.5 before:w-1.5 before:rounded-full before:bg-current before:content-['']"
                   >{{ modeLabel }}</span>
                 </dd>
               </div>
@@ -688,7 +688,7 @@ async function handleLogout() {
                 <dt class="text-xs text-siris-muted">
                   Sesi berlaku hingga
                 </dt>
-                <dd class="mt-0.5 text-sm font-semibold text-siris-ink">
+                <dd class="mt-0.5 text-sm font-medium text-siris-ink">
                   {{ session.expiresAt ? formatDateTime(session.expiresAt) : 'Belum tercatat' }}
                 </dd>
               </div>
@@ -697,14 +697,14 @@ async function handleLogout() {
             <!-- Message Strip -->
             <p
               v-if="logoutError"
-              class="mt-3 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2 text-sm text-siris-danger"
+              class="mt-3 rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
               role="alert"
             >
               {{ logoutError }}
             </p>
             <p
               v-if="contextError"
-              class="mt-3 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2 text-sm text-siris-danger"
+              class="mt-3 rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
               role="alert"
             >
               {{ contextError }}

@@ -58,7 +58,7 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
 
 <template>
   <section
-    class="mx-auto w-full max-w-7xl space-y-5 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6"
+    class="mx-auto w-full max-w-7xl space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6"
     :aria-busy="loading"
   >
     <form
@@ -69,12 +69,12 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
         <input
           v-model="asOf"
           type="date"
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         >
       </label>
       <button
         type="submit"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="loading"
       >
         Muat evaluasi
@@ -82,20 +82,20 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
     </form>
     <p
       v-if="loading"
-      role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
+      role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
     >
       Memuat evaluasi inbound…
     </p>
     <p
       v-if="error"
       role="alert"
-      class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+      class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
     >
       {{ error }}
     </p>
     <template v-if="data">
       <div>
-        <h2 class="text-base font-bold text-siris-ink">
+        <h2 class="text-base font-semibold text-siris-ink">
           Temuan per {{ formatDate(data.as_of) }} WIB
         </h2>
         <p class="text-sm text-siris-muted">
@@ -103,23 +103,23 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
         </p>
       </div>
       <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-xl bg-siris-canvas p-4">
-          <dt class="text-sm text-siris-muted">Inbound unik dengan exception</dt><dd class="text-2xl font-bold tabular-nums">
+        <div class="rounded-lg bg-siris-canvas p-4">
+          <dt class="text-sm text-siris-muted">Inbound unik dengan exception</dt><dd class="text-2xl font-semibold tabular-nums">
             {{ data.summary.operational_exception_count ?? '—' }}
           </dd>
         </div>
-        <div class="rounded-xl bg-siris-canvas p-4">
-          <dt class="text-sm text-siris-muted">Terbuka melewati kebutuhan</dt><dd class="text-2xl font-bold tabular-nums">
+        <div class="rounded-lg bg-siris-canvas p-4">
+          <dt class="text-sm text-siris-muted">Terbuka melewati kebutuhan</dt><dd class="text-2xl font-semibold tabular-nums">
             {{ data.summary.open_overdue.length }}
           </dd>
         </div>
-        <div class="rounded-xl bg-siris-canvas p-4">
-          <dt class="text-sm text-siris-muted">Keterlambatan terhadap tenggat</dt><dd class="text-2xl font-bold tabular-nums">
+        <div class="rounded-lg bg-siris-canvas p-4">
+          <dt class="text-sm text-siris-muted">Keterlambatan terhadap tenggat</dt><dd class="text-2xl font-semibold tabular-nums">
             {{ data.summary.delivery_delay.length }}
           </dd>
         </div>
-        <div class="rounded-xl bg-siris-canvas p-4">
-          <dt class="text-sm text-siris-muted">Selisih jumlah final</dt><dd class="text-2xl font-bold tabular-nums">
+        <div class="rounded-lg bg-siris-canvas p-4">
+          <dt class="text-sm text-siris-muted">Selisih jumlah final</dt><dd class="text-2xl font-semibold tabular-nums">
             {{ data.summary.quantity_mismatch.length }}
           </dd>
         </div>
@@ -131,13 +131,13 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
         <label class="grid gap-1">Cari pada halaman yang dimuat
           <input
             v-model="keyword"
-            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
         </label>
         <label class="grid gap-1">Temuan pada halaman yang dimuat
           <select
             v-model="finding"
-            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
             <option value="">Semua</option><option value="overdue">Terbuka melewati kebutuhan</option>
             <option value="final">Exception final</option><option value="quality">Kualitas data</option>
@@ -159,26 +159,26 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
           <caption class="sr-only">
             Evaluasi pesanan masuk per inbound
           </caption>
-          <thead class="bg-siris-canvas">
+          <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
               <th
                 scope="col"
-                class="p-3 font-bold text-siris-ink"
+                class="p-3 font-semibold text-siris-ink"
               >
                 Inbound dan supplier
               </th><th
                 scope="col"
-                class="p-3 font-bold text-siris-ink"
+                class="p-3 font-semibold text-siris-ink"
               >
                 Kebutuhan dan janji
               </th><th
                 scope="col"
-                class="p-3 font-bold text-siris-ink"
+                class="p-3 font-semibold text-siris-ink"
               >
                 Penerimaan teramati
               </th><th
                 scope="col"
-                class="p-3 font-bold text-siris-ink"
+                class="p-3 font-semibold text-siris-ink"
               >
                 Exception dan kualitas data
               </th>
@@ -194,7 +194,7 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
                 <RouterLink
                   v-if="canTrace"
                   :to="inboundHistoryLink(item, sessionStore.state.activeWarehouseId, data.as_of)"
-                  class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+                  class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
                 >
                   {{ item.source_ref ? compactTechnicalRefs(item.source_ref) : shortId('INB', item.inbound_id) }}
                 </RouterLink>
@@ -260,7 +260,7 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
       <button
         v-if="cursor"
         type="button"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="loading"
         @click="load(true)"
       >

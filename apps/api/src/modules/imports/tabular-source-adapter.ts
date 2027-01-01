@@ -186,7 +186,7 @@ function cellValue(column: string, value: string, decimalComma: boolean): unknow
     return booleanOf(value) ?? value;
   }
   if (quantities.has(column) && decimalComma && /^-?\d+,\d+$/.test(value.trim())) return value.trim().replace(',', '.');
-  if (['closing_reference', 'physical_quantity', 'available_quantity', 'release_date', 'order_date', 'po_ref', 'line_ref',
+  if (['physical_delivery_ref', 'closing_reference', 'physical_quantity', 'available_quantity', 'release_date', 'order_date', 'po_ref', 'line_ref',
     'supersedes_event_ref', 'correction_event_at'].includes(column)) {
     return value.trim() === '' || value.trim().toUpperCase() === 'NULL' ? null : value.trim();
   }

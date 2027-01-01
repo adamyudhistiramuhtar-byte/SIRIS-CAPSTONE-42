@@ -21,7 +21,9 @@ assert.equal(migration.pathname, '/siris_ci');
 assert.equal(runtime.host + runtime.pathname, migration.host + migration.pathname);
 assert.equal(process.env.SIRIS_RUN_UJI_V2_TESTS, 'true');
 
-const { records } = JSON.parse(await readFile(process.env.SIRIS_PHASE15_ROUTES, 'utf8'));
+const expectedRoutes = process.env.SIRIS_PHASE15_ROUTES
+  ? JSON.parse(await readFile(process.env.SIRIS_PHASE15_ROUTES, 'utf8')).records
+  : null;
 const evidence = process.env.SIRIS_PHASE15_BROWSER_EVIDENCE;
 assert.ok(evidence);
 await mkdir(evidence, { recursive: true, mode: 0o700 });
@@ -230,7 +232,20 @@ try {
           assert.equal(await displayed.innerText(), String(dashboardStatus.inbound.source_count));
         }
       });
-      for (const record of records.filter((record) => record.roles.includes(role) && record.name !== 'home')) {
+      const routes = await page.evaluate(async () => {
+        const { router } = await import('/src/router/index.ts');
+        const { canRenderRoute } = await import('/src/router/access-guard.ts');
+        const { sessionStore } = await import('/src/shared/session/session-context.ts');
+        return router.getRoutes().filter((record) => record.name && record.name !== 'login'
+          && !record.aliasOf && canRenderRoute(record, sessionStore))
+          .map(({ name, path }) => ({ name, path }));
+      });
+      assert.ok(routes.length > 1 && routes.some(({ name }) => name === 'home'));
+      if (expectedRoutes) {
+        const keys = (list) => list.map(({ name, path }) => name + ' ' + path).sort();
+        assert.deepEqual(keys(routes), keys(expectedRoutes.filter((record) => record.roles.includes(role))), role);
+      }
+      for (const record of routes.filter((record) => record.name !== 'home')) {
         const optional = record.path.endsWith(':id?');
         const dynamic = record.path.endsWith(':id') || optional;
         const filtered = seededQueries[record.name];
@@ -274,7 +289,7 @@ try {
         PRODUCTION: ['/materials/work-orders'],
       }[role];
       for (const path of priorityPath) {
-        const name = records.find((record) => record.path === path || record.path === path + '/:id?').name;
+        const name = routes.find((record) => record.path === path || record.path === path + '/:id?').name;
         for (const size of ['tablet', 'mobile']) {
           await page.setViewportSize(viewport[size]);
           await capture(page, { role, route: path, name, state: 'reflow', size });
@@ -294,7 +309,7 @@ try {
   async function open(user) {
     const page = await browser.newPage({ viewport: viewport.desktop });
     page.setDefaultTimeout(7000);
-    await page.goto(origin + '/login');
+    await page.goto(origin + '/login', { waitUntil: 'domcontentloaded', timeout: 20000 });
     await page.locator('#username').fill(user.username);
     await page.locator('#password').fill(user.password);
     await page.getByRole('button', { name: 'Masuk ke Aplikasi' }).click();

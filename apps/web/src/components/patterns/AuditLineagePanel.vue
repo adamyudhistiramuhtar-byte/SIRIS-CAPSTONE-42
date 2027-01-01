@@ -80,7 +80,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
 
 <template>
   <section
-    class="space-y-4 rounded-xl border border-siris-border bg-siris-canvas p-4"
+    class="space-y-4 rounded-lg border border-siris-border bg-siris-canvas p-4"
     aria-labelledby="lineage-title"
     :aria-busy="loading"
   >
@@ -89,13 +89,13 @@ onMounted(() => { heading.value?.focus(); void load(); });
         id="lineage-title"
         ref="heading"
         tabindex="-1"
-        class="text-base font-bold text-siris-ink focus:outline-none"
+        class="text-base font-semibold text-siris-ink focus:outline-none"
       >
         Penelusuran sumber
       </h2>
       <button
         type="button"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         @click="emit('close')"
       >
         Tutup penelusuran
@@ -103,21 +103,21 @@ onMounted(() => { heading.value?.focus(); void load(); });
     </div>
     <p
       v-if="loading"
-      role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
+      role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
     >
       Memuat hubungan sumber…
     </p>
     <p
       v-if="error"
       role="alert"
-      class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+      class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
     >
       {{ error }}
     </p>
     <button
       v-if="error"
       type="button"
-      class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+      class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
       @click="load()"
     >
       Muat ulang penelusuran
@@ -137,12 +137,12 @@ onMounted(() => { heading.value?.focus(); void load(); });
         <li
           v-for="run in runs"
           :key="run.run_id"
-          class="rounded-xl border border-siris-border bg-siris-card p-4"
+          class="rounded-lg border border-siris-border bg-siris-card p-4"
         >
           <RouterLink
             v-if="canView('UC-13')"
             :to="route('/inventory/history', 'run_id', run.run_id)"
-            class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+            class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
           >
             Buka {{ shortId('RUN', run.run_id) }}
           </RouterLink>
@@ -151,7 +151,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
           <div class="flex flex-wrap gap-3">
             <button
               type="button"
-              class="min-h-9 font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+              class="min-h-9 font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
               :title="run.stock_batch_id"
               @click="emit('inspect', { key: 'batch_id', id: run.stock_batch_id })"
             >
@@ -159,7 +159,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
             </button>
             <button
               type="button"
-              class="min-h-9 font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+              class="min-h-9 font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
               :title="run.count_batch_id"
               @click="emit('inspect', { key: 'batch_id', id: run.count_batch_id })"
             >
@@ -191,7 +191,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
         >
           <RouterLink
             :to="route('/inventory/evidence', 'evidence_id', item.evidence_id)"
-            class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+            class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
           >
             Bukti {{ shortId('EV', item.evidence_id) }}
           </RouterLink>
@@ -220,16 +220,16 @@ onMounted(() => { heading.value?.focus(); void load(); });
           <caption class="sr-only">
             Hubungan baris sumber dan data domain
           </caption>
-          <thead class="bg-siris-canvas text-sm text-siris-ink">
+          <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
               <th
                 scope="col"
-                class="p-3 font-bold text-siris-ink"
+                class="p-3 font-semibold text-siris-ink"
               >
                 Baris sumber
               </th><th
                 scope="col"
-                class="p-3 font-bold text-siris-ink"
+                class="p-3 font-semibold text-siris-ink"
               >
                 Hubungan data
               </th>
@@ -257,7 +257,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
                     <RouterLink
                       v-if="record.inbound_id && canView('UC-07')"
                       :to="inboundHistoryLink({ inbound_id: record.inbound_id }, sessionStore.state.activeWarehouseId)"
-                      class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+                      class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
                     >
                       {{ record.event_ref ? compactTechnicalRefs(record.event_ref) : shortId('REC', record.id) }}
                     </RouterLink>
@@ -286,7 +286,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
       <button
         v-if="data.next_cursor"
         type="button"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="loading"
         @click="load(true)"
       >

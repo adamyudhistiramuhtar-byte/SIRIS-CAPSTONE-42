@@ -337,7 +337,7 @@ useAutoRefresh(() => reloadAll());
     <div class="flex flex-wrap items-center justify-end gap-3">
       <button
         type="button"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="loading || listLoading"
         @click="reloadAll"
       >
@@ -356,33 +356,33 @@ useAutoRefresh(() => reloadAll());
     </div>
 
     <dl class="grid gap-4 sm:grid-cols-3">
-      <div class="rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5">
+      <div class="rounded-lg border border-siris-border bg-siris-card p-5">
         <dt class="text-sm text-siris-muted">
           Bukti tersimpan
         </dt>
-        <dd class="mt-2 text-3xl font-bold text-siris-ink">
+        <dd class="mt-2 text-3xl font-semibold tabular-nums text-siris-ink">
           {{ totals.files }}
         </dd>
         <p class="mt-1 text-xs text-siris-muted">
           Dokumen pada gudang aktif
         </p>
       </div>
-      <div class="rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5">
+      <div class="rounded-lg border border-siris-border bg-siris-card p-5">
         <dt class="text-sm text-siris-muted">
           Total ukuran
         </dt>
-        <dd class="mt-2 text-3xl font-bold text-siris-ink">
+        <dd class="mt-2 text-3xl font-semibold tabular-nums text-siris-ink">
           {{ formatBytes(totals.size) }}
         </dd>
         <p class="mt-1 text-xs text-siris-muted">
           Akumulasi berkas tersimpan
         </p>
       </div>
-      <div class="rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5">
+      <div class="rounded-lg border border-siris-border bg-siris-card p-5">
         <dt class="text-sm text-siris-muted">
           Gudang sesi
         </dt>
-        <dd class="mt-2 text-3xl font-bold text-siris-ink">
+        <dd class="mt-2 text-3xl font-semibold tabular-nums text-siris-ink">
           {{ sessionStore.activeWarehouse.value?.code ?? '—' }}
         </dd>
         <p class="mt-1 text-xs text-siris-muted">
@@ -394,7 +394,7 @@ useAutoRefresh(() => reloadAll());
     <div
       v-if="error"
       role="alert"
-      class="flex items-start gap-2 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+      class="flex items-start gap-2 rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
     >
       <AlertCircle
         class="mt-0.5 h-4 w-4 shrink-0"
@@ -404,10 +404,10 @@ useAutoRefresh(() => reloadAll());
 
     <section
       v-if="canUpload"
-      class="space-y-4 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6"
+      class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6"
     >
       <div>
-        <h2 class="text-lg font-bold text-siris-ink">
+        <h2 class="text-lg font-semibold text-siris-ink">
           Unggah Bukti
         </h2>
         <p class="mt-1 text-sm text-siris-muted">
@@ -417,7 +417,7 @@ useAutoRefresh(() => reloadAll());
 
       <div
         v-if="lines.length === 0"
-        class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
+        class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
       >
         Belum ada baris stok tersimpan. Impor dan commit saldo stok terlebih dahulu.
       </div>
@@ -428,7 +428,7 @@ useAutoRefresh(() => reloadAll());
             <select
               v-model="selectedLineId"
               :disabled="uploading || uploadOutcomeUnknown"
-              class="mt-1 min-h-9 w-full rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+              class="mt-1 min-h-9 w-full rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             >
               <option
                 v-for="line in lines"
@@ -467,7 +467,7 @@ useAutoRefresh(() => reloadAll());
           </p>
           <button
             type="button"
-            class="inline-flex min-h-9 items-center gap-2 rounded-2xl bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-9 items-center gap-2 rounded-lg bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="uploading"
             @click="upload"
           >
@@ -490,7 +490,7 @@ useAutoRefresh(() => reloadAll());
     <div
       v-else
       role="status"
-      class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-5 text-sm text-siris-muted"
+      class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-5 text-sm text-siris-muted"
     >
       Role ini tidak berhak mengunggah bukti kartu stok. Daftar bukti tetap dapat ditelusuri.
     </div>
@@ -498,7 +498,7 @@ useAutoRefresh(() => reloadAll());
     <p
       v-if="message"
       role="status"
-      class="rounded-lg border px-3 py-2.5 text-sm"
+      class="rounded-md border px-3 py-2.5 text-sm"
       :class="evidence?.status === 'READY' ? 'border-siris-success bg-siris-success-bg text-siris-success'
         : evidence?.status === 'FAILED' ? 'border-siris-danger bg-siris-danger-bg text-siris-danger'
           : 'border-siris-info bg-siris-info-bg text-siris-ink'"
@@ -530,17 +530,17 @@ useAutoRefresh(() => reloadAll());
       </template>
     </EvidenceDetails>
 
-    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6">
+    <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-lg font-bold text-siris-ink">
+          <h2 class="text-lg font-semibold text-siris-ink">
             Daftar Bukti
           </h2>
           <p class="mt-1 text-sm text-siris-muted">
             Riwayat dokumen pendukung yang tersimpan pada gudang aktif.
           </p>
         </div>
-        <span class="inline-flex rounded-lg border border-siris-border px-3 py-1 text-xs font-semibold text-siris-muted">
+        <span class="inline-flex rounded-md border border-siris-border px-3 py-1 text-xs font-semibold text-siris-muted">
           {{ totals.files }} berkas
         </span>
       </div>
@@ -548,7 +548,7 @@ useAutoRefresh(() => reloadAll());
       <div
         v-if="listLoading && evidenceItems.length === 0"
         role="status"
-        class="flex items-center gap-2 rounded-lg border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+        class="flex items-center gap-2 rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
         <LoaderCircle
           class="h-4 w-4 animate-spin"
@@ -557,7 +557,7 @@ useAutoRefresh(() => reloadAll());
       </div>
       <div
         v-else-if="evidenceItems.length === 0"
-        class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-8 text-center text-sm text-siris-muted"
+        class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-8 text-center text-sm text-siris-muted"
       >
         <FileText
           class="mx-auto mb-2 h-6 w-6 text-siris-muted"
@@ -573,47 +573,47 @@ useAutoRefresh(() => reloadAll());
           <caption class="sr-only">
             Daftar bukti kartu stok UJI
           </caption>
-          <thead class="bg-siris-canvas text-sm text-siris-ink">
+          <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
               <th
                 scope="col"
-                class="px-4 py-3 font-bold"
+                class="px-4 py-3 font-semibold"
               >
                 Nomor bukti
               </th>
               <th
                 scope="col"
-                class="px-4 py-3 font-bold"
+                class="px-4 py-3 font-semibold"
               >
                 Waktu unggah
               </th>
               <th
                 scope="col"
-                class="px-4 py-3 font-bold"
+                class="px-4 py-3 font-semibold"
               >
                 Pengguna
               </th>
               <th
                 scope="col"
-                class="px-4 py-3 font-bold"
+                class="px-4 py-3 font-semibold"
               >
                 Material
               </th>
               <th
                 scope="col"
-                class="px-4 py-3 font-bold"
+                class="px-4 py-3 font-semibold"
               >
                 Nama file
               </th>
               <th
                 scope="col"
-                class="px-4 py-3 text-right font-bold"
+                class="px-4 py-3 text-right font-semibold"
               >
                 Ukuran
               </th>
               <th
                 scope="col"
-                class="px-4 py-3 text-right font-bold"
+                class="px-4 py-3 text-right font-semibold"
               >
                 Aksi
               </th>
@@ -661,7 +661,7 @@ useAutoRefresh(() => reloadAll());
               <td class="px-4 py-3 text-right">
                 <button
                   type="button"
-                  class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+                  class="inline-flex min-h-7 items-center gap-1 rounded-md border border-siris-border bg-siris-card px-3 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
                   :disabled="!canDownload || item.status !== 'READY'"
                   @click="download(item.evidence_id, item.file_name, item.status)"
                 >
@@ -670,7 +670,7 @@ useAutoRefresh(() => reloadAll());
                 <button
                   v-if="item.status === 'PENDING_FINALIZE' && canDownload"
                   type="button"
-                  class="ml-2 inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+                  class="ml-2 inline-flex min-h-7 items-center gap-1 rounded-md border border-siris-border bg-siris-card px-3 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
                   :disabled="checking"
                   @click="pollStatus(item.evidence_id, true)"
                 >
@@ -684,7 +684,7 @@ useAutoRefresh(() => reloadAll());
       <button
         v-if="nextCursor"
         type="button"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="listLoading"
         @click="loadEvidence(true)"
       >

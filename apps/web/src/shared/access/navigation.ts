@@ -117,19 +117,19 @@ export const NAVIGATION_GROUPS: readonly NavGroup[] = [
       { name: 'Kinerja Pemasok', path: '/inbound/metrics', icon: BarChart3, ucId: 'UC-08', status: 'available' },
       { name: 'Scorecard Pemasok', path: '/purchasing/scorecards', icon: TrendingUp, access: purchasingAccess.metrics },
       { name: 'Scorecard Pemasok', path: '/management/scorecards', icon: TrendingUp, access: managementAccess.policy },
-      { name: 'Kebijakan KPI Supplier', path: '/management/kpi-policies', icon: CalendarCheck, access: managementAccess.policy },
+      { name: 'Kebijakan KPI Pemasok', path: '/management/kpi-policies', icon: CalendarCheck, access: managementAccess.policy },
     ],
   },
-  { title: 'Tindak Lanjut Supplier', items: [
+  { title: 'Tindak Lanjut Pemasok', items: [
     { name: 'Kasus Pemasok', path: '/purchasing/supplier-cases', icon: AlertTriangle, access: purchasingAccess.cases },
-    { name: 'Tugas dari Management', path: '/purchasing/recommendations', icon: ClipboardList, access: purchasingAccess.tasks },
+    { name: 'Tugas dari Manajemen', path: '/purchasing/recommendations', icon: ClipboardList, access: purchasingAccess.tasks },
   ] },
   { title: 'Penanganan Barang Bermasalah', items: [
     { name: 'Laporan dan Disposisi', path: '/purchasing/damage-reports', icon: PackageCheck, access: purchasingAccess.cases },
     { name: 'Retur Barang', path: '/purchasing/returns', icon: PackageMinus, access: purchasingAccess.cases },
-    { name: 'Monitoring Kasus dan Retur', path: '/management/cases', icon: AlertTriangle, access: managementAccess.cases },
+    { name: 'Pantau Kasus dan Retur', path: '/management/cases', icon: AlertTriangle, access: managementAccess.cases },
   ] },
-  { title: 'Pemasok', items: [{ name: 'Data Supplier', path: '/purchasing/suppliers', icon: Users, access: purchasingAccess.suppliers }] },
+  { title: 'Pemasok', items: [{ name: 'Data Pemasok', path: '/purchasing/suppliers', icon: Users, access: purchasingAccess.suppliers }] },
   {
     title: 'Persediaan',
     items: [
@@ -152,7 +152,7 @@ export const NAVIGATION_GROUPS: readonly NavGroup[] = [
     { name: 'Koreksi Data', path: '/purchasing/corrections', icon: PencilLine, access: purchasingAccess.corrections },
     { name: 'Verifikasi Koreksi Data', path: '/management/corrections', icon: PencilLine, access: managementAccess.corrections },
   ] },
-  { title: 'Tindak Lanjut Management', items: [
+  { title: 'Tindak Lanjut Manajemen', items: [
     { name: 'Rekomendasi Tindak Lanjut', path: '/management/recommendations', icon: ClipboardList, access: managementAccess.tasks },
   ] },
   {
@@ -175,7 +175,7 @@ export function isNavItemAvailable(item: NavItem): boolean {
 const ROLE_GROUP_TITLES: Partial<Record<UserRole, Record<string, string>>> = {
   WAREHOUSE: { 'Pesanan Masuk': 'Barang Masuk', Persediaan: 'Rekonsiliasi Stok' },
   PURCHASING: { 'Pesanan Masuk': 'Monitoring Pengiriman' },
-  MANAGEMENT: { Persediaan: 'Monitoring Persediaan', 'Evaluasi Pemasok': 'Evaluasi KPI Pemasok', 'Pesanan Masuk': 'Monitoring Inbound' },
+  MANAGEMENT: { Persediaan: 'Monitoring Persediaan', 'Evaluasi Pemasok': 'Evaluasi KPI Pemasok', 'Pesanan Masuk': 'Pemantauan Penerimaan' },
 };
 
 /** Menu yang boleh tampil untuk role dan mode ini; grup tanpa item disembunyikan. */

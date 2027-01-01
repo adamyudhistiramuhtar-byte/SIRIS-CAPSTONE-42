@@ -95,7 +95,12 @@ fi
 
 case "$suite" in
   regular) npm run test:integration ;;
-  v2) npm exec vitest -- run tests/integration/phase-v2.postgres.test.ts ;;
+  v2)
+    npm exec vitest -- run tests/integration/phase-v2.postgres.test.ts
+    npm run build:contracts
+    npm run build:api
+    node tests/runtime/staging-readiness.mjs "$pg_port"
+    ;;
   cleanup)
     cleanup_runs="${SIRIS_CLEANUP_RUNS:-1}"
     [[ "$cleanup_runs" =~ ^[1-9][0-9]?$ ]]

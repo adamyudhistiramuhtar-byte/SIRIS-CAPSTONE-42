@@ -3,6 +3,8 @@ import { isDatabaseConnectionLoss, isTransactionConflict, withTransaction } from
 import { lockInventoryImportSource } from '../imports/import-dependencies.js';
 import { evaluateReconciliationPair, resolveReconciliationPair } from './reconciliation-pair.repository.js';
 
+const maxAttempts = 5;
+
 async function processNext(pool: Pool): Promise<boolean> {
   const state: { failedJob?: { id: string; attempts: number } } = {};
   try {
@@ -33,7 +35,15 @@ async function processNext(pool: Pool): Promise<boolean> {
       }
       const pair = await resolveReconciliationPair(client, job.warehouse_id, '', { cutoffId: job.cutoff_id });
       if (!pair.ok || (job.kind === 'STOCK' ? pair.context.stock_batch_id : pair.context.count_batch_id) !== job.batch_id) {
-        await client.query("UPDATE correction_recompute_jobs SET available_at=clock_timestamp()+interval '2 minutes' WHERE correction_id=$1", [job.id]);
+        await client.query(
+          `UPDATE correction_recompute_jobs SET attempts=attempts+1,
+             status=CASE WHEN attempts+1 >= $2 THEN 'FAILED' ELSE 'PENDING' END,
+             failure_code=CASE WHEN attempts+1 >= $2 THEN $3::text END,
+             finished_at=CASE WHEN attempts+1 >= $2 THEN clock_timestamp() END,
+             available_at=clock_timestamp()+interval '2 minutes'
+           WHERE correction_id=$1`,
+          [job.id, maxAttempts, pair.ok ? 'PAIR_REVISION_MISMATCH' : pair.code],
+        );
         return true;
       }
       const result = await evaluateReconciliationPair(client, pair);
@@ -51,7 +61,7 @@ async function processNext(pool: Pool): Promise<boolean> {
   } catch (error) {
     if (!state.failedJob) throw error;
     const { id, attempts } = state.failedJob;
-    const terminal = !(isDatabaseConnectionLoss(error) || isTransactionConflict(error)) || attempts >= 4;
+    const terminal = !(isDatabaseConnectionLoss(error) || isTransactionConflict(error)) || attempts + 1 >= maxAttempts;
     await pool.query(
       `UPDATE correction_recompute_jobs SET attempts=attempts+1,status=CASE WHEN $3 THEN 'FAILED' ELSE 'PENDING' END,
        finished_at=CASE WHEN $3 THEN clock_timestamp() END,failure_code=CASE WHEN $3 THEN 'RECOMPUTE_FAILED' END,

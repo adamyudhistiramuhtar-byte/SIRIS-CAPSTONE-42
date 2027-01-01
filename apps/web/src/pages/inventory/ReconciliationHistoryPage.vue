@@ -289,11 +289,11 @@ onMounted(() => {
     class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="loading"
   >
-    <section class="space-y-5 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6">
+    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="loading"
           @click="load"
         >
@@ -311,7 +311,7 @@ onMounted(() => {
         </button>
       </div>
 
-      <div class="flex flex-wrap items-end gap-3 rounded-lg border border-siris-border bg-siris-canvas p-3">
+      <div class="flex flex-wrap items-end gap-3 rounded-md border border-siris-border bg-siris-canvas p-3">
         <label class="grid gap-1 text-sm">Kode barang
           <input v-model="materialCode" maxlength="128" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3">
         </label>
@@ -320,7 +320,7 @@ onMounted(() => {
           <input
             v-model="fromDate"
             type="date"
-            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
         </label>
         <label class="flex flex-col gap-1 text-sm text-siris-ink">
@@ -328,12 +328,12 @@ onMounted(() => {
           <input
             v-model="toDate"
             type="date"
-            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
         </label>
         <button
           type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-lg bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="loading"
           @click="load"
         >
@@ -344,7 +344,7 @@ onMounted(() => {
       <div
         v-if="error"
         role="alert"
-        class="flex items-start gap-2 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+        class="flex items-start gap-2 rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
       >
         <AlertCircle
           class="mt-0.5 h-4 w-4 shrink-0"
@@ -353,27 +353,27 @@ onMounted(() => {
       </div>
 
       <dl class="grid gap-3 text-sm sm:grid-cols-3">
-        <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-xs text-siris-muted">
+        <div class="rounded-md bg-siris-canvas p-4">
+          <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
             Run ditampilkan
           </dt>
-          <dd class="mt-1 text-2xl font-bold">
+          <dd class="mt-1 text-2xl font-semibold tabular-nums">
             {{ summary.total }}
           </dd>
         </div>
-        <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-xs text-siris-muted">
+        <div class="rounded-md bg-siris-canvas p-4">
+          <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
             Run dengan selisih
           </dt>
-          <dd class="mt-1 text-2xl font-bold">
+          <dd class="mt-1 text-2xl font-semibold tabular-nums">
             {{ summary.discrepancy }}
           </dd>
         </div>
-        <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-xs text-siris-muted">
+        <div class="rounded-md bg-siris-canvas p-4">
+          <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
             Run seluruhnya sesuai
           </dt>
-          <dd class="mt-1 text-2xl font-bold">
+          <dd class="mt-1 text-2xl font-semibold tabular-nums">
             {{ summary.matched }}
           </dd>
         </div>
@@ -381,7 +381,7 @@ onMounted(() => {
 
       <div
         v-if="!loading && runs.length === 0 && !error"
-        class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
+        class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
       >
         <History
           class="mx-auto mb-2 h-6 w-6 text-siris-muted"
@@ -398,53 +398,53 @@ onMounted(() => {
           <caption class="sr-only">
             Riwayat rekonsiliasi stok UJI
           </caption>
-          <thead class="bg-siris-canvas text-sm text-siris-ink">
+          <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 No. run
               </th>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Cutoff dan waktu simpan
               </th>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Gudang
               </th>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold text-right"
+                class="px-3 py-3 font-semibold text-right"
               >
                 Material
               </th>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold text-right"
+                class="px-3 py-3 font-semibold text-right"
               >
                 Ada selisih
               </th>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold text-right"
+                class="px-3 py-3 font-semibold text-right"
               >
                 Total selisih
               </th>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Status
               </th>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Aksi
               </th>
@@ -481,14 +481,14 @@ onMounted(() => {
                 {{ formatSignedQuantity(run.total_variance) }}
               </td>
               <td class="px-3 py-3">
-                <span :class="['inline-flex rounded-lg border px-2 py-0.5 text-xs font-semibold', statusClass(run.status)]">
+                <span :class="['inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold', statusClass(run.status)]">
                   {{ reconciliationStatusLabel(run.status) }}
                 </span>
               </td>
               <td class="px-3 py-3">
                 <button
                   type="button"
-                  class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+                  class="inline-flex min-h-7 items-center gap-1 rounded-md border border-siris-border bg-siris-card px-3 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
                   :disabled="detailLoadingId === run.id"
                   :aria-expanded="selected?.run_id === run.id"
                   @click="toggleDetail(run)"
@@ -522,7 +522,7 @@ onMounted(() => {
       >
         <button
           type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="loadingMore"
           @click="loadMore"
         >
@@ -537,14 +537,14 @@ onMounted(() => {
 
       <p
         v-if="detailLoadingId"
-        role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
+        role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
       >
         Memuat baris run…
       </p>
       <div
         v-if="detailError"
         role="alert"
-        class="flex items-start gap-2 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+        class="flex items-start gap-2 rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
       >
         <AlertCircle
           class="mt-0.5 h-4 w-4 shrink-0"
@@ -554,11 +554,11 @@ onMounted(() => {
 
       <div
         v-if="selected"
-        class="space-y-3 rounded-lg border border-siris-border bg-siris-canvas p-4"
+        class="space-y-3 rounded-md border border-siris-border bg-siris-canvas p-4"
       >
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 class="text-base font-bold text-siris-ink">
+            <h3 class="text-base font-semibold text-siris-ink">
               Rincian run {{ shortId('RUN', selected.run_id) }}
             </h3>
             <p class="mt-0.5 text-xs text-siris-muted">
@@ -568,7 +568,7 @@ onMounted(() => {
           </div>
           <button
             type="button"
-            class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-7 items-center gap-1 rounded-md border border-siris-border bg-siris-card px-3 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
             @click="closeDetail"
           >
             Tutup detail
@@ -576,18 +576,18 @@ onMounted(() => {
         </div>
 
         <dl class="grid gap-3 text-sm sm:grid-cols-3">
-          <div><dt class="text-xs text-siris-muted">Cutoff run</dt><dd class="font-semibold">{{ selected.cutoff_date ?? 'Tidak diketahui' }} {{ selected.cutoff_time }}</dd></div>
+          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Cutoff run</dt><dd class="font-medium">{{ selected.cutoff_date ?? 'Tidak diketahui' }} {{ selected.cutoff_time }}</dd></div>
           <div>
-            <dt class="text-xs text-siris-muted">Batch STOCK</dt><dd
-              class="break-all font-semibold"
+            <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Batch STOCK</dt><dd
+              class="break-all font-medium"
               :title="selected.stock_batch_id"
             >
               {{ selected.stock_batch_id ? shortId('BAT', selected.stock_batch_id) : 'Belum tercatat' }} · Revisi {{ selected.pair_context?.stock_basis?.revision ?? 'belum tercatat' }}
             </dd>
           </div>
           <div>
-            <dt class="text-xs text-siris-muted">Batch COUNT</dt><dd
-              class="break-all font-semibold"
+            <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Batch COUNT</dt><dd
+              class="break-all font-medium"
               :title="selected.count_batch_id"
             >
               {{ selected.count_batch_id ? shortId('BAT', selected.count_batch_id) : 'Belum tercatat' }} · Revisi {{ selected.pair_context?.count_basis?.revision ?? 'belum tercatat' }}
@@ -631,7 +631,7 @@ onMounted(() => {
           <button
             v-if="selected.next_cursor"
             type="button"
-            class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="Boolean(detailLoadingId)"
             @click="openDetail(selected.run_id, true)"
           >
@@ -640,7 +640,7 @@ onMounted(() => {
           <button
             v-else-if="detailError"
             type="button"
-            class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
             @click="openDetail(selected.run_id)"
           >
             Muat ulang detail
@@ -648,7 +648,7 @@ onMounted(() => {
         </div>
         <div
           v-if="selected.lines.length === 0"
-          class="rounded-lg border border-dashed border-siris-border bg-siris-card p-4 text-sm text-siris-muted"
+          class="rounded-md border border-dashed border-siris-border bg-siris-card p-4 text-sm text-siris-muted"
         >
           Tidak ada baris material yang cocok pada hasil ini.
         </div>
@@ -660,35 +660,35 @@ onMounted(() => {
             <caption class="sr-only">
               Rincian baris rekonsiliasi per material
             </caption>
-            <thead class="bg-siris-canvas text-sm text-siris-ink">
+            <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Kode material
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Nama material
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Status
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold text-right"
+                  class="px-3 py-3 font-semibold text-right"
                 >
                   Selisih
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Saldo sistem / hitung fisik
                 </th>

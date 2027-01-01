@@ -24,7 +24,7 @@ interface SupplierMetricsResponse {
   s_fill: FillResult[]; open_decisions?: string[]; as_of?: string; rules_version?: string; oracle_version?: string;
   source_status: string; completion_time_basis?: string; physical_delivery_status?: string;
   filter?: { date_from?: string | null; date_to?: string | null; supplier_code?: string | null };
-  population?: { source_count: number; source_coverage: string; completion: { period_unknown_count: number };
+  population?: { source_count: number; source_coverage: string; completion: { period_unknown_count: number; known_in_period_count?: number };
     backlog: { due_cohort_count: number; open_count: number; open_overdue_count: number } };
   inbound_facts?: { inbound_id: string; source_ref: string; lifecycle: string; effective_commitment: { promised_date: string } | null }[];
   pagination?: { page: number; limit: number; fill_group_total: number; inbound_fact_total: number };
@@ -47,7 +47,7 @@ const results = computed(() => {
     { label: 'Tepat waktu terhadap kebutuhan', value: metrics.otd_r, physical: true },
     { label: 'Tepat waktu terhadap janji efektif', value: metrics.otd_c, physical: true },
     { label: 'Tingkat selisih jumlah penerimaan', value: metrics.quantity_mismatch_rate },
-    { label: 'Rata-rata hari siklus', value: metrics.s_lead, physical: true },
+    { label: 'Rata-rata waktu sejak rilis pesanan', value: metrics.s_lead, physical: true },
     { label: 'Jumlah perubahan janji', value: metrics.s_change },
   ];
 });
@@ -119,7 +119,7 @@ onMounted(() => { void apply(); });
 
 <template>
   <section
-    class="mx-auto w-full max-w-7xl space-y-5 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6"
+    class="mx-auto w-full max-w-7xl space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6"
     :aria-busy="loading"
   >
     <RouterLink v-if="sessionStore.hasPermission('supplier.metrics.read') && (sessionStore.state.role === 'PURCHASING' || sessionStore.state.role === 'MANAGEMENT')"
@@ -139,26 +139,26 @@ onMounted(() => { void apply(); });
       <label class="grid gap-1">Kode supplier<input
         v-model="filters.supplier"
         maxlength="128"
-        class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
       ></label>
       <label class="grid gap-1">Dari tanggal<input
         v-model="filters.from"
         type="date"
-        class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
       ></label>
       <label class="grid gap-1">Sampai tanggal<input
         v-model="filters.to"
         type="date"
-        class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
       ></label>
       <label class="grid gap-1">Evaluasi per tanggal (WIB)<input
         v-model="filters.asOf"
         type="date"
-        class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+        class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
       ></label>
       <button
         type="submit"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="loading"
       >
         Terapkan filter
@@ -166,14 +166,14 @@ onMounted(() => { void apply(); });
     </form>
     <p
       v-if="loading"
-      role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
+      role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
     >
       Memuat metrik supplier…
     </p>
     <p
       v-if="error"
       role="alert"
-      class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+      class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
     >
       {{ error }}
     </p>
@@ -185,17 +185,23 @@ onMounted(() => { void apply(); });
       </p>
       <section
         v-if="data.population"
-        class="rounded-xl bg-siris-canvas p-4 text-sm"
+        class="rounded-lg bg-siris-canvas p-4 text-sm"
       >
-        <h2 class="font-bold text-siris-ink">
+        <h2 class="font-semibold text-siris-ink">
           Backlog menurut tanggal kebutuhan
         </h2>
         <p>{{ data.population.backlog.open_overdue_count }} inbound terbuka melewati kebutuhan · {{ data.population.backlog.open_count }} masih terbuka dari {{ data.population.backlog.due_cohort_count }} inbound dalam cohort tanggal kebutuhan.</p>
         <p
+          v-if="data.population.completion.known_in_period_count"
+          class="font-medium"
+        >
+          {{ data.population.completion.known_in_period_count }} penerimaan final dengan bukti kedatangan fisik dalam periode ini.
+        </p>
+        <p
           v-if="data.population.completion.period_unknown_count"
           class="mt-1 text-siris-muted"
         >
-          {{ data.population.completion.period_unknown_count }} inbound FINAL tanpa tanggal penyelesaian fisik yang dapat ditempatkan dalam periode.
+          {{ data.population.completion.period_unknown_count }} penerimaan final belum memiliki bukti waktu kedatangan dan dikecualikan dari metrik waktu.
         </p>
         <p
           v-if="data.population.source_coverage === 'UNKNOWN'"
@@ -208,12 +214,12 @@ onMounted(() => { void apply(); });
         <article
           v-for="item in results"
           :key="item.value.metric"
-          class="space-y-2 rounded-2xl border border-siris-border bg-siris-card p-4 shadow-sm"
+          class="space-y-2 rounded-lg border border-siris-border bg-siris-card p-4"
         >
-          <h2 class="font-bold text-siris-ink">
+          <h2 class="font-semibold text-siris-ink">
             {{ item.label }}
           </h2>
-          <p class="text-2xl font-bold tabular-nums">
+          <p class="text-2xl font-semibold tabular-nums">
             {{ formatValue(item.value, item.physical) }}
           </p>
           <p
@@ -303,36 +309,36 @@ onMounted(() => { void apply(); });
         >
           <table class="w-full min-w-[39rem] text-left text-sm">
             <caption class="sr-only">Persentase dan jumlah pemenuhan per pemasok, material, dan satuan</caption>
-            <thead class="bg-siris-canvas">
+            <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
                 <th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Pemasok
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Material
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Satuan
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Persentase pemenuhan
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Jumlah terpenuhi / kebutuhan
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Cakupan
                 </th>
@@ -376,7 +382,7 @@ onMounted(() => { void apply(); });
       </section>
       <details
         v-if="data.inbound_facts?.length"
-        class="rounded-lg border border-siris-border p-3 text-sm"
+        class="rounded-md border border-siris-border p-3 text-sm"
       >
         <summary class="cursor-pointer font-semibold text-siris-primary">
           Referensi inbound pada halaman ini
@@ -390,7 +396,7 @@ onMounted(() => { void apply(); });
             <RouterLink
               v-if="canTrace"
               :to="inboundHistoryLink(fact, sessionStore.state.activeWarehouseId, data.as_of)"
-              class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+              class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
             >
               {{ compactTechnicalRefs(fact.source_ref) }}
             </RouterLink>
@@ -405,7 +411,7 @@ onMounted(() => { void apply(); });
       >
         <button
           type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="data.pagination.page <= 1"
           @click="load(data.pagination.page - 1)"
         >
@@ -414,7 +420,7 @@ onMounted(() => { void apply(); });
         <span>Halaman {{ data.pagination.page }} dari {{ totalPages }}</span>
         <button
           type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="data.pagination.page >= totalPages"
           @click="load(data.pagination.page + 1)"
         >

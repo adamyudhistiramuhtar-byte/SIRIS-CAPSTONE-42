@@ -433,12 +433,12 @@ useAutoRefresh(loadHistory);
     class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="loading"
   >
-    <section class="space-y-5 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6">
+    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <div
         v-if="canRun"
         class="space-y-3"
       >
-        <h2 class="text-lg font-bold text-siris-ink">
+        <h2 class="text-lg font-semibold text-siris-ink">
           Sumber perbandingan
         </h2>
         <p class="text-sm text-siris-muted">
@@ -446,7 +446,7 @@ useAutoRefresh(loadHistory);
         </p>
         <button
           type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="optionsLoading || creating"
           @click="loadOptions()"
         >
@@ -455,7 +455,7 @@ useAutoRefresh(loadHistory);
         <button
           v-if="stockOptionCursor || countOptionCursor"
           type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="optionsLoading || creating"
           @click="loadOptions(true)"
         >
@@ -464,7 +464,7 @@ useAutoRefresh(loadHistory);
         <p
           v-if="optionsError"
           role="alert"
-          class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+          class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
         >
           {{ optionsError }}
         </p>
@@ -475,7 +475,7 @@ useAutoRefresh(loadHistory);
               v-model="selectedCutoff"
               aria-label="Periode stok"
               :disabled="creating"
-              class="mt-1 w-full min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+              class="mt-1 w-full min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             >
               <option value="">Terbaru (pilihan sistem)</option>
               <option
@@ -490,7 +490,7 @@ useAutoRefresh(loadHistory);
             <select
               v-model="selectedSnapshotId"
               :disabled="creating"
-              class="mt-1 min-h-9 w-full rounded-lg border border-siris-border bg-siris-card px-3 py-1.5 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+              class="mt-1 min-h-9 w-full rounded-md border border-siris-border bg-siris-card px-3 py-1.5 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             >
               <option value="">
                 Pilih saldo stok
@@ -510,7 +510,7 @@ useAutoRefresh(loadHistory);
             <select
               v-model="selectedCountId"
               :disabled="creating"
-              class="mt-1 min-h-9 w-full rounded-lg border border-siris-border bg-siris-card px-3 py-1.5 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+              class="mt-1 min-h-9 w-full rounded-md border border-siris-border bg-siris-card px-3 py-1.5 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             >
               <option value="">
                 Pilih hasil opname
@@ -530,7 +530,7 @@ useAutoRefresh(loadHistory);
       <div class="flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-lg bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="loading || creating || pageLoading"
           @click="loadPreview()"
         >
@@ -551,7 +551,7 @@ useAutoRefresh(loadHistory);
       <div
         v-if="error"
         role="alert"
-        class="flex items-start gap-2 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+        class="flex items-start gap-2 rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
       >
         <AlertCircle
           class="mt-0.5 h-4 w-4 shrink-0"
@@ -562,7 +562,7 @@ useAutoRefresh(loadHistory);
       <p
         v-if="!data && !error && !loading"
         role="status"
-        class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+        class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
         Belum ada hasil. Muat pratinjau untuk melihat perbandingan pada data UJI.
       </p>
@@ -578,7 +578,7 @@ useAutoRefresh(loadHistory);
         <div
           v-if="!data.ok"
           role="alert"
-          class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+          class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
         >
           <strong>{{ data.code }}</strong> · {{ pairMessages[data.code] ?? 'Periksa sumber dan muat pratinjau kembali.' }}
           <span v-if="data.material_id"> Material {{ shortId('MAT', data.material_id) }}.</span>
@@ -587,15 +587,15 @@ useAutoRefresh(loadHistory);
 
         <template v-else>
           <dl class="grid gap-3 text-sm sm:grid-cols-3">
-            <div class="rounded-lg bg-siris-canvas p-4">
-              <dt class="text-xs text-siris-muted">
+            <div class="rounded-md bg-siris-canvas p-4">
+              <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
                 Versi aturan
               </dt>
-              <dd class="mt-1 font-semibold">
+              <dd class="mt-1 font-medium">
                 {{ data.rule_version }}
               </dd>
             </div>
-            <div class="rounded-lg bg-siris-canvas p-4">
+            <div class="rounded-md bg-siris-canvas p-4">
               <dt class="text-xs text-siris-muted">
                 Periode stok
               </dt>
@@ -606,11 +606,11 @@ useAutoRefresh(loadHistory);
                 {{ formatStockPeriod(data.cutoff_date, data.cutoff_time) }}
               </dd>
             </div>
-            <div class="rounded-lg bg-siris-canvas p-4">
-              <dt class="text-xs text-siris-muted">
+            <div class="rounded-md bg-siris-canvas p-4">
+              <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
                 Sumber
               </dt>
-              <dd class="mt-1 font-semibold">
+              <dd class="mt-1 font-medium">
                 {{ sourceLabel(data.source_status) }}
               </dd>
             </div>
@@ -624,18 +624,18 @@ useAutoRefresh(loadHistory);
           <p
             v-if="data.fallback"
             role="status"
-            class="rounded-lg border border-siris-warning bg-siris-warning-bg px-3 py-2.5 text-sm text-siris-warning"
+            class="rounded-md border border-siris-border border-l-4 border-l-siris-warning bg-siris-warning-bg px-4 py-3 text-sm text-siris-ink"
           >
             Cutoff terbaru {{ data.latest_cutoff_date }} ({{ data.latest_cutoff_status }}).
             Pratinjau menggunakan cutoff sebelumnya {{ data.cutoff_date }}.
           </p>
           <dl
             v-if="data.stock_basis && data.count_basis"
-            class="grid gap-3 rounded-xl bg-siris-canvas p-4 text-sm sm:grid-cols-3"
+            class="grid gap-3 rounded-lg bg-siris-canvas p-4 text-sm sm:grid-cols-3"
           >
-            <div><dt class="text-xs text-siris-muted">Revisi sumber</dt><dd class="font-semibold">STOCK {{ data.stock_basis.revision }} · COUNT {{ data.count_basis.revision }}</dd></div>
-            <div><dt class="text-xs text-siris-muted">Basis perbandingan UJI</dt><dd class="font-semibold">{{ data.stock_basis.scenario_ref }} · {{ formatDateTime(data.stock_basis.effective_at) }}</dd></div>
-            <div><dt class="text-xs text-siris-muted">Populasi</dt><dd class="font-semibold">{{ data.stock_basis.population_ref }} · {{ data.population_status }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Revisi sumber</dt><dd class="font-medium">STOCK {{ data.stock_basis.revision }} · COUNT {{ data.count_basis.revision }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Basis perbandingan UJI</dt><dd class="font-medium">{{ data.stock_basis.scenario_ref }} · {{ formatDateTime(data.stock_basis.effective_at) }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Populasi</dt><dd class="font-medium">{{ data.stock_basis.population_ref }} · {{ data.population_status }}</dd></div>
           </dl>
           <div
             v-if="data.summary?.by_uom?.length"
@@ -645,26 +645,26 @@ useAutoRefresh(loadHistory);
               <caption class="sr-only">
                 Ringkasan selisih per satuan
               </caption>
-              <thead class="bg-siris-canvas text-sm text-siris-ink">
+              <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
                 <tr>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Satuan
                   </th><th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Selisih bersih
                   </th><th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Selisih absolut
                   </th><th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Material berselisih
                   </th>
@@ -691,14 +691,14 @@ useAutoRefresh(loadHistory);
             <span
               v-for="item in summary"
               :key="item.label"
-              class="rounded-lg border border-siris-border bg-siris-canvas px-3 py-1 text-xs font-semibold text-siris-ink"
+              class="rounded-md border border-siris-border bg-siris-canvas px-3 py-1 text-xs font-semibold text-siris-ink"
             >{{ item.label }}: {{ item.count }}</span>
           </div>
 
           <div
             v-if="lines.length === 0"
             role="status"
-            class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+            class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
             Tidak ada pasangan material untuk dibandingkan pada data ini.
           </div>
@@ -710,41 +710,41 @@ useAutoRefresh(loadHistory);
               <caption class="sr-only">
                 Baris hasil rekonsiliasi UJI
               </caption>
-              <thead class="bg-siris-canvas text-sm text-siris-ink">
+              <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
                 <tr>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Material
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Status
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Sistem
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Fisik
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Selisih
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Satuan
                   </th>
@@ -797,14 +797,14 @@ useAutoRefresh(loadHistory);
           </div>
           <p
             v-if="pageMessage"
-            role="alert" class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+            role="alert" class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
           >
             {{ pageMessage }}
           </p>
           <button
             v-if="data.next_cursor"
             type="button"
-            class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="pageLoading || creating"
             @click="loadPreview(true)"
           >
@@ -816,10 +816,10 @@ useAutoRefresh(loadHistory);
           v-if="data.open_decisions?.length"
           class="space-y-2"
         >
-          <h2 class="text-sm font-bold text-siris-ink">
+          <h2 class="text-sm font-semibold text-siris-ink">
             Keputusan yang masih terbuka
           </h2>
-          <ul class="list-inside list-disc space-y-1 rounded-lg border border-siris-warning bg-siris-warning-bg px-3 py-2.5 text-sm text-siris-warning">
+          <ul class="list-inside list-disc space-y-1 rounded-md border border-siris-border border-l-4 border-l-siris-warning bg-siris-warning-bg px-4 py-3 text-sm text-siris-ink">
             <li
               v-for="decision in data.open_decisions"
               :key="decision"
@@ -831,9 +831,9 @@ useAutoRefresh(loadHistory);
       </template>
     </section>
 
-    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6">
+    <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <div>
-        <h2 class="text-lg font-bold text-siris-ink">
+        <h2 class="text-lg font-semibold text-siris-ink">
           Simpan rekonsiliasi
         </h2>
         <p class="mt-1 text-sm text-siris-muted">
@@ -843,14 +843,14 @@ useAutoRefresh(loadHistory);
       <div
         v-if="!canRun"
         role="status"
-        class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+        class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
         Role ini tidak berhak menjalankan rekonsiliasi.
       </div>
       <template v-else>
         <button
           type="button"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-lg bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="!canSave"
           @click="createRun"
         >
@@ -859,23 +859,23 @@ useAutoRefresh(loadHistory);
         <p
           v-if="createMessage"
           role="status"
-          class="rounded-lg border border-siris-border bg-siris-canvas p-3 text-sm text-siris-ink"
+          class="rounded-md border border-siris-border bg-siris-canvas p-3 text-sm text-siris-ink"
         >
           {{ createMessage }}
         </p>
         <RouterLink
           v-if="savedRunId && canHistory"
           :to="{ name: 'inventory-history', query: { run_id: savedRunId, warehouse_id: warehouseId } }"
-          class="inline-block text-sm font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+          class="inline-block text-sm font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
         >
           Buka run tersimpan
         </RouterLink>
       </template>
     </section>
 
-    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6">
+    <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <div>
-        <h2 class="text-lg font-bold text-siris-ink">
+        <h2 class="text-lg font-semibold text-siris-ink">
           Riwayat Rekonsiliasi
         </h2>
         <p class="mt-1 text-sm text-siris-muted">
@@ -884,7 +884,7 @@ useAutoRefresh(loadHistory);
       </div>
       <button
         type="button"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="!canHistory || historyLoading"
         @click="loadHistory"
       >
@@ -893,19 +893,19 @@ useAutoRefresh(loadHistory);
       <p
         v-if="historyMessage"
         role="alert"
-        class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+        class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
       >
         {{ historyMessage }}
       </p>
       <div
         v-if="history.length === 0"
-        class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+        class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
         Belum ada run rekonsiliasi tersimpan pada gudang ini.
       </div>
       <ul
         v-else
-        class="divide-y divide-siris-border overflow-hidden rounded-lg border border-siris-border"
+        class="divide-y divide-siris-border overflow-hidden rounded-md border border-siris-border"
       >
         <li
           v-for="run in history"
@@ -920,7 +920,7 @@ useAutoRefresh(loadHistory);
           <span class="text-xs text-siris-muted">{{ run.rule_version }}</span>
           <button
             type="button"
-            class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-7 items-center gap-1 rounded-md border border-siris-border bg-siris-card px-3 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
             @click="openRun(run.id)"
           >
             Lihat rincian
@@ -935,23 +935,23 @@ useAutoRefresh(loadHistory);
           <caption class="sr-only">
             Lines run rekonsiliasi tersimpan
           </caption>
-          <thead class="bg-siris-canvas text-sm text-siris-ink">
+          <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Material
               </th>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Status
               </th>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Selisih
               </th>

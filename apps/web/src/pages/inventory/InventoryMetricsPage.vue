@@ -25,6 +25,7 @@ interface RatioMetric {
   value: number | null;
   percent: number | null;
   unknown_population_cutoff_count?: number;
+  unavailable_reason?: string | null;
   insufficient_data: boolean;
   eligible_cutoffs: number;
 }
@@ -264,7 +265,7 @@ onMounted(applyFilters);
       </p>
       <button
         type="button"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="loading"
         @click="applyFilters"
       >
@@ -282,14 +283,14 @@ onMounted(applyFilters);
       </button>
     </div>
 
-    <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-4 sm:p-5">
+    <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-4 sm:p-5">
       <form
         class="flex flex-wrap items-end gap-3"
         @submit.prevent="applyFilters"
       >
         <label class="block text-sm">
           <span class="text-siris-ink">Gudang aktif</span>
-          <p class="mt-1 min-h-9 rounded-lg border border-siris-border bg-siris-canvas px-3 py-1.5 text-sm text-siris-muted">
+          <p class="mt-1 min-h-9 rounded-md border border-siris-border bg-siris-canvas px-3 py-1.5 text-sm text-siris-muted">
             {{ sessionStore.activeWarehouse.value?.name ?? sessionStore.activeWarehouse.value?.code ?? '—' }}
           </p>
         </label>
@@ -297,7 +298,7 @@ onMounted(applyFilters);
           <span class="text-siris-ink">Tanggal acuan</span>
           <select
             v-model="selectedCutoff"
-            class="mt-1 min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="mt-1 min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             @change="applyFilters"
           >
             <option value="">
@@ -316,7 +317,7 @@ onMounted(applyFilters);
           <span class="text-siris-ink">Status</span>
           <select
             v-model="statusFilter"
-            class="mt-1 min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="mt-1 min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             @change="applyFilters"
           >
             <option value="">
@@ -341,35 +342,35 @@ onMounted(applyFilters);
               v-model="search"
               type="search"
               placeholder="Kode atau nama material"
-              class="min-h-9 w-56 rounded-lg border border-siris-border bg-siris-card pl-9 pr-3 text-sm text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+              class="min-h-9 w-56 rounded-md border border-siris-border bg-siris-card pl-9 pr-3 text-sm text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             >
           </div>
         </label>
         <label class="grid gap-1 text-sm">Dari cutoff<input
           v-model="from"
           type="date"
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         ></label>
         <label class="grid gap-1 text-sm">Sampai cutoff<input
           v-model="to"
           type="date"
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         ></label>
         <label class="grid gap-1 text-sm">Evaluasi per tanggal (WIB)<input
           v-model="asOf"
           type="date"
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         ></label>
         <div class="flex items-center gap-2">
           <button
             type="submit"
-            class="inline-flex min-h-9 items-center gap-2 rounded-2xl bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-9 items-center gap-2 rounded-lg bg-siris-primary px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             Terapkan
           </button>
           <button
             type="button"
-            class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
             @click="resetFilters"
           >
             Reset
@@ -381,7 +382,7 @@ onMounted(applyFilters);
     <div
       v-if="error"
       role="alert"
-      class="flex items-start gap-2 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+      class="flex items-start gap-2 rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
     >
       <AlertCircle
         class="mt-0.5 h-4 w-4 shrink-0"
@@ -391,7 +392,7 @@ onMounted(applyFilters);
     <div
       v-else-if="loading && !data"
       role="status"
-      class="flex items-center gap-2 rounded-lg bg-siris-canvas p-4 text-sm text-siris-muted"
+      class="flex items-center gap-2 rounded-md bg-siris-canvas p-4 text-sm text-siris-muted"
     >
       <LoaderCircle
         class="h-4 w-4 animate-spin"
@@ -408,7 +409,7 @@ onMounted(applyFilters);
       </p>
       <details
         v-if="data.cutoff_population"
-        class="rounded-lg border border-siris-border p-3 text-sm"
+        class="rounded-md border border-siris-border p-3 text-sm"
       >
         <summary class="cursor-pointer">
           {{ data.cutoff_population.selected_count }} dari {{ data.cutoff_population.considered_count }} cutoff memakai run kanonik
@@ -423,14 +424,14 @@ onMounted(applyFilters);
         </ul>
       </details>
       <div class="grid gap-4 lg:grid-cols-3">
-        <article class="flex h-full flex-col rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5">
-          <h2 class="text-sm font-bold text-siris-ink">
+        <article class="flex h-full flex-col rounded-lg border border-siris-border bg-siris-card p-5">
+          <h2 class="text-sm font-semibold text-siris-ink">
             Kecocokan Stok
           </h2>
           <p class="mt-1 text-xs text-siris-muted">
             Pasangan yang jumlah fisik dan sistemnya sama dari seluruh pasangan valid.
           </p>
-          <p class="mt-4 text-3xl font-bold text-siris-ink">
+          <p class="mt-4 text-3xl font-semibold text-siris-ink">
             {{ percentLabel(data.summary.i_exact) }}
           </p>
           <p class="mt-2 text-xs text-siris-muted">
@@ -444,14 +445,14 @@ onMounted(applyFilters);
             Belum ada pasangan valid untuk dihitung.
           </p>
         </article>
-        <article class="flex h-full flex-col rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5">
-          <h2 class="text-sm font-bold text-siris-ink">
+        <article class="flex h-full flex-col rounded-lg border border-siris-border bg-siris-card p-5">
+          <h2 class="text-sm font-semibold text-siris-ink">
             Cakupan Data
           </h2>
           <p class="mt-1 text-xs text-siris-muted">
-            I-COVER · Pasangan valid terhadap item STOCK dalam populasi COUNT yang dideklarasikan.
+            Persentase material stok dalam rencana hitung yang dapat dibandingkan dengan hasil fisik.
           </p>
-          <p class="mt-4 text-3xl font-bold text-siris-ink">
+          <p class="mt-4 text-3xl font-semibold text-siris-ink">
             {{ percentLabel(data.summary.i_cover) }}
           </p>
           <p class="mt-2 text-xs text-siris-muted">
@@ -465,17 +466,20 @@ onMounted(applyFilters);
             v-if="data.summary.i_cover.insufficient_data"
             class="mt-auto pt-3 text-xs text-siris-warning"
           >
-            Belum ada item dalam cakupan untuk dihitung.
+            {{ data.summary.i_cover.unavailable_reason ? businessLabel(data.summary.i_cover.unavailable_reason) : 'Belum ada item dalam cakupan untuk dihitung.' }}
+            <RouterLink v-if="sessionStore.hasPermission('reconciliation.write')" class="block underline" to="/inventory/reconcile">
+              Periksa pasangan sumber
+            </RouterLink>
           </p>
         </article>
-        <article class="flex h-full flex-col rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5">
-          <h2 class="text-sm font-bold text-siris-ink">
+        <article class="flex h-full flex-col rounded-lg border border-siris-border bg-siris-card p-5">
+          <h2 class="text-sm font-semibold text-siris-ink">
             Selisih Berulang
           </h2>
           <p class="mt-1 text-xs text-siris-muted">
             Material dengan selisih pada sedikitnya dua tanggal acuan berbeda.
           </p>
-          <p class="mt-4 text-3xl font-bold text-siris-ink">
+          <p class="mt-4 text-3xl font-semibold text-siris-ink">
             {{ data.summary.i_repeat.count ?? 'Belum tersedia' }}
             <span
               v-if="data.summary.i_repeat.count !== null"
@@ -498,7 +502,7 @@ onMounted(applyFilters);
         v-if="data.summary.i_var"
         class="space-y-3"
       >
-        <h2 class="text-lg font-bold text-siris-ink">
+        <h2 class="text-lg font-semibold text-siris-ink">
           Ringkasan Selisih Stok per Satuan
         </h2>
         <p class="text-sm text-siris-muted">
@@ -506,7 +510,7 @@ onMounted(applyFilters);
         </p>
         <p
           v-if="data.summary.i_var.insufficient_data"
-          class="rounded-lg border border-siris-warning bg-siris-warning-bg px-3 py-2.5 text-sm text-siris-warning"
+          class="rounded-md border border-siris-border border-l-4 border-l-siris-warning bg-siris-warning-bg px-4 py-3 text-sm text-siris-ink"
         >
           Selisih numerik belum tersedia.
         </p>
@@ -518,36 +522,36 @@ onMounted(applyFilters);
             <caption class="sr-only">
               Ringkasan selisih stok berdasarkan satuan
             </caption>
-            <thead class="bg-siris-canvas">
+            <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
                 <th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Satuan
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Bersih
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Absolut
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Positif
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Magnitudo negatif
                 </th><th
                   scope="col"
-                  class="p-3 font-bold text-siris-ink"
+                  class="p-3 font-semibold text-siris-ink"
                 >
                   Material berselisih
                 </th>
@@ -583,7 +587,7 @@ onMounted(applyFilters);
       </section>
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-lg font-bold text-siris-ink">
+          <h2 class="text-lg font-semibold text-siris-ink">
             Selisih Stok per Material
           </h2>
           <p class="text-xs text-siris-muted">
@@ -592,7 +596,7 @@ onMounted(applyFilters);
         </div>
         <div
           v-if="data.variance_items.length === 0"
-          class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
+          class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
         >
           Belum ada pasangan valid yang sesuai filter.
         </div>
@@ -604,53 +608,53 @@ onMounted(applyFilters);
             <caption class="sr-only">
               Selisih stok per material dan tanggal acuan
             </caption>
-            <thead class="bg-siris-canvas text-sm text-siris-ink">
+            <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Material
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Nama material
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Tanggal acuan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold text-right"
+                  class="px-3 py-3 font-semibold text-right"
                 >
                   Stok sistem
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold text-right"
+                  class="px-3 py-3 font-semibold text-right"
                 >
                   Hasil hitung
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold text-right"
+                  class="px-3 py-3 font-semibold text-right"
                 >
                   Selisih
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Satuan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Status
                 </th>
@@ -673,7 +677,7 @@ onMounted(applyFilters);
                   <RouterLink
                     v-if="item.run_id && canTraceRun"
                     :to="runLink(item.run_id)"
-                    class="block font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+                    class="block font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
                   >
                     Lihat run
                   </RouterLink>
@@ -695,7 +699,7 @@ onMounted(applyFilters);
                 </td>
                 <td class="px-3 py-3">
                   <span
-                    class="inline-flex rounded-lg border px-2 py-0.5 text-xs font-semibold"
+                    class="inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold"
                     :class="item.status === 'MATCHED' ? 'border-siris-success bg-siris-success-bg text-siris-success' : 'border-siris-danger bg-siris-danger-bg text-siris-danger'"
                   >
                     {{ reconciliationStatusLabel(item.status) }}
@@ -715,7 +719,7 @@ onMounted(applyFilters);
           <div class="flex items-center gap-2">
             <button
               type="button"
-              class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+              class="inline-flex min-h-7 items-center gap-1 rounded-md border border-siris-border bg-siris-card px-3 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="data.pagination.page <= 1 || loading"
               @click="changePage(-1)"
             >
@@ -726,7 +730,7 @@ onMounted(applyFilters);
             </button>
             <button
               type="button"
-              class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+              class="inline-flex min-h-7 items-center gap-1 rounded-md border border-siris-border bg-siris-card px-3 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="data.pagination.page >= totalPages || loading"
               @click="changePage(1)"
             >
@@ -739,14 +743,14 @@ onMounted(applyFilters);
         </div>
       </section>
 
-      <section class="rounded-2xl border border-siris-border bg-siris-card shadow-sm">
+      <section class="rounded-lg border border-siris-border bg-siris-card">
         <button
           type="button"
           class="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
           :aria-expanded="excludedOpen"
           @click="excludedOpen = !excludedOpen"
         >
-          <span class="text-sm font-bold text-siris-ink">
+          <span class="text-sm font-semibold text-siris-ink">
             Data yang Tidak Dapat Dihitung ({{ data.pagination.excluded_total ?? data.excluded_items.length }})
           </span>
           <ChevronDown
@@ -761,7 +765,7 @@ onMounted(applyFilters);
         >
           <div
             v-if="data.excluded_items.length === 0"
-            class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+            class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
             Tidak ada data yang dikecualikan.
           </div>
@@ -773,29 +777,29 @@ onMounted(applyFilters);
               <caption class="sr-only">
                 Data yang tidak dapat dihitung
               </caption>
-              <thead class="bg-siris-canvas text-sm text-siris-ink">
+              <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
                 <tr>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Material
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Nama material
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Tanggal acuan
                   </th>
                   <th
                     scope="col"
-                    class="px-3 py-3 font-bold"
+                    class="px-3 py-3 font-semibold"
                   >
                     Alasan
                   </th>
@@ -817,7 +821,7 @@ onMounted(applyFilters);
                     {{ cutoffDate(item.cutoff_id) }}
                   </td>
                   <td class="px-3 py-3">
-                    <span class="inline-flex rounded-lg border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">
+                    <span class="inline-flex rounded bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">
                       {{ reconciliationStatusLabel(item.status) }}
                     </span>
                   </td>
@@ -829,7 +833,7 @@ onMounted(applyFilters);
       </section>
 
       <section class="space-y-3">
-        <h2 class="text-lg font-bold text-siris-ink">
+        <h2 class="text-lg font-semibold text-siris-ink">
           Ringkasan per Tanggal Acuan
         </h2>
         <div class="overflow-x-auto rounded-lg border border-siris-border">
@@ -837,41 +841,41 @@ onMounted(applyFilters);
             <caption class="sr-only">
               Ringkasan akurasi per tanggal acuan
             </caption>
-            <thead class="bg-siris-canvas text-sm text-siris-ink">
+            <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Tanggal acuan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Run kanonik
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold text-right"
+                  class="px-3 py-3 font-semibold text-right"
                 >
                   Pasangan valid
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold text-right"
+                  class="px-3 py-3 font-semibold text-right"
                 >
                   Kecocokan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold text-right"
+                  class="px-3 py-3 font-semibold text-right"
                 >
                   Cakupan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Status
                 </th>
@@ -890,7 +894,7 @@ onMounted(applyFilters);
                   <RouterLink
                     v-if="group.latest_run_id && canTraceRun"
                     :to="runLink(group.latest_run_id)"
-                    class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+                    class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
                   >
                     {{ shortId('RUN', group.latest_run_id) }}
                   </RouterLink>
@@ -913,7 +917,7 @@ onMounted(applyFilters);
                 </td>
                 <td class="px-3 py-3">
                   <span
-                    class="inline-flex rounded-lg border px-2 py-0.5 text-xs font-semibold"
+                    class="inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold"
                     :class="group.status === 'OK' ? 'border-siris-success bg-siris-success-bg text-siris-success' : 'border-siris-warning bg-siris-warning-bg text-siris-warning'"
                   >
                     {{ group.status === 'OK' ? 'Kanonik' : businessLabel(group.status) }}
@@ -926,12 +930,12 @@ onMounted(applyFilters);
       </section>
 
       <section class="space-y-3">
-        <h2 class="text-lg font-bold text-siris-ink">
+        <h2 class="text-lg font-semibold text-siris-ink">
           Riwayat Proses
         </h2>
         <div
           v-if="data.run_history.length === 0"
-          class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+          class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
         >
           Belum ada proses rekonsiliasi pada data UJI ini.
         </div>
@@ -943,41 +947,41 @@ onMounted(applyFilters);
             <caption class="sr-only">
               Riwayat proses rekonsiliasi
             </caption>
-            <thead class="bg-siris-canvas text-sm text-siris-ink">
+            <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   ID proses
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Tanggal
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Tanggal acuan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Versi perhitungan
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold text-right"
+                  class="px-3 py-3 font-semibold text-right"
                 >
                   Pasangan valid
                 </th>
                 <th
                   scope="col"
-                  class="px-3 py-3 font-bold"
+                  class="px-3 py-3 font-semibold"
                 >
                   Status
                 </th>
@@ -993,7 +997,7 @@ onMounted(applyFilters);
                   <RouterLink
                     v-if="canTraceRun"
                     :to="runLink(run.run_id)"
-                    class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+                    class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
                   >
                     {{ shortId('RUN', run.run_id) }}
                   </RouterLink>
@@ -1019,7 +1023,7 @@ onMounted(applyFilters);
                 </td>
                 <td class="px-3 py-3">
                   <span
-                    class="inline-flex rounded-lg border px-2 py-0.5 text-xs font-semibold"
+                    class="inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold"
                     :class="run.state === 'COMMITTED' ? 'border-siris-success bg-siris-success-bg text-siris-success' : 'border-siris-warning bg-siris-warning-bg text-siris-warning'"
                   >
                     {{ run.state === 'COMMITTED' ? 'Tersimpan' : 'Menunggu' }}
@@ -1033,7 +1037,7 @@ onMounted(applyFilters);
 
       <section
         v-if="data.open_decisions.length > 0"
-        class="rounded-lg border border-siris-border bg-siris-canvas p-3 text-sm text-siris-muted"
+        class="rounded-md border border-siris-border bg-siris-canvas p-3 text-sm text-siris-muted"
       >
         <p class="font-semibold text-siris-ink">
           Catatan

@@ -19,7 +19,13 @@ async function mutate(page, path, actionName, status) {
 }
 
 export async function runWorkflowEvidence({ capture, db, open, origin, wid, users, supplierCase, hashPassword }) {
-  if (!supplierCase) return;
+  assert.ok(supplierCase, 'Kasus pemasok UJI wajib tersedia');
+  const { rows: [period] } = await db.query(`
+    WITH start_day AS (
+      SELECT GREATEST(MAX(effective_until AT TIME ZONE 'Asia/Jakarta')::date, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) + 1 AS first_day
+      FROM supplier_kpi_policies WHERE warehouse_id = $1 AND mode = 'UJI'
+    )
+    SELECT first_day::text AS start, (first_day + 30)::text AS finish FROM start_day`, [wid]);
   const maker = await open(users.maker);
   const reviewer = await open(users.MANAGEMENT);
   const buyer = await open(users.PURCHASING);
@@ -35,7 +41,7 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
       await button(maker, 'Siapkan penugasan').click();
       await maker.getByLabel('ID kasus', { exact: true }).fill(supplierCase);
       await maker.getByLabel('ID akun Purchasing terpilih').fill(users.PURCHASING.id);
-      await maker.getByLabel('Target selesai').fill('2026-12-31T15:30');
+      await maker.getByLabel('Target selesai').fill(period.start + 'T15:30');
       await maker.getByLabel('Instruksi dan hasil yang diharapkan').fill('UJI — Periksa selisih kuantitas bersama pemasok.');
       task = await mutate(maker, '/recommendations', 'Buat penugasan', 201);
       assignmentObservedAt = performance.now();
@@ -177,8 +183,8 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
     await capture(maker, record('policy', 'S-70', 'MANAGEMENT', policies, 'proposed'), async () => {
       await go(maker, policies);
       await button(maker, 'Usulkan kebijakan baru').click();
-      await maker.getByLabel('Berlaku mulai').fill('2027-01-01');
-      await maker.getByLabel('Berlaku hingga').fill('2027-01-31');
+      await maker.getByLabel('Berlaku mulai').fill(period.start);
+      await maker.getByLabel('Berlaku hingga').fill(period.finish);
       await maker.getByLabel('Target skor keseluruhan').fill('0.9');
       await button(maker, 'Tambah indikator').click();
       await maker.locator('form').filter({ has: button(maker, 'Ajukan konfigurasi') }).locator('select').selectOption('QUANTITY_MISMATCH_RATE');
@@ -583,7 +589,7 @@ export async function runCorrectionEvidence({ capture, db, open, origin, wid, us
 }
 
 export async function runDiscrepancyEvidence({ capture, db, open, origin, wid, users, id }) {
-  if (!id) return;
+  assert.ok(id, 'Kasus selisih UJI wajib tersedia');
   const owner = await open(users.WAREHOUSE);
   const reviewer = await open(users.verifier);
   const manager = await open(users.MANAGEMENT);

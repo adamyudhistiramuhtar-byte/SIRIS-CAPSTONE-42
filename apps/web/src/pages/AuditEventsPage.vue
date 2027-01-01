@@ -218,7 +218,7 @@ onMounted(() => { void loadEvents(); });
     class="mx-auto w-full max-w-7xl space-y-6"
     :aria-busy="loading"
   >
-    <section class="space-y-5 rounded-2xl border border-siris-border bg-siris-card shadow-sm p-5 sm:p-6">
+    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <form
         class="flex flex-wrap items-end gap-3"
         @submit.prevent="loadEvents()"
@@ -227,7 +227,7 @@ onMounted(() => { void loadEvents(); });
           Jenis event
           <select
             v-model="action"
-            class="mt-1 block min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="mt-1 block min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
             <option value="">Semua aktivitas</option>
             <option value="import.stage">Simpan staging impor</option>
@@ -257,7 +257,7 @@ onMounted(() => { void loadEvents(); });
           Hasil
           <select
             v-model="outcome"
-            class="mt-1 block min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="mt-1 block min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
             <option value="">Semua hasil</option>
             <option value="SUCCESS">Berhasil</option>
@@ -272,7 +272,7 @@ onMounted(() => { void loadEvents(); });
           ID batch
           <input
             v-model="batchId"
-            class="mt-1 block min-h-9 w-full rounded-lg border border-siris-border bg-siris-card px-3 font-mono text-xs text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="mt-1 block min-h-9 w-full rounded-md border border-siris-border bg-siris-card px-3 font-mono text-xs text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             placeholder="UUID batch (opsional)"
           >
         </label>
@@ -280,24 +280,24 @@ onMounted(() => { void loadEvents(); });
           Correlation ID
           <input
             v-model="correlationId"
-            class="mt-1 block min-h-9 w-full rounded-lg border border-siris-border bg-siris-card px-3 font-mono text-xs text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="mt-1 block min-h-9 w-full rounded-md border border-siris-border bg-siris-card px-3 font-mono text-xs text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             placeholder="Filter menggunakan UUID"
           >
         </label>
         <label class="grid gap-1 text-sm text-siris-ink">Dari tanggal (WIB)<input
           v-model="from"
           type="date"
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         ></label>
         <label class="grid gap-1 text-sm text-siris-ink">Sampai tanggal (WIB)<input
           v-model="to"
           type="date"
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         ></label>
         <label class="grid gap-1 text-sm text-siris-ink">Jenis entitas
           <select
             v-model="entityType"
-            class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+            class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
             <option value="">Semua entitas</option><option value="RUN">Run rekonsiliasi</option><option value="EVIDENCE">Bukti</option>
             <option value="CASE">Kasus</option><option value="CORRECTION">Permintaan koreksi</option>
@@ -310,11 +310,11 @@ onMounted(() => { void loadEvents(); });
         >ID entitas<input
           v-model="entityId"
           required
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         ></label>
         <button
           type="submit"
-          class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="loading"
         >
           <LoaderCircle
@@ -334,7 +334,7 @@ onMounted(() => { void loadEvents(); });
       <div
         v-if="error"
         role="alert"
-        class="flex items-start gap-2 rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+        class="flex items-start gap-2 rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
       >
         <AlertCircle
           class="mt-0.5 h-4 w-4 shrink-0"
@@ -344,7 +344,7 @@ onMounted(() => { void loadEvents(); });
       <div
         v-else-if="loading && events.length === 0"
         role="status"
-        class="flex items-center gap-2 rounded-lg bg-siris-canvas p-4 text-sm text-siris-muted"
+        class="flex items-center gap-2 rounded-md bg-siris-canvas p-4 text-sm text-siris-muted"
       >
         <LoaderCircle
           class="h-4 w-4 animate-spin"
@@ -354,7 +354,7 @@ onMounted(() => { void loadEvents(); });
       <div
         v-else-if="events.length === 0"
         role="status"
-        class="rounded-lg border border-dashed border-siris-border bg-siris-canvas p-6 text-sm text-siris-muted"
+        class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-6 text-sm text-siris-muted"
       >
         Belum ada aktivitas sistem UJI untuk filter dan gudang ini.
       </div>
@@ -366,41 +366,41 @@ onMounted(() => { void loadEvents(); });
           <caption class="sr-only">
             Riwayat Aktivitas Operasional Gudang Aktif
           </caption>
-          <thead class="bg-siris-canvas text-sm text-siris-ink">
+          <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
               <th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Waktu
               </th><th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Pengguna
               </th><th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Aktivitas
               </th><th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Modul
               </th><th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Hasil
               </th><th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Referensi
               </th><th
                 scope="col"
-                class="px-3 py-3 font-bold"
+                class="px-3 py-3 font-semibold"
               >
                 Detail
               </th>
@@ -428,7 +428,7 @@ onMounted(() => { void loadEvents(); });
                 {{ moduleLabel(event.action) }}
               </td>
               <td class="px-3 py-3">
-                <span :class="['inline-flex rounded-lg border px-2 py-0.5 text-xs font-semibold', outcomeClass(event.outcome)]">
+                <span :class="['inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold', outcomeClass(event.outcome)]">
                   {{ outcomeLabel(event.outcome) }}
                 </span>
               </td>
@@ -442,7 +442,7 @@ onMounted(() => { void loadEvents(); });
                     :key="relatedTarget.id"
                     type="button"
                     :title="relatedTarget.id"
-                    class="block min-h-7 rounded text-left text-sm font-semibold text-siris-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
+                    class="block min-h-7 rounded text-left text-sm font-medium text-siris-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
                     @click="inspect(relatedTarget, $event)"
                   >
                     {{ relatedTarget.key === 'run_id' ? 'Run' : relatedTarget.key === 'batch_id' ? 'Batch' : 'Bukti' }} {{ shortId(relatedTarget.key === 'run_id' ? 'RUN' : relatedTarget.key === 'batch_id' ? 'BAT' : 'EV', relatedTarget.id) }}
@@ -474,7 +474,7 @@ onMounted(() => { void loadEvents(); });
         >
           <button
             type="button"
-            class="inline-flex min-h-7 items-center gap-1 rounded-2xl border border-siris-primary bg-siris-card px-3 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-7 items-center gap-1 rounded-md border border-siris-border bg-siris-card px-3 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="loading || nextCursor === null"
             @click="loadEvents(true)"
           >

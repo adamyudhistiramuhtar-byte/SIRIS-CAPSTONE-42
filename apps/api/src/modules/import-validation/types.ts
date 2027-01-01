@@ -35,6 +35,7 @@ export interface ReceivingRow {
   received_at: string;
   is_closing: boolean;
   closing_reference: string | null;
+  physical_delivery_ref?: string | null;
   supersedes_event_ref?: string | null;
   correction_event_at?: string | null;
   inspection?: {

@@ -191,7 +191,7 @@ const cells = computed(() =>
   margin: 0;
   font-size: var(--type-h4-size);
   line-height: var(--type-h4-line-height);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-fg-default);
 }
 
@@ -223,22 +223,23 @@ const cells = computed(() =>
   color: var(--color-fg-default);
 }
 
-/* Message Strip Horizon (warning). */
+/* Message Strip (warning): aksen di sisi awal. */
 .siris-stock-preview__notice {
   padding: var(--space-s8) var(--space-s12);
-  border: var(--border-default) solid var(--color-feedback-warning-fg);
-  border-radius: 0.5rem;
+  border: var(--border-default) solid var(--color-border-default);
+  border-inline-start: var(--space-s4) solid var(--color-feedback-warning-fg);
+  border-radius: var(--radius-control);
   background-color: var(--color-feedback-warning-bg);
-  color: var(--color-feedback-warning-fg);
+  color: var(--color-fg-default);
 }
 
 .siris-stock-preview__scroll {
   overflow-x: auto;
   border: var(--border-default) solid var(--color-border-default);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-surface);
 }
 
-/* Tabel Horizon: header tebal, hanya garis horizontal, baris menyorot saat hover, tinggi baris 2.75rem. */
+/* Tabel memakai garis horizontal dan sorotan baris saat hover. */
 .siris-stock-preview__table {
   inline-size: 100%;
   border-collapse: collapse;
@@ -263,7 +264,11 @@ const cells = computed(() =>
 
 .siris-stock-preview__table th {
   background-color: var(--table-header);
-  font-weight: 700;
+  font-size: var(--type-caption-size);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-fg-muted);
 }
 
 @media (hover: hover) {
@@ -283,6 +288,6 @@ const cells = computed(() =>
 
 .siris-stock-preview__invalid {
   color: var(--color-feedback-danger-fg);
-  font-weight: 700;
+  font-weight: 600;
 }
 </style>
