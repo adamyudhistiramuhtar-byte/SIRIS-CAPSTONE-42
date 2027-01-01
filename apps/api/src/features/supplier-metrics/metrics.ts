@@ -1,3 +1,4 @@
+import { inboundInstantMicros } from '../../modules/inbound/inbound-time.js';
 import { isBusinessDate, jakartaBusinessDate } from '../../shared/business-time.js';
 import { ratioPercent } from '../../modules/metrics/metric-registry.js';
 import { formatQuantity, parseQuantity } from '../../shared/quantity.js';
@@ -343,8 +344,16 @@ export function calculateOtdC(source: SupplierMetricSource): MetricResult {
       continue;
     }
 
+    const facts = source.canonical?.get(record.inbound_ref);
+    const completion = inboundInstantMicros(record.final_completion_at);
+    const initial = facts?.original_commitment && inboundInstantMicros(facts.original_commitment.event_at);
     const commitment = source.canonical
-      ? source.canonical.get(record.inbound_ref)?.effective_commitment ?? null
+      ? (facts && completion != null && initial != null
+        ? facts.eligible_commitment_history.filter((event) => {
+            const time = inboundInstantMicros(event.event_at);
+            return time !== null && time >= initial && time < completion;
+          }).at(-1) ?? null
+        : null)
       : latestCommitmentBefore(events!, record.final_completion_at);
     if (commitment === null) {
       excludeRecord(tally, 'NO_COMMITMENT', record.inbound_ref);

@@ -11,7 +11,7 @@ const safeFields = new Set([
   'source_ref', 'material_code', 'supplier_code', 'uom', 'requested_date', 'expected_quantity', 'release_date', 'order_date',
   'po_ref', 'line_ref', 'inspection',
   'inbound_source_ref', 'event_ref', 'event_type', 'promised_date', 'event_at', 'received_quantity', 'received_at',
-  'is_closing', 'closing_reference', 'supersedes_event_ref', 'correction_event_at', 'system_quantity',
+  'is_closing', 'physical_delivery_ref', 'closing_reference', 'supersedes_event_ref', 'correction_event_at', 'system_quantity',
   'available_quantity', 'is_counted', 'physical_quantity', 'balance_row_number',
 ]);
 

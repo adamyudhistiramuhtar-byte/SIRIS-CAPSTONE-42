@@ -75,6 +75,10 @@ try {
       RETURNING id`,
       [account.username, hash, `Akun ${account.key} UJI`, account.role],
     );
+    if (existing.rowCount) {
+      await client.query('UPDATE auth_sessions SET revoked_at=clock_timestamp() WHERE user_id=$1 AND revoked_at IS NULL',
+        [user.rows[0].id]);
+    }
     await client.query(
       'INSERT INTO user_warehouses(user_id,warehouse_id) VALUES($1,$2) ON CONFLICT(user_id,warehouse_id) DO NOTHING',
       [user.rows[0].id, warehouse.rows[0].id],

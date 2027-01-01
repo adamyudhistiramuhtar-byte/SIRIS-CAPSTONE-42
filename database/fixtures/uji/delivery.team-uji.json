@@ -1,0 +1,18 @@
+{
+  "COMMITMENT": [
+    "inbound_source_ref,event_ref,event_type,promised_date,event_at",
+    "UJI-TIME-01,FIRST,INITIAL,2026-02-03,2026-02-01T12:00:00Z",
+    "UJI-TIME-01,TIED,CHANGE,2026-02-05,2026-02-03T17:00:00Z",
+    "UJI-TIME-02,SECOND,INITIAL,2026-02-04,2026-02-03T12:00:00Z"
+  ],
+  "EXPECTED": [
+    "source_ref,material_code,supplier_code,uom,requested_date,expected_quantity,release_date,order_date,po_ref",
+    "UJI-TIME-01,UJI-MAT-01,UJI-SUP-01,KG,2026-02-02,10,2026-02-01,2026-02-01,PO-UJI-01",
+    "UJI-TIME-02,UJI-MAT-01,UJI-SUP-01,KG,2026-02-04,10,2026-02-03,2026-02-03,PO-UJI-02"
+  ],
+  "RECEIVING": [
+    "inbound_source_ref,event_ref,uom,received_quantity,received_at,is_closing,closing_reference,physical_delivery_ref",
+    "UJI-TIME-01,ARRIVAL,KG,8,2026-02-03T17:00:00Z,TRUE,FINAL-01,POD-01",
+    "UJI-TIME-02,ARRIVAL2,KG,10,2026-02-04T03:00:00Z,TRUE,FINAL-02,POD-02"
+  ]
+}

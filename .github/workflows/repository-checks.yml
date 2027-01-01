@@ -119,3 +119,8 @@ jobs:
         run: npm run build
       - name: Run tests
         run: npm run test
+      - name: Mandatory PostgreSQL 16 V2 workflows and restore
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          pg_ctl --version | grep -E ' 16\.'
+          bash scripts/test-backend-release.sh v2
