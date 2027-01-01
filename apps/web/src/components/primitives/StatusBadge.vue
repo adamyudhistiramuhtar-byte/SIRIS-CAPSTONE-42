@@ -19,7 +19,7 @@ withDefaults(
 </template>
 
 <style scoped>
-/* Tag Horizon: sudut 0.5rem (bukan pil), tinggi minimal 1.5rem, teks semibold 0.75rem. */
+/* Tag: tanpa border, titik status, sudut 0.25rem, teks semibold 0.75rem. */
 .siris-badge {
   display: inline-flex;
   align-items: center;
@@ -27,8 +27,9 @@ withDefaults(
   min-block-size: var(--space-s24);
   padding-block: 0;
   padding-inline: var(--space-s8);
-  border: var(--border-default) solid transparent;
-  border-radius: 0.5rem;
+  gap: 0.375rem;
+  border: 0;
+  border-radius: var(--radius-sm);
   font-family: var(--font-body);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line-height);
@@ -36,33 +37,37 @@ withDefaults(
   white-space: nowrap;
 }
 
+.siris-badge::before {
+  content: '';
+  flex: none;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  border-radius: var(--radius-pill);
+  background-color: currentColor;
+}
+
 .siris-badge--neutral {
   background-color: var(--color-bg-subtle);
-  border-color: var(--color-border-strong);
   color: var(--color-fg-default);
 }
 
 .siris-badge--success {
   background-color: var(--color-feedback-success-bg);
-  border-color: var(--color-feedback-success-fg);
   color: var(--color-feedback-success-fg);
 }
 
 .siris-badge--warning {
   background-color: var(--color-feedback-warning-bg);
-  border-color: var(--color-feedback-warning-fg);
   color: var(--color-feedback-warning-fg);
 }
 
 .siris-badge--danger {
   background-color: var(--color-feedback-danger-bg);
-  border-color: var(--color-feedback-danger-fg);
   color: var(--color-feedback-danger-fg);
 }
 
 .siris-badge--info {
   background-color: var(--color-feedback-info-bg);
-  border-color: var(--color-feedback-info-fg);
   color: var(--color-feedback-info-fg);
 }
 </style>

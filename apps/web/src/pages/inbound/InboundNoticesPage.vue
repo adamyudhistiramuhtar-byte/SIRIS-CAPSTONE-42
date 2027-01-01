@@ -28,7 +28,7 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
 
 <template>
   <section
-    class="mx-auto w-full max-w-7xl space-y-5 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6"
+    class="mx-auto w-full max-w-7xl space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6"
     :aria-busy="loading"
   >
     <form
@@ -39,13 +39,13 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
         <input
           v-model="asOf"
           type="date"
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         >
       </label>
       <label class="grid gap-1">Kategori
         <select
           v-model="category"
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         >
           <option value="">Semua kategori</option><option value="open_overdue">Terbuka melewati kebutuhan</option>
           <option value="delivery_delay">Keterlambatan menurut penutupan</option><option value="quantity_mismatch">Selisih jumlah penerimaan</option>
@@ -54,14 +54,14 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
       <label class="grid gap-1">Status inbound
         <select
           v-model="severity"
-          class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
+          class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         >
           <option value="">Semua status</option><option value="OPEN">Terbuka</option><option value="FINAL">Ditutup</option>
         </select>
       </label>
       <button
         type="submit"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="loading"
       >
         Muat pemberitahuan
@@ -69,14 +69,14 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
     </form>
     <p
       v-if="loading"
-      role="status" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info"
+      role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
     >
       Memuat pemberitahuan…
     </p>
     <p
       v-if="error"
       role="alert"
-      class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+      class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
     >
       {{ error }}
     </p>
@@ -92,14 +92,14 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
       </p>
       <ul
         v-else
-        class="divide-y divide-siris-border overflow-hidden rounded-lg border border-siris-border"
+        class="divide-y divide-siris-border overflow-hidden rounded-md border border-siris-border"
       >
         <li
           v-for="item in data.items"
           :key="item.notification_id"
           class="space-y-1 p-4 text-sm transition-colors hover:bg-siris-canvas"
         >
-          <h2 class="font-bold text-siris-ink">
+          <h2 class="font-semibold text-siris-ink">
             {{ item.category === 'delivery_delay' ? 'Keterlambatan menurut penutupan' : categoryLabel(item.category) }}
           </h2>
           <p>{{ item.message }}</p>
@@ -115,7 +115,7 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
           <RouterLink
             v-if="canTrace"
             :to="inboundHistoryLink(item, sessionStore.state.activeWarehouseId, data.as_of)"
-            class="inline-block font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
+            class="inline-block font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
           >
             Riwayat {{ item.source_ref ? compactTechnicalRefs(item.source_ref) : shortId('INB', item.inbound_id) }}
           </RouterLink>
@@ -125,7 +125,7 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
       <button
         v-if="cursor"
         type="button"
-        class="inline-flex min-h-9 items-center gap-2 rounded-2xl border border-siris-primary bg-siris-card px-4 text-sm font-semibold text-siris-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:bg-siris-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="loading"
         @click="load(true)"
       >

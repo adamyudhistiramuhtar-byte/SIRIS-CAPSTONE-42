@@ -99,7 +99,7 @@ const isDisabled = computed(
   padding-inline-start: 0.625rem;
   padding-inline-end: var(--space-s40);
   border: var(--border-default) solid var(--control-border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control);
   background-color: var(--control-bg);
   color: var(--control-fg);
   font-family: var(--font-body);

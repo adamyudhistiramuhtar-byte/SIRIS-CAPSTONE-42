@@ -20,10 +20,10 @@ defineEmits<{ download: []; refresh: [] }>();
 </script>
 
 <template>
-  <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 sm:p-6">
+  <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 class="text-lg font-bold text-siris-ink">Detail bukti {{ shortId('EV', evidence.evidence_id) }}</h2>
+        <h2 class="text-lg font-semibold text-siris-ink">Detail bukti {{ shortId('EV', evidence.evidence_id) }}</h2>
         <StatusBadge :variant="evidence.status === 'READY' ? 'success' : evidence.status === 'FAILED' ? 'danger' : 'warning'">
           {{ businessLabel(evidence.status) }}
         </StatusBadge>
@@ -35,14 +35,14 @@ defineEmits<{ download: []; refresh: [] }>();
     </div>
     <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <slot name="source" />
-      <div class="rounded-lg bg-siris-canvas p-4">
-        <dt class="text-xs text-siris-muted">Nama berkas</dt><dd class="mt-1 break-all">{{ evidence.file_name }}</dd>
+      <div class="rounded-md bg-siris-canvas p-4">
+        <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Nama berkas</dt><dd class="mt-1 break-all">{{ evidence.file_name }}</dd>
       </div>
-      <div class="rounded-lg bg-siris-canvas p-4">
-        <dt class="text-xs text-siris-muted">Ukuran dan tipe</dt><dd class="mt-1">{{ formatBytes(evidence.size_bytes) }} · {{ evidence.media_type }}</dd>
+      <div class="rounded-md bg-siris-canvas p-4">
+        <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Ukuran dan tipe</dt><dd class="mt-1">{{ formatBytes(evidence.size_bytes) }} · {{ evidence.media_type }}</dd>
       </div>
-      <div v-if="evidence.verified_at" class="rounded-lg bg-siris-canvas p-4">
-        <dt class="text-xs text-siris-muted">Diverifikasi pada</dt><dd class="mt-1">{{ formatDateTime(evidence.verified_at) }}</dd>
+      <div v-if="evidence.verified_at" class="rounded-md bg-siris-canvas p-4">
+        <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Diverifikasi pada</dt><dd class="mt-1">{{ formatDateTime(evidence.verified_at) }}</dd>
       </div>
     </dl>
   </section>

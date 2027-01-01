@@ -269,7 +269,7 @@ watch(
   gap: var(--space-s12);
   padding: var(--space-s16);
   border: 1px dashed var(--color-border-strong);
-  border-radius: 1rem;
+  border-radius: var(--radius-surface);
   background: var(--color-bg-subtle);
   transition: border-color 120ms ease, background-color 120ms ease;
 }
@@ -289,11 +289,11 @@ watch(
   gap: var(--space-s12);
   padding: var(--space-s12);
   border: 1px solid var(--color-border-default);
-  border-radius: 1rem;
+  border-radius: var(--radius-surface);
   background: var(--color-bg-surface);
 }
 
-/* Tombol bergaya Default Horizon: garis dan teks aksen, sudut 1rem, tinggi 2.25rem. */
+/* Tombol sekunder: garis netral, aksen saat hover, tinggi 2.25rem. */
 .siris-file-upload__action {
   display: inline-flex;
   align-items: center;
@@ -301,17 +301,18 @@ watch(
   min-block-size: 2.25rem;
   flex: none;
   padding-inline: 1rem;
-  border: 1px solid var(--color-accent-default);
-  border-radius: 1rem;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
   background: transparent;
   font-size: var(--type-label-size);
   font-weight: 600;
-  color: var(--color-accent-default);
+  color: var(--color-fg-default);
   cursor: pointer;
 }
 
 .siris-file-upload__action:hover {
-  background: var(--color-bg-hover);
+  border-color: var(--color-accent-default);
+  color: var(--color-accent-default);
 }
 
 .siris-file-upload__action:focus-visible {

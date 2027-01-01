@@ -170,21 +170,21 @@ async function copyReference() {
 </script>
 
 <template>
-  <section class="space-y-4 rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm sm:p-6">
+  <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-lg font-bold text-siris-ink">{{ create ? 'Tambah akun' : grantOnly ? 'Izin akun' : account?.display_name }}</h2>
+      <h2 class="text-lg font-semibold text-siris-ink">{{ create ? 'Tambah akun' : grantOnly ? 'Izin akun' : account?.display_name }}</h2>
       <BaseButton v-if="!grantOnly" variant="tertiary" :disabled="busy" @click="emit('close')">Kembali ke daftar</BaseButton>
     </div>
     <p v-if="account" class="break-all text-sm text-siris-muted">{{ account.username }} · {{ roleLabel(account.role) }}
       · {{ account.is_active ? 'Aktif' : 'Nonaktif' }}</p>
     <p v-if="account" class="text-sm"><span class="font-semibold">Akses gudang</span> · {{ warehouseSummary }}</p>
-    <p v-if="account && !other" class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-info">Perubahan untuk akun Anda harus dilakukan oleh pengelola lain.</p>
-    <p v-if="completed" role="status" class="rounded-lg border border-siris-success bg-siris-success-bg px-3 py-2.5 text-sm text-siris-success">{{ completed }}</p>
+    <p v-if="account && !other" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">Perubahan untuk akun Anda harus dilakukan oleh pengelola lain.</p>
+    <p v-if="completed" role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-success bg-siris-success-bg px-4 py-3 text-sm text-siris-ink">{{ completed }}</p>
     <ContentState v-if="authorized.error.value" state="error" :message="authorized.error.value" retry-label="Coba lagi" @retry="authorized.load()" />
     <ContentState v-else-if="authorized.loading.value && (mayProvision || editScopes)" state="loading" message="Memuat pilihan gudang…" />
     <form v-if="grantOnly && can('permission.manage')" class="flex flex-wrap items-end gap-3" @submit.prevent="lookupGrant">
       <label class="grid gap-1 text-sm text-siris-ink">Rujukan akun
-        <input v-model.trim="lookup" required maxlength="36" placeholder="Tempel rujukan dari pengelola" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" :disabled="busy">
+        <input v-model.trim="lookup" required maxlength="36" placeholder="Tempel rujukan dari pengelola" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" :disabled="busy">
       </label>
       <BaseButton type="submit" :loading="grants.loading.value" :disabled="busy">Periksa akun</BaseButton>
     </form>
@@ -193,16 +193,16 @@ async function copyReference() {
       <h3 v-if="mayManage" class="font-semibold">Akses akun</h3>
       <fieldset :disabled="locked" class="grid gap-3 sm:grid-cols-2">
         <template v-if="mayProvision">
-          <label class="grid gap-1 text-sm text-siris-ink">Nama pengguna<input v-model.trim="username" required maxlength="64" autocomplete="off" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"></label>
-          <label class="grid gap-1 text-sm text-siris-ink">Nama<input v-model.trim="name" required maxlength="128" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"></label>
+          <label class="grid gap-1 text-sm text-siris-ink">Nama pengguna<input v-model.trim="username" required maxlength="64" autocomplete="off" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"></label>
+          <label class="grid gap-1 text-sm text-siris-ink">Nama<input v-model.trim="name" required maxlength="128" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"></label>
         </template>
-        <label class="grid gap-1 text-sm text-siris-ink">Peran<select v-model="role" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
+        <label class="grid gap-1 text-sm text-siris-ink">Peran<select v-model="role" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
           <option v-for="code in BUSINESS_USER_ROLES" :key="code" :value="code">{{ roleLabel(code) }}</option></select>
         </label>
         <label v-if="mayManage" class="flex items-center gap-2 text-sm text-siris-ink"><input v-model="active" type="checkbox"> Akun aktif</label>
         <label v-if="mayManage && can('scope.manage')" class="flex items-center gap-2 text-sm text-siris-ink"><input v-model="editScopes" type="checkbox"> Ubah akses gudang</label>
         <label v-if="mayProvision" class="grid gap-1 text-sm text-siris-ink">Kode pembuatan akun
-          <input v-model="verifier" required type="password" autocomplete="off" maxlength="255" placeholder="Tempel kode dari pengelola" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
+          <input v-model="verifier" required type="password" autocomplete="off" maxlength="255" placeholder="Tempel kode dari pengelola" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
         </label>
         <fieldset v-if="mayProvision || editScopes" class="space-y-2 sm:col-span-2">
           <legend class="text-sm font-semibold text-siris-ink">Gudang yang boleh diakses</legend>
@@ -244,7 +244,7 @@ async function copyReference() {
       <BaseButton size="sm" variant="tertiary" @click="copyReference">Salin rujukan akun</BaseButton>
       <p v-if="copyStatus" role="status">{{ copyStatus }}</p>
     </details>
-    <p v-if="formError" role="alert" class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger">{{ formError }}</p>
+    <p v-if="formError" role="alert" class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink">{{ formError }}</p>
     <MutationFeedback :error="mutation.error.value" :stale="mutation.stale.value" :pending="mutation.pending.value" :unconfirmed="mutation.unconfirmed.value" @retry="mutation.retry" />
     <BaseButton v-if="mutation.stale.value && grantOnly" size="sm" variant="secondary" @click="lookupGrant">Muat ulang izin</BaseButton>
     <p v-else-if="mutation.stale.value" class="rounded-lg border border-siris-warning bg-siris-warning-bg px-3 py-2.5 text-sm text-siris-warning">Kembali ke daftar, lalu buka akun ini lagi sebelum menyimpan.</p>

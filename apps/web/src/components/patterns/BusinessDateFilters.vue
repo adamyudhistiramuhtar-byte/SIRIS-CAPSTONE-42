@@ -16,16 +16,16 @@ const reversed = computed(() => !!from.value && !!to.value && from.value > to.va
       <legend class="mb-1 text-sm font-semibold text-siris-ink">{{ label }}</legend>
       <label class="grid gap-1 text-sm text-siris-ink">
         Mulai
-        <input v-model="from" type="date" :max="to || undefined" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
+        <input v-model="from" type="date" :max="to || undefined" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
       </label>
       <label class="grid gap-1 text-sm text-siris-ink">
         Sampai
-        <input v-model="to" type="date" :min="from || undefined" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
+        <input v-model="to" type="date" :min="from || undefined" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
       </label>
     </fieldset>
     <slot />
     <BaseButton type="submit" :loading="loading" :disabled="reversed">Terapkan</BaseButton>
     <BaseButton variant="tertiary" :disabled="loading" @click="emit('reset')">Reset filter</BaseButton>
-    <p v-if="reversed" :id="id" role="alert" class="w-full rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger">Tanggal akhir harus sama dengan atau sesudah tanggal mulai.</p>
+    <p v-if="reversed" :id="id" role="alert" class="w-full rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink">Tanggal akhir harus sama dengan atau sesudah tanggal mulai.</p>
   </form>
 </template>

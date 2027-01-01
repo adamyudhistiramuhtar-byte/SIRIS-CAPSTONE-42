@@ -66,19 +66,19 @@ onMounted(() => { void load(); });
     <p
       v-if="loading"
       role="status"
-      class="rounded-lg border border-siris-info bg-siris-info-bg px-3 py-2.5 text-sm text-siris-ink"
+      class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
     >
       Memuat data dari API…
     </p>
     <div
       v-if="error"
       role="alert"
-      class="rounded-lg border border-siris-danger bg-siris-danger-bg px-3 py-2.5 text-sm text-siris-danger"
+      class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
     >
       {{ error }}
     </div>
-    <div class="rounded-2xl border border-siris-border bg-siris-card p-5 shadow-sm">
-      <h2 class="mb-1 text-lg font-bold text-siris-ink">
+    <div class="rounded-lg border border-siris-border bg-siris-card p-5">
+      <h2 class="mb-1 text-lg font-semibold text-siris-ink">
         {{ route.meta.title }}
       </h2>
       <p class="mb-4 text-sm text-siris-muted">
@@ -94,7 +94,7 @@ onMounted(() => { void load(); });
               <th
                 v-for="column in columns"
                 :key="column"
-                class="border-b border-siris-border bg-siris-canvas px-3 py-3 font-bold text-siris-ink"
+                class="border-b border-siris-border bg-siris-canvas px-3 py-3 font-semibold text-siris-ink"
               >
                 {{ column }}
               </th>

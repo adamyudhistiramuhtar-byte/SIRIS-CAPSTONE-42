@@ -68,15 +68,16 @@ const role = computed(() =>
 </template>
 
 <style scoped>
-/* Message Strip Horizon: sudut 0.5rem, padding vertikal lebih rapat, teks 0.875rem. */
+/* Message Strip: border netral, aksen warna hanya di sisi awal. */
 .siris-alert {
   display: flex;
   align-items: flex-start;
   gap: var(--space-s12);
   box-sizing: border-box;
-  padding: 0.625rem var(--space-s16);
-  border: var(--border-default) solid transparent;
-  border-radius: 0.5rem;
+  padding: var(--space-s12) var(--space-s16);
+  border: var(--border-default) solid var(--color-border-default);
+  border-inline-start: var(--space-s4) solid var(--siris-alert-accent);
+  border-radius: var(--radius-control);
   font-family: var(--font-body);
   font-size: var(--type-body-md-size);
   line-height: var(--type-body-md-line-height);
@@ -84,28 +85,24 @@ const role = computed(() =>
 
 .siris-alert--info {
   background-color: var(--color-feedback-info-bg);
-  border-color: var(--color-feedback-info-fg);
   color: var(--color-fg-default);
   --siris-alert-accent: var(--color-feedback-info-fg);
 }
 
 .siris-alert--success {
   background-color: var(--color-feedback-success-bg);
-  border-color: var(--color-feedback-success-fg);
   color: var(--color-fg-default);
   --siris-alert-accent: var(--color-feedback-success-fg);
 }
 
 .siris-alert--warning {
   background-color: var(--color-feedback-warning-bg);
-  border-color: var(--color-feedback-warning-fg);
   color: var(--color-fg-default);
   --siris-alert-accent: var(--color-feedback-warning-fg);
 }
 
 .siris-alert--danger {
   background-color: var(--color-feedback-danger-bg);
-  border-color: var(--color-feedback-danger-fg);
   color: var(--color-fg-default);
   --siris-alert-accent: var(--color-feedback-danger-fg);
 }
@@ -126,8 +123,8 @@ const role = computed(() =>
 
 .siris-alert__title {
   margin: 0;
-  font-weight: 700;
-  color: var(--siris-alert-accent);
+  font-weight: 600;
+  color: var(--color-fg-default);
 }
 
 .siris-alert__message {
@@ -145,7 +142,7 @@ const role = computed(() =>
   margin-inline-end: calc(var(--space-s8) * -1);
   padding: 0;
   border: 0;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control);
   background-color: transparent;
   color: var(--color-fg-default);
   cursor: pointer;

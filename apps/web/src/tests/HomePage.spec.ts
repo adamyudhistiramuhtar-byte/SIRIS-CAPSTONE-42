@@ -69,6 +69,23 @@ describe('Beranda', () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ['WAREHOUSE', '/inbound/exceptions'],
+    ['PURCHASING', '/inbound/exceptions'],
+    ['MANAGEMENT', '/management/inbound'],
+  ] as const)('membuka prioritas %s dengan gudang dan tanggal aktif', async (role, path) => {
+    sessionStore.setRole(role);
+    const wrapper = mountHome();
+    await flushPromises();
+    const link = wrapper.get('[aria-labelledby="priorities"] a');
+    expect(link.text()).toContain('2 penerimaan bermasalah');
+    const url = new URL(link.attributes('href')!, 'https://uji.invalid');
+    expect(url.pathname).toBe(path);
+    expect(url.searchParams.get('warehouse_id')).toBe(first.id);
+    expect(url.searchParams.get('as_of')).toBe(period.asOf);
+    wrapper.unmount();
+  });
+
   it('menampilkan jumlah penyimpangan dan menjelaskan sumber stok yang belum tersedia', async () => {
     sessionStore.setRole('WAREHOUSE');
     const wrapper = mountHome();

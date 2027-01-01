@@ -50,9 +50,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeydown); });
       role="presentation"
       @click.self="settleConfirm(false)"
     >
-      <!-- Dialog Horizon: sudut 1rem, judul tebal, tombol aksi rata kanan di footer -->
       <div
-        class="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-siris-border bg-siris-card p-5 shadow-xl"
+        class="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-lg border border-siris-border bg-siris-card p-5 shadow-xl"
         role="dialog"
         aria-modal="true"
         aria-labelledby="siris-confirm-title"
@@ -60,7 +59,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeydown); });
       >
         <h2
           id="siris-confirm-title"
-          class="text-lg font-bold text-siris-ink"
+          class="text-lg font-semibold text-siris-ink"
         >
           {{ request?.title }}
         </h2>
@@ -75,7 +74,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeydown); });
           <button
             ref="cancel"
             type="button"
-            class="inline-flex min-h-9 items-center rounded-2xl px-4 text-sm font-semibold text-siris-primary hover:bg-siris-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2"
+            class="inline-flex min-h-9 items-center rounded-md px-4 text-sm font-semibold text-siris-primary hover:bg-siris-primary-light focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2"
             @click="settleConfirm(false)"
           >
             {{ request?.cancelLabel ?? 'Batal' }}
@@ -83,7 +82,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeydown); });
           <button
             ref="accept"
             type="button"
-            class="inline-flex min-h-9 items-center rounded-2xl px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 hover:opacity-90"
+            class="inline-flex min-h-9 items-center rounded-md px-4 text-sm font-semibold text-[var(--button-primary-fg)] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 hover:opacity-90"
             :class="request?.variant === 'danger' ? 'bg-siris-danger focus-visible:ring-siris-danger' : 'bg-siris-primary focus-visible:ring-siris-primary'"
             @click="settleConfirm(true)"
           >

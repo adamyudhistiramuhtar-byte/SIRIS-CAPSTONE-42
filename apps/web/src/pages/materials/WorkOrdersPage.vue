@@ -40,12 +40,12 @@ const visibleTarget = computed(() => target && data.value?.items.some((item) => 
 <template>
   <section class="space-y-4">
     <p class="text-sm text-siris-muted">{{ warehouse?.name ?? 'Gudang belum dipilih' }} · Referensi kebutuhan material UJI. Tanggal kebutuhan dan saldo tersedia belum diproyeksikan oleh sumber WO.</p>
-    <form class="flex flex-wrap items-end gap-3" @submit.prevent="load()">
-      <label class="grid gap-1 font-semibold">Referensi work order
-        <input v-model="order" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
+    <form class="flex flex-wrap items-end gap-3 text-sm" @submit.prevent="load()">
+      <label class="grid gap-1">Referensi work order
+        <input v-model="order" maxlength="128" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
       </label>
-      <label class="grid gap-1 font-semibold">Kode material
-        <input v-model="material" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
+      <label class="grid gap-1">Kode material
+        <input v-model="material" maxlength="128" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
       </label>
       <label class="grid gap-1 font-semibold">Referensi inbound tertaut
         <input v-model="inbound" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
@@ -57,7 +57,7 @@ const visibleTarget = computed(() => target && data.value?.items.some((item) => 
     <ContentState v-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load()" />
     <ContentState v-else-if="loading && !data" state="loading" message="Memuat kebutuhan material…" />
     <p v-if="data && data.source_coverage === 'UNKNOWN'" class="text-sm text-siris-muted">Kelengkapan sumber WO belum diketahui.</p>
-    <p v-if="data && target && !visibleTarget" role="status" class="text-sm text-siris-muted">
+    <p v-if="data && target && !visibleTarget" role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">
       Referensi dari notifikasi {{ shortId('WO', target) }} {{ cursor ? 'belum terlihat pada halaman yang telah dimuat.' : 'tidak muncul pada hasil saat ini.' }}
     </p>
     <TableSection v-if="data" title="Kebutuhan Material Terdaftar per Work Order" :has-next="!!cursor" :loading="loading" @next="load(true)">
