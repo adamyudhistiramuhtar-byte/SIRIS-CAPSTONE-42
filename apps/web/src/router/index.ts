@@ -1,3 +1,4 @@
+import { pageLabels } from '../shared/display/navigation';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import AppShell from '../layouts/AppShell.vue';
 import HomePage from '../pages/HomePage.vue';
@@ -37,8 +38,8 @@ const routes: RouteRecordRaw[] = [
     name: 'login',
     component: LoginPage,
     meta: {
-      title: 'Masuk — SIRIS',
-      description: 'Halaman autentikasi sesi pengguna',
+      title: 'Masuk',
+      description: 'Masuk ke SIRIS',
     },
   },
   {
@@ -50,9 +51,9 @@ const routes: RouteRecordRaw[] = [
         name: 'home',
         component: HomePage,
         meta: {
-          title: 'Beranda',
+          title: pageLabels.home,
           description: 'Ringkasan dan tindak lanjut untuk gudang aktif',
-          role: 'Semua Role',
+          role: 'Semua Peran',
         },
       },
       {
@@ -61,8 +62,8 @@ const routes: RouteRecordRaw[] = [
         component: ForbiddenPage,
         meta: {
           title: 'Akses Ditolak',
-          description: 'Halaman tidak tersedia untuk peran atau mode saat ini',
-          role: 'Semua Role',
+          description: 'Halaman tidak tersedia untuk peran atau jenis data ini',
+          role: 'Semua Peran',
         },
       },
       // Supplier Inbound
@@ -71,11 +72,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-import-reference',
         component: ExpectedImportPage,
         meta: {
-          title: 'Impor Pesanan Masuk',
-          description: 'Impor referensi pesanan masuk (EXPECTED) dari Erasoft',
+          title: pageLabels.inboundImportReference,
+          description: 'Catat rencana pesanan dari Erasoft',
           ucId: 'UC-01',
           sprint: 'Sprint 1 (S1-06)',
-          role: 'Purchasing',
+          role: 'Pembelian',
         },
       },
       {
@@ -83,11 +84,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-import-commitment',
         component: CommitmentImportPage,
         meta: {
-          title: 'Impor Jadwal Pemasok',
-          description: 'Impor jadwal kedatangan dan komitmen jumlah supplier (INITIAL / CHANGE)',
+          title: pageLabels.inboundImportCommitment,
+          description: 'Catat janji pengiriman pertama dan perubahan jadwal pemasok',
           ucId: 'UC-02',
           sprint: 'Sprint 2',
-          role: 'Purchasing',
+          role: 'Pembelian',
         },
       },
       {
@@ -95,11 +96,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-import-receiving',
         component: ReceivingImportPage,
         meta: {
-          title: 'Impor Penerimaan',
-          description: 'Impor data penerimaan barang fisik (RECEIVING) dari gudang',
+          title: pageLabels.inboundImportReceiving,
+          description: 'Catat jumlah dan waktu penerimaan barang di gudang',
           ucId: 'UC-03',
           sprint: 'Sprint 2',
-          role: 'Warehouse',
+          role: 'Gudang',
         },
       },
       {
@@ -107,11 +108,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-exceptions',
         component: InboundExceptionsPage,
         meta: {
-          title: 'Pemantauan Penerimaan',
-          description: 'Pemeriksaan keterlambatan pengiriman dan selisih jumlah penerimaan supplier',
+          title: pageLabels.inboundExceptions,
+          description: 'Pemeriksaan keterlambatan pengiriman dan selisih jumlah penerimaan pemasok',
           ucId: 'UC-04',
           sprint: 'Sprint 2',
-          role: 'Purchasing, Warehouse',
+          role: 'Pembelian, Gudang',
         },
       },
       {
@@ -119,11 +120,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-notices',
         component: InboundNoticesPage,
         meta: {
-          title: 'Peringatan Pengiriman',
+          title: pageLabels.inboundNotices,
           description: 'Prioritas pemantauan pesanan masuk dan peringatan keterlambatan',
           ucId: 'UC-05',
           sprint: 'Sprint 2',
-          role: 'Purchasing, Warehouse',
+          role: 'Pembelian, Gudang',
         },
       },
       {
@@ -131,11 +132,11 @@ const routes: RouteRecordRaw[] = [
         name: 'materials-work-orders',
         component: WorkOrdersPage,
         meta: {
-          title: 'Kebutuhan Material WO',
-          description: 'Pembacaan referensi kebutuhan material work order',
+          title: pageLabels.materialsWorkOrders,
+          description: 'Periksa bahan dan pesanan terkait untuk setiap perintah kerja',
           ucId: 'UC-06',
           sprint: 'Sprint 2',
-          role: 'Purchasing, Production',
+          role: 'Pembelian, Produksi',
         },
       },
       {
@@ -143,11 +144,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-history',
         component: InboundHistoryPage,
         meta: {
-          title: 'Riwayat Pesanan Masuk',
-          description: 'Penelusuran kronologis seluruh event pesanan masuk terpilih',
+          title: pageLabels.inboundHistory,
+          description: 'Penelusuran kronologis seluruh kejadian pesanan masuk terpilih',
           ucId: 'UC-07',
           sprint: 'Sprint 2',
-          role: 'Purchasing, Warehouse',
+          role: 'Pembelian, Gudang',
         },
       },
       {
@@ -155,11 +156,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inbound-metrics',
         component: SupplierMetricsPage,
         meta: {
-          title: 'Kinerja Pemasok',
-          description: 'Pemantauan indikator keandalan pesanan masuk pemasok',
+          title: pageLabels.inboundMetrics,
+          description: 'Tinjau ketepatan waktu dan pemenuhan pesanan',
           ucId: 'UC-08',
           sprint: 'Sprint 2',
-          role: 'Purchasing, Management',
+          role: 'Pembelian, Manajemen',
         },
       },
       // Persediaan
@@ -168,11 +169,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-import-stock',
         component: StockImportPage,
         meta: {
-          title: 'Impor Stok Sistem',
-          description: 'Impor snapshot saldo akhir stok (QTY AKHIR) gudang',
+          title: pageLabels.inventoryImportStock,
+          description: 'Unggah data saldo stok sistem gudang',
           ucId: 'UC-09',
           sprint: 'Sprint 1 (S1-07)',
-          role: 'Warehouse',
+          role: 'Gudang',
         },
       },
       {
@@ -180,11 +181,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-import-count',
         component: CountImportPage,
         meta: {
-          title: 'Impor Hasil Opname',
-          description: 'Impor hasil stok opname fisik gudang',
+          title: pageLabels.inventoryImportCount,
+          description: 'Unggah hasil hitung fisik gudang',
           ucId: 'UC-10',
           sprint: 'Sprint 2',
-          role: 'Warehouse',
+          role: 'Gudang',
         },
       },
       {
@@ -192,11 +193,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-evidence',
         component: EvidenceArchivePage,
         meta: {
-          title: 'Bukti Kartu Stok',
+          title: pageLabels.inventoryEvidence,
           description: 'Pengunggahan dan penelusuran bukti foto/dokumen kartu stok fisik',
           ucId: 'UC-11',
           sprint: 'Sprint 3',
-          role: 'Warehouse',
+          role: 'Gudang',
         },
       },
       {
@@ -204,11 +205,11 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-reconcile',
         component: ReconciliationPreviewPage,
         meta: {
-          title: 'Rekonsiliasi Stok',
-          description: 'Eksekusi perbandingan stok sistem dengan hitung fisik',
+          title: 'Bandingkan Stok Sistem dan Stok Fisik',
+          description: 'Pilih data stok dan hasil hitung fisik untuk melihat selisih',
           ucId: 'UC-12',
           sprint: 'Sprint 2',
-          role: 'Warehouse',
+          role: 'Gudang',
         },
       },
       {
@@ -216,12 +217,12 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-history',
         component: ReconciliationHistoryPage,
         meta: {
-          title: 'Riwayat Rekonsiliasi',
-          description: 'Penelusuran riwayat rekonsiliasi dan hasil selisih',
+          title: pageLabels.inventoryHistory,
+          description: 'Lihat hasil perbandingan sebelumnya dan tindak lanjuti selisih',
           ucId: 'UC-13',
           apiPath: '/inventory/reconciliations',
           sprint: 'Sprint 2',
-          role: 'Warehouse, Management',
+          role: 'Gudang, Manajemen',
         },
       },
       {
@@ -229,16 +230,16 @@ const routes: RouteRecordRaw[] = [
         name: 'inventory-metrics',
         component: InventoryMetricsPage,
         meta: {
-          title: 'Akurasi Stok',
+          title: pageLabels.inventoryMetrics,
           description: 'Pemantauan akurasi persediaan dan tingkat selisih stok',
           ucId: 'UC-14',
           sprint: 'Sprint 3',
-          role: 'Warehouse, Management',
+          role: 'Gudang, Manajemen',
         },
       },
       {
         path: 'inventory/materials', name: 'warehouse-materials', component: warehouseInventory, props: { view: 'materials' },
-        meta: { title: 'Daftar Barang', access: warehouseAccess.inventory },
+        meta: { title: pageLabels.inventoryMaterials, access: warehouseAccess.inventory },
       },
       {
         path: 'inventory/materials/:id', name: 'warehouse-material', component: warehouseInventory, props: { view: 'material' },
@@ -246,11 +247,11 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'inventory/movements', name: 'warehouse-outbound', component: warehouseInventory, props: { view: 'movements' },
-        meta: { title: 'Barang Keluar', access: warehouseAccess.inventory },
+        meta: { title: pageLabels.inventoryMovements, access: warehouseAccess.inventory },
       },
       {
         path: 'inbound/orders', name: 'warehouse-inbound-orders', component: () => import('../pages/warehouse/WarehouseOrdersPage.vue'),
-        meta: { title: 'Daftar Pesanan Masuk', access: inboundOrdersAccess },
+        meta: { title: pageLabels.inboundOrders, access: inboundOrdersAccess },
       },
       {
         path: 'inbound/orders/:id', name: 'warehouse-inbound-order', component: () => import('../pages/warehouse/WarehouseOrderDetailPage.vue'),
@@ -258,23 +259,23 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'supplier-cases/:id', name: 'warehouse-supplier-case', component: () => import('../pages/warehouse/WarehouseSupplierCasePage.vue'),
-        meta: { title: 'Tindak Lanjut Pemasok', access: warehouseAccess.cases },
+        meta: { title: 'Tindak Lanjut', access: warehouseAccess.cases },
       },
       {
         path: 'inventory/discrepancy-cases', name: 'warehouse-discrepancies', component: warehouseDiscrepancy, props: { view: 'list' },
-        meta: { title: 'Investigasi Selisih Stok', access: warehouseAccess.cases },
+        meta: { title: pageLabels.inventoryDiscrepancyCases, access: warehouseAccess.cases },
       },
       {
         path: 'inventory/discrepancy-cases/new', name: 'warehouse-discrepancy-new', component: warehouseDiscrepancy, props: { view: 'new' },
-        meta: { title: 'Buka Investigasi Selisih Stok', access: warehouseAccess.investigation },
+        meta: { title: 'Buka Tindak Lanjut Selisih Stok', access: warehouseAccess.investigation },
       },
       {
         path: 'inventory/discrepancy-cases/:id', name: 'warehouse-discrepancy', component: warehouseDiscrepancy, props: { view: 'detail' },
-        meta: { title: 'Detail Investigasi Selisih Stok', access: warehouseAccess.cases },
+        meta: { title: 'Detail Tindak Lanjut Selisih Stok', access: warehouseAccess.cases },
       },
       {
         path: 'damage-reports', name: 'warehouse-damage', component: warehouseDamage, props: { lane: 'report' },
-        meta: { title: 'Barang Rusak', access: warehouseAccess.damage },
+        meta: { title: pageLabels.damageReports, access: warehouseAccess.damage },
       },
       {
         path: 'damage-reports/new', name: 'warehouse-damage-new', component: warehouseDamageDetail, props: { lane: 'new' },
@@ -286,7 +287,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'damage-reports/verification', name: 'warehouse-damage-verification', component: warehouseDamage, props: { lane: 'verification' },
-        meta: { title: 'Verifikasi Barang Rusak', access: warehouseAccess.damage },
+        meta: { title: pageLabels.damageReportsVerification, access: warehouseAccess.damage },
       },
       {
         path: 'damage-reports/verification/:id', name: 'warehouse-damage-verification-detail', component: warehouseDamageDetail, props: { lane: 'verification' },
@@ -294,7 +295,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'corrections', name: 'warehouse-corrections', component: warehouseCorrections,
-        meta: { title: 'Koreksi Data', access: warehouseAccess.corrections },
+        meta: { title: pageLabels.corrections, access: warehouseAccess.corrections },
       },
       {
         path: 'corrections/new', name: 'warehouse-correction-new', component: () => import('../pages/warehouse/WarehouseCorrectionNewPage.vue'),
@@ -306,63 +307,63 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'purchasing/supplier-cases', name: 'purchasing-cases', component: () => import('../pages/purchasing/PurchasingCasesPage.vue'),
-        meta: { title: 'Tindak Lanjut Supplier', access: purchasingAccess.cases },
+        meta: { title: pageLabels.purchasingSupplierCases, access: purchasingAccess.cases },
       },
       {
         path: 'purchasing/supplier-cases/:id', name: 'purchasing-case-detail', component: () => import('../pages/purchasing/PurchasingCaseDetailPage.vue'),
-        meta: { title: 'Riwayat dan Tindak Lanjut Kasus Pemasok', access: purchasingAccess.cases },
+        meta: { title: 'Riwayat dan Tindak Lanjut Masalah Pemasok', access: purchasingAccess.cases },
       },
       {
         path: 'purchasing/supplier-cases/new', name: 'purchasing-case-new', component: () => import('../pages/purchasing/PurchasingCaseNewPage.vue'),
-        meta: { title: 'Buka Kasus Penyimpangan Penerimaan', access: purchasingAccess.followUp },
+        meta: { title: 'Laporkan Masalah Penerimaan', access: purchasingAccess.followUp },
       },
       {
         path: 'purchasing/damage-reports', name: 'purchasing-damage', component: purchasingDamage, props: { returns: false },
-        meta: { title: 'Penanganan Barang Bermasalah', access: purchasingAccess.cases },
+        meta: { title: pageLabels.purchasingDamageReports, access: purchasingAccess.cases },
       },
       {
         path: 'purchasing/damage-reports/:id', name: 'purchasing-damage-detail', component: warehouseDamageDetail, props: { lane: 'report', purchasing: true },
-        meta: { title: 'Laporan Kerusakan dan Keputusan Disposisi', access: purchasingAccess.cases },
+        meta: { title: 'Laporan Kerusakan dan Keputusan Penanganan Barang', access: purchasingAccess.cases },
       },
       {
         path: 'purchasing/returns', name: 'purchasing-returns', component: purchasingDamage, props: { returns: true },
-        meta: { title: 'Retur Barang', access: purchasingAccess.cases },
+        meta: { title: pageLabels.purchasingReturns, access: purchasingAccess.cases },
       },
       {
         path: 'purchasing/returns/:id', name: 'purchasing-return-detail', component: warehouseDamageDetail, props: { lane: 'report', purchasing: true, returns: true },
-        meta: { title: 'Detail Retur dan Verifikasi Fisik', access: purchasingAccess.cases },
+        meta: { title: 'Detail Pengembalian dan Verifikasi Fisik', access: purchasingAccess.cases },
       },
       {
         path: 'purchasing/suppliers', name: 'purchasing-suppliers', component: () => import('../pages/purchasing/PurchasingSuppliersPage.vue'),
-        meta: { title: 'Data Supplier', access: purchasingAccess.suppliers },
+        meta: { title: pageLabels.purchasingSuppliers, access: purchasingAccess.suppliers },
       },
       {
         path: 'purchasing/scorecards', name: 'purchasing-scorecards', component: () => import('../pages/purchasing/PurchasingScorecardsPage.vue'),
-        meta: { title: 'Scorecard Pemasok', access: purchasingAccess.metrics },
+        meta: { title: pageLabels.purchasingScorecards, access: purchasingAccess.metrics },
       },
       {
         path: 'purchasing/recommendations', name: 'purchasing-recommendations', component: () => import('../pages/purchasing/PurchasingRecommendationsPage.vue'),
-        meta: { title: 'Penugasan dari Management', access: purchasingAccess.tasks },
+        meta: { title: pageLabels.purchasingRecommendations, access: purchasingAccess.tasks },
       },
       {
         path: 'purchasing/recommendations/:id', name: 'purchasing-recommendation-detail', component: () => import('../pages/purchasing/PurchasingRecommendationDetailPage.vue'),
-        meta: { title: 'Tindak Lanjut Penugasan Management', access: purchasingAccess.tasks },
+        meta: { title: 'Tindak Lanjut Penugasan Manajemen', access: purchasingAccess.tasks },
       },
       {
         path: 'purchasing/corrections', name: 'purchasing-corrections', component: warehouseCorrections, props: { purchasing: true },
-        meta: { title: 'Koreksi Data Purchasing', access: purchasingAccess.corrections },
+        meta: { title: 'Koreksi Data Pembelian', access: purchasingAccess.corrections },
       },
       {
         path: 'purchasing/corrections/new', name: 'purchasing-correction-new', component: () => import('../pages/purchasing/PurchasingCorrectionNewPage.vue'),
-        meta: { title: 'Siapkan Koreksi Data Purchasing', access: purchasingAccess.corrections },
+        meta: { title: 'Siapkan Koreksi Data Pembelian', access: purchasingAccess.corrections },
       },
       {
         path: 'purchasing/corrections/:id', name: 'purchasing-correction-detail', component: warehouseCorrectionDetail, props: { purchasing: true },
-        meta: { title: 'Detail Koreksi Data Purchasing', access: purchasingAccess.corrections },
+        meta: { title: 'Detail Koreksi Data Pembelian', access: purchasingAccess.corrections },
       },
       {
         path: 'materials/coordination', name: 'production-coordination', component: () => import('../pages/materials/WorkOrderCoordinationPage.vue'),
-        meta: { title: 'Koordinasi Informasi', access: coordinationAccess },
+        meta: { title: pageLabels.materialsCoordination, access: coordinationAccess },
       },
       // Pengawasan
       {
@@ -370,38 +371,38 @@ const routes: RouteRecordRaw[] = [
         name: 'audit',
         component: AuditEventsPage,
         meta: {
-          title: 'Riwayat Aktivitas',
-          description: 'Catatan aktivitas penelusuran proses impor dan rekonsiliasi',
+          title: pageLabels.audit,
+          description: 'Telusuri perubahan data dan tindakan pengguna',
           ucId: 'UC-15',
           sprint: 'Sprint 3',
-          role: 'Warehouse',
+          role: 'Gudang',
         },
       },
       {
         path: 'notifications',
         name: 'notifications',
         component: () => import('../pages/NotificationsPage.vue'),
-        meta: { title: 'Notifikasi', access: inboxAccess },
+        meta: { title: pageLabels.notifications, access: inboxAccess },
       },
       {
         path: 'management/inbound', name: 'management-inbound', component: () => import('../pages/management/ManagementInboundPage.vue'),
-        meta: { title: 'Monitoring Pengiriman', access: managementAccess.inbound },
+        meta: { title: pageLabels.managementInbound, access: managementAccess.inbound },
       },
       {
         path: 'management/discrepancies/:id?', name: 'management-discrepancies', component: () => import('../pages/management/ManagementDiscrepanciesPage.vue'),
-        meta: { title: 'Riwayat Selisih Stok', access: managementAccess.inventory },
+        meta: { title: pageLabels.inventoryDiscrepancyCases, access: managementAccess.inventory },
       },
       {
         path: 'management/scorecards', name: 'management-scorecards', component: () => import('../pages/purchasing/PurchasingScorecardsPage.vue'),
-        props: { management: true }, meta: { title: 'Scorecard Pemasok', access: managementAccess.policy },
+        props: { management: true }, meta: { title: pageLabels.purchasingScorecards, access: managementAccess.policy },
       },
       {
         path: 'management/kpi-policies/:id?', name: 'management-kpi-policies', component: () => import('../pages/management/ManagementKpiPoliciesPage.vue'),
-        meta: { title: 'Kebijakan KPI Supplier', access: managementAccess.policy },
+        meta: { title: pageLabels.managementKpiPolicies, access: managementAccess.policy },
       },
       {
         path: 'management/corrections', name: 'management-corrections', component: warehouseCorrections,
-        props: { review: true }, meta: { title: 'Verifikasi Koreksi Data', access: managementAccess.corrections },
+        props: { review: true }, meta: { title: pageLabels.managementCorrections, access: managementAccess.corrections },
       },
       {
         path: 'management/corrections/:id', name: 'management-correction', component: warehouseCorrectionDetail,
@@ -409,21 +410,21 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'management/cases/:id?', name: 'management-cases', component: () => import('../pages/management/ManagementCasesPage.vue'),
-        meta: { title: 'Monitoring Kasus Operasional', access: managementAccess.cases },
+        meta: { title: pageLabels.managementCases, access: managementAccess.cases },
       },
       {
         path: 'management/recommendations/:id?', name: 'management-recommendations', component: () => import('../pages/management/ManagementRecommendationsPage.vue'),
-        meta: { title: 'Rekomendasi dan Penugasan Tindak Lanjut', access: managementAccess.tasks },
+        meta: { title: pageLabels.managementRecommendations, access: managementAccess.tasks },
       },
       {
         path: 'management/reports/:id?', name: 'management-reports', component: () => import('../pages/management/ManagementReportsPage.vue'),
-        meta: { title: 'Laporan Management', access: managementAccess.reports },
+        meta: { title: 'Laporan Manajemen', access: managementAccess.reports },
       },
       {
         path: 'management/administration',
         name: 'management-administration',
         component: () => import('../pages/AdministrationPage.vue'),
-        meta: { title: 'Administrasi', access: administrationAccess },
+        meta: { title: pageLabels.managementAdministration, access: administrationAccess },
       },
       {
         path: 'management/administration/accounts',
@@ -446,7 +447,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           title: 'Halaman Tidak Ditemukan',
           description: 'Alamat yang diminta tidak tersedia',
-          role: 'Semua Role',
+          role: 'Semua Peran',
         },
       },
     ],

@@ -1,3 +1,4 @@
+import { pageLabels } from '../display/navigation';
 import type { Component } from 'vue';
 import { ADMINISTRATIVE_PERMISSIONS, type DataMode, type Permission, type UserRole } from '@siris/contracts';
 import {
@@ -91,80 +92,81 @@ export const NAVIGATION_GROUPS: readonly NavGroup[] = [
   {
     title: 'Utama',
     items: [
-      { name: 'Dashboard', path: '/', icon: Home },
-      { name: 'Notifikasi', path: '/notifications', icon: Bell, access: inboxAccess },
-      { name: 'Administrasi', path: '/management/administration', icon: Users, access: administrationAccess },
+      { name: pageLabels.home, path: '/', icon: Home },
+      { name: pageLabels.notifications, path: '/notifications', icon: Bell, access: inboxAccess },
+      { name: pageLabels.managementAdministration, path: '/management/administration', icon: Users, access: administrationAccess },
     ],
   },
-  { title: 'Daftar Barang', items: [{ name: 'Daftar Barang', path: '/inventory/materials', icon: Boxes, access: warehouseAccess.inventory }] },
+  { title: 'Data Barang', items: [{ name: pageLabels.inventoryMaterials, path: '/inventory/materials', icon: Boxes, access: warehouseAccess.inventory }] },
   {
     title: 'Pesanan Masuk',
     items: [
-      { name: 'Daftar Pesanan Masuk', path: '/inbound/orders', icon: ClipboardList, access: inboundOrdersAccess },
-      { name: 'Impor Pesanan Masuk', path: '/inbound/import-reference', icon: FileSpreadsheet, ucId: 'UC-01', status: 'available' },
-      { name: 'Impor Jadwal Pemasok', path: '/inbound/import-commitment', icon: CalendarCheck, ucId: 'UC-02', status: 'available' },
-      { name: 'Impor Penerimaan', path: '/inbound/import-receiving', icon: PackageCheck, ucId: 'UC-03', status: 'available' },
-      { name: 'Pemantauan Penerimaan', path: '/inbound/exceptions', icon: AlertTriangle, ucId: 'UC-04', status: 'available' },
-      { name: 'Peringatan Pengiriman', path: '/inbound/notices', icon: Bell, ucId: 'UC-05', status: 'available' },
-      { name: 'Riwayat Pesanan Masuk', path: '/inbound/history', icon: History, ucId: 'UC-07', status: 'available' },
-      { name: 'Ringkasan Pengiriman', path: '/management/inbound', icon: ClipboardList, access: managementAccess.inbound },
+      { name: pageLabels.inboundOrders, path: '/inbound/orders', icon: ClipboardList, access: inboundOrdersAccess },
+      { name: pageLabels.inboundImportReference, path: '/inbound/import-reference', icon: FileSpreadsheet, ucId: 'UC-01', status: 'available' },
+      { name: pageLabels.inboundImportCommitment, path: '/inbound/import-commitment', icon: CalendarCheck, ucId: 'UC-02', status: 'available' },
+      { name: pageLabels.inboundImportReceiving, path: '/inbound/import-receiving', icon: PackageCheck, ucId: 'UC-03', status: 'available' },
+      { name: pageLabels.inboundExceptions, path: '/inbound/exceptions', icon: AlertTriangle, ucId: 'UC-04', status: 'available' },
+      { name: pageLabels.inboundNotices, path: '/inbound/notices', icon: Bell, ucId: 'UC-05', status: 'available' },
+      { name: pageLabels.inboundHistory, path: '/inbound/history', icon: History, ucId: 'UC-07', status: 'available' },
+      { name: pageLabels.managementInbound, path: '/management/inbound', icon: ClipboardList, access: managementAccess.inbound },
     ],
   },
-  { title: 'Barang Keluar', items: [{ name: 'Barang Keluar', path: '/inventory/movements', icon: PackageMinus, access: warehouseAccess.inventory }] },
+  { title: 'Barang Keluar', items: [{ name: pageLabels.inventoryMovements, path: '/inventory/movements', icon: PackageMinus, access: warehouseAccess.inventory }] },
   {
     title: 'Evaluasi Pemasok',
     items: [
-      { name: 'Kinerja Pemasok', path: '/inbound/metrics', icon: BarChart3, ucId: 'UC-08', status: 'available' },
-      { name: 'Scorecard Pemasok', path: '/purchasing/scorecards', icon: TrendingUp, access: purchasingAccess.metrics },
-      { name: 'Scorecard Pemasok', path: '/management/scorecards', icon: TrendingUp, access: managementAccess.policy },
-      { name: 'Kebijakan KPI Pemasok', path: '/management/kpi-policies', icon: CalendarCheck, access: managementAccess.policy },
+      { name: pageLabels.inboundMetrics, path: '/inbound/metrics', icon: BarChart3, ucId: 'UC-08', status: 'available' },
+      { name: pageLabels.purchasingScorecards, path: '/purchasing/scorecards', icon: TrendingUp, access: purchasingAccess.metrics },
+      { name: pageLabels.purchasingScorecards, path: '/management/scorecards', icon: TrendingUp, access: managementAccess.policy },
+      { name: pageLabels.managementKpiPolicies, path: '/management/kpi-policies', icon: CalendarCheck, access: managementAccess.policy },
     ],
   },
-  { title: 'Tindak Lanjut Pemasok', items: [
-    { name: 'Kasus Pemasok', path: '/purchasing/supplier-cases', icon: AlertTriangle, access: purchasingAccess.cases },
-    { name: 'Tugas dari Manajemen', path: '/purchasing/recommendations', icon: ClipboardList, access: purchasingAccess.tasks },
+  { title: 'Tindak Lanjut', items: [
+    { name: pageLabels.purchasingSupplierCases, path: '/purchasing/supplier-cases', icon: AlertTriangle, access: purchasingAccess.cases },
+    { name: pageLabels.purchasingRecommendations, path: '/purchasing/recommendations', icon: ClipboardList, access: purchasingAccess.tasks },
   ] },
-  { title: 'Penanganan Barang Bermasalah', items: [
-    { name: 'Laporan dan Disposisi', path: '/purchasing/damage-reports', icon: PackageCheck, access: purchasingAccess.cases },
-    { name: 'Retur Barang', path: '/purchasing/returns', icon: PackageMinus, access: purchasingAccess.cases },
-    { name: 'Pantau Kasus dan Retur', path: '/management/cases', icon: AlertTriangle, access: managementAccess.cases },
+  { title: 'Barang Bermasalah', items: [
+    { name: pageLabels.purchasingDamageReports, path: '/purchasing/damage-reports', icon: PackageCheck, access: purchasingAccess.cases },
+    { name: pageLabels.purchasingReturns, path: '/purchasing/returns', icon: PackageMinus, access: purchasingAccess.cases },
+    { name: pageLabels.managementCases, path: '/management/cases', icon: AlertTriangle, access: managementAccess.cases },
   ] },
-  { title: 'Pemasok', items: [{ name: 'Data Pemasok', path: '/purchasing/suppliers', icon: Users, access: purchasingAccess.suppliers }] },
+  { title: 'Pemasok', items: [{ name: pageLabels.purchasingSuppliers, path: '/purchasing/suppliers', icon: Users, access: purchasingAccess.suppliers }] },
   {
     title: 'Persediaan',
     items: [
-      { name: 'Impor Stok Sistem', path: '/inventory/import-stock', icon: Boxes, ucId: 'UC-09', status: 'available' },
-      { name: 'Impor Hasil Opname', path: '/inventory/import-count', icon: ClipboardList, ucId: 'UC-10', status: 'available' },
-      { name: 'Bukti Kartu Stok', path: '/inventory/evidence', icon: FileText, ucId: 'UC-11', status: 'available' },
-      { name: 'Rekonsiliasi Stok', path: '/inventory/reconcile', icon: GitCompare, ucId: 'UC-12', status: 'available' },
-      { name: 'Riwayat Rekonsiliasi', path: '/inventory/history', icon: History, ucId: 'UC-13', status: 'available' },
-      { name: 'Investigasi Selisih Stok', path: '/inventory/discrepancy-cases', icon: AlertTriangle, access: warehouseAccess.cases },
-      { name: 'Akurasi Stok', path: '/inventory/metrics', icon: TrendingUp, ucId: 'UC-14', status: 'available' },
-      { name: 'Riwayat Selisih Stok', path: '/management/discrepancies', icon: AlertTriangle, access: managementAccess.inventory },
+      { name: pageLabels.inventoryImportStock, path: '/inventory/import-stock', icon: Boxes, ucId: 'UC-09', status: 'available' },
+      { name: pageLabels.inventoryImportCount, path: '/inventory/import-count', icon: ClipboardList, ucId: 'UC-10', status: 'available' },
+      { name: pageLabels.inventoryEvidence, path: '/inventory/evidence', icon: FileText, ucId: 'UC-11', status: 'available' },
+      { name: pageLabels.inventoryReconcile, path: '/inventory/reconcile', icon: GitCompare, ucId: 'UC-12', status: 'available' },
+      { name: pageLabels.inventoryHistory, path: '/inventory/history', icon: History, ucId: 'UC-13', status: 'available' },
+      { name: pageLabels.inventoryDiscrepancyCases, path: '/inventory/discrepancy-cases', icon: AlertTriangle, access: warehouseAccess.cases },
+      { name: pageLabels.inventoryMetrics, path: '/inventory/metrics', icon: TrendingUp, ucId: 'UC-14', status: 'available' },
+      { name: pageLabels.inventoryDiscrepancyCases, path: '/management/discrepancies', icon: AlertTriangle, access: managementAccess.inventory },
     ],
   },
   { title: 'Barang Rusak', items: [
-    { name: 'Laporan Barang Rusak', path: '/damage-reports', icon: AlertTriangle, access: warehouseAccess.damage },
-    { name: 'Verifikasi Barang Rusak', path: '/damage-reports/verification', icon: PackageCheck, access: warehouseAccess.damage },
+    { name: pageLabels.damageReports, path: '/damage-reports', icon: AlertTriangle, access: warehouseAccess.damage },
+    { name: pageLabels.damageReportsVerification, path: '/damage-reports/verification', icon: PackageCheck, access: warehouseAccess.damage },
   ] },
   { title: 'Koreksi Data', items: [
-    { name: 'Koreksi Data', path: '/corrections', icon: PencilLine, access: warehouseAccess.corrections },
-    { name: 'Koreksi Data', path: '/purchasing/corrections', icon: PencilLine, access: purchasingAccess.corrections },
-    { name: 'Verifikasi Koreksi Data', path: '/management/corrections', icon: PencilLine, access: managementAccess.corrections },
+    { name: pageLabels.corrections, path: '/corrections', icon: PencilLine, access: warehouseAccess.corrections },
+    { name: pageLabels.corrections, path: '/purchasing/corrections', icon: PencilLine, access: purchasingAccess.corrections },
+    { name: pageLabels.managementCorrections, path: '/management/corrections', icon: PencilLine, access: managementAccess.corrections },
   ] },
   { title: 'Tindak Lanjut Manajemen', items: [
-    { name: 'Rekomendasi Tindak Lanjut', path: '/management/recommendations', icon: ClipboardList, access: managementAccess.tasks },
+    { name: pageLabels.managementRecommendations, path: '/management/recommendations', icon: ClipboardList, access: managementAccess.tasks },
   ] },
   {
-    title: 'Referensi',
+    title: 'Data Pendukung',
     items: [
-      { name: 'Kebutuhan Material WO', path: '/materials/work-orders', icon: Boxes, ucId: 'UC-06', status: 'available' },
+      { name: pageLabels.materialsWorkOrders, path: '/materials/work-orders', icon: Boxes, ucId: 'UC-06', status: 'available' },
+      { name: pageLabels.materialsCoordination, path: '/materials/coordination', icon: ClipboardList, access: coordinationAccess },
     ],
   },
   {
     title: 'Pengawasan',
-    items: [{ name: 'Laporan', path: '/management/reports', icon: FileText, access: managementAccess.reports },
-      { name: 'Riwayat Aktivitas', path: '/audit', icon: ShieldCheck, ucId: 'UC-15', status: 'available' }],
+    items: [{ name: pageLabels.managementReports, path: '/management/reports', icon: FileText, access: managementAccess.reports },
+      { name: pageLabels.audit, path: '/audit', icon: ShieldCheck, ucId: 'UC-15', status: 'available' }],
   },
 ];
 
@@ -173,20 +175,29 @@ export function isNavItemAvailable(item: NavItem): boolean {
 }
 
 const ROLE_GROUP_TITLES: Partial<Record<UserRole, Record<string, string>>> = {
-  WAREHOUSE: { 'Pesanan Masuk': 'Barang Masuk', Persediaan: 'Rekonsiliasi Stok' },
-  PURCHASING: { 'Pesanan Masuk': 'Monitoring Pengiriman' },
-  MANAGEMENT: { Persediaan: 'Monitoring Persediaan', 'Evaluasi Pemasok': 'Evaluasi KPI Pemasok', 'Pesanan Masuk': 'Pemantauan Penerimaan' },
+  WAREHOUSE: { 'Pesanan Masuk': 'Barang Masuk', 'Koreksi Data': 'Koreksi dan Riwayat', Pengawasan: 'Koreksi dan Riwayat' },
+  PURCHASING: { 'Pesanan Masuk': 'Pengiriman', Pemasok: 'Data Pendukung', 'Koreksi Data': 'Data Pendukung', Pengawasan: 'Data Pendukung' },
+  MANAGEMENT: { 'Pesanan Masuk': 'Pengiriman', 'Barang Bermasalah': 'Pengawasan', 'Koreksi Data': 'Pengawasan', 'Tindak Lanjut Manajemen': 'Pengawasan' },
+  PRODUCTION: { 'Data Pendukung': 'Kebutuhan Produksi' },
 };
 
 /** Menu yang boleh tampil untuk role dan mode ini; grup tanpa item disembunyikan. */
 export function getNavigationFor(role: UserRole | null, mode: DataMode, hasPermission?: HasPermission): NavGroup[] {
-  return NAVIGATION_GROUPS.map((group) => ({
-    title: (role && ROLE_GROUP_TITLES[role]?.[group.title]) || group.title,
-    items: group.items.filter((item) => {
+  const groups = new Map<string, NavItem[]>();
+  for (const group of NAVIGATION_GROUPS) {
+    const title = (role && ROLE_GROUP_TITLES[role]?.[group.title]) || group.title;
+    const items = group.items.filter((item) => {
       if (!isNavItemAvailable(item)) return false;
       if (item.access) return hasPermission && canOpenScopedRoute(item.access, role, mode, hasPermission);
       if (!item.ucId) return true;
       return canViewPage(role, item.ucId, mode) && (!hasPermission || hasPermission(PAGE_PERMISSIONS[item.ucId]));
-    }).map((item) => item.path === '/' && role === 'PRODUCTION' ? { ...item, name: 'Beranda' } : item),
-  })).filter((group) => group.items.length > 0);
+    });
+    if (items.length) groups.set(title, [...(groups.get(title) ?? []), ...items]);
+  }
+  if (role === 'MANAGEMENT' && groups.has('Pengawasan')) {
+    const oversight = groups.get('Pengawasan')!;
+    groups.delete('Pengawasan');
+    groups.set('Pengawasan', oversight);
+  }
+  return Array.from(groups, ([title, items]) => ({ title, items }));
 }

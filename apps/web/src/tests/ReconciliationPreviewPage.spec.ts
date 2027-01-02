@@ -23,8 +23,8 @@ const preview = {
 };
 const button = (wrapper: ReturnType<typeof mount<typeof ReconciliationPreviewPage>>, label: string) =>
   wrapper.findAll('button').find((item) => item.text().includes(label))!;
-const loadPreview = 'Muat pratinjau rekonsiliasi';
-const save = 'Jalankan dan simpan rekonsiliasi';
+const loadPreview = 'Muat pratinjau perbandingan stok';
+const save = 'Jalankan dan simpan perbandingan stok';
 
 function mockReads(nextPreview = preview) {
   return vi.spyOn(apiClient, 'get').mockImplementation(async (path) => {
@@ -66,7 +66,7 @@ describe('ReconciliationPreviewPage', () => {
     await button(wrapper, loadPreview).trigger('click');
     await flushPromises();
     const cells = wrapper.get('tbody').findAll('td');
-    expect(cells[1].text()).toBe('Satuan tidak sesuai');
+    expect(cells[1].text()).toBe('Satuan berbeda');
     expect(cells[4].text()).toBe('—');
   });
 
@@ -77,8 +77,8 @@ describe('ReconciliationPreviewPage', () => {
     const wrapper = mount(ReconciliationPreviewPage, { global: { stubs: ['RouterLink'] } });
     await button(wrapper, loadPreview).trigger('click');
     await flushPromises();
-    expect(wrapper.get('[role=alert]').text()).toContain('Ada beberapa pasangan yang memenuhi syarat.');
-    expect(wrapper.text()).toContain('pilih snapshot STOCK serta sesi COUNT yang sah');
+    expect(wrapper.get('[role=alert]').text()).toContain('Ada beberapa pilihan data stok.');
+    expect(wrapper.text()).toContain('Pilih waktu acuan, stok sistem, dan hasil hitung fisik yang sesuai');
     expect(wrapper.find('tbody').exists()).toBe(false);
     expect(button(wrapper, save).attributes('disabled')).toBeDefined();
   });
@@ -95,9 +95,9 @@ describe('ReconciliationPreviewPage', () => {
     const wrapper = mount(ReconciliationPreviewPage, { global: { stubs: ['RouterLink'] } });
     await button(wrapper, loadPreview).trigger('click');
     await flushPromises();
-    expect(wrapper.get('[role=status]').text()).toContain('Cutoff terbaru 2026-12-13');
-    expect(wrapper.get('[role=status]').text()).toContain('cutoff sebelumnya 2026-12-12');
-    expect(wrapper.text()).toContain('STOCK stock-v2 · COUNT count-v2');
+    expect(wrapper.get('[role=status]').text()).toContain('Waktu acuan stok terbaru 13 Des 2026');
+    expect(wrapper.get('[role=status]').text()).toContain('waktu acuan stok sebelumnya 12 Des 2026');
+    expect(wrapper.text()).toContain('Data stok sistem stock-v2 · hasil hitung fisik count-v2');
     const summaryRows = wrapper.findAll('table')[0].get('tbody').findAll('tr');
     expect(summaryRows.map((row) => row.findAll('td').map((cell) => cell.text()))).toEqual([
       ['0 KG', '10 KG', '2'], ['−5 PCS', '5 PCS', '1'],
@@ -107,7 +107,7 @@ describe('ReconciliationPreviewPage', () => {
   it('tidak menganggap cutoff eksplisit tanpa pasangan sebagai hasil kosong yang bisa disimpan', async () => {
     const get = mockReads({ ok: false, warehouse_id: warehouseId, data_status: 'UJI', code: 'NO_COMPLETE_PAIR', open_decisions: [] } as unknown as typeof preview);
     const wrapper = mount(ReconciliationPreviewPage, { global: { stubs: ['RouterLink'] } });
-    await button(wrapper, 'Muat snapshot dan sesi hitung').trigger('click');
+    await button(wrapper, 'Muat data stok sistem dan sesi hitung').trigger('click');
     await flushPromises();
     await wrapper.findAll('select')[0].setValue('cutoff-1');
     await button(wrapper, loadPreview).trigger('click');
@@ -128,7 +128,7 @@ describe('ReconciliationPreviewPage', () => {
       return { data: { items: [{ id: countId, line_count: 1, ...option }], next_cursor: null } } as never;
     });
     const wrapper = mount(ReconciliationPreviewPage, { global: { stubs: ['RouterLink'] } });
-    await button(wrapper, 'Muat snapshot dan sesi hitung').trigger('click');
+    await button(wrapper, 'Muat data stok sistem dan sesi hitung').trigger('click');
     await flushPromises();
     await button(wrapper, 'Muat sumber berikutnya').trigger('click');
     await flushPromises();
@@ -143,7 +143,7 @@ describe('ReconciliationPreviewPage', () => {
     const get = mockReads();
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { run_id: runId } } as never);
     const wrapper = mount(ReconciliationPreviewPage, { global: { stubs: ['RouterLink'] } });
-    await button(wrapper, 'Muat snapshot dan sesi hitung').trigger('click');
+    await button(wrapper, 'Muat data stok sistem dan sesi hitung').trigger('click');
     await flushPromises();
     expect(button(wrapper, save).attributes('disabled')).toBeDefined();
     await wrapper.findAll('select')[1].setValue(snapshotId);
@@ -173,7 +173,7 @@ describe('ReconciliationPreviewPage', () => {
       code: 'PAIR_STALE', message: 'Basis berubah.', correlation_id: 'uji',
     }));
     const wrapper = mount(ReconciliationPreviewPage, { global: { stubs: ['RouterLink'] } });
-    await button(wrapper, 'Muat snapshot dan sesi hitung').trigger('click');
+    await button(wrapper, 'Muat data stok sistem dan sesi hitung').trigger('click');
     await flushPromises();
     await button(wrapper, loadPreview).trigger('click');
     await flushPromises();

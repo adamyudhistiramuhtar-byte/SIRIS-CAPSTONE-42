@@ -51,7 +51,7 @@ function submit() {
     path: '/recommendations/' + item.id + '/actions',
     body: { action: mayStart.value ? 'START' : 'SUBMIT_RESOLUTION', expected_version: item.version, reason: reason.value.trim(),
       ...(maySubmit.value ? { evidence_ids: [...evidenceIds.value] } : {}) },
-    confirmation: mayStart.value ? 'Catat bahwa pengerjaan tugas ini dimulai?' : 'Kirim hasil dan bukti terpilih untuk diperiksa oleh Management?',
+    confirmation: mayStart.value ? 'Catat bahwa pengerjaan tugas ini dimulai?' : 'Kirim hasil dan bukti terpilih untuk diperiksa oleh Manajemen?',
   });
 }
 </script>
@@ -60,7 +60,7 @@ function submit() {
   <section class="space-y-4">
     <RouterLink to="/purchasing/recommendations" class="font-semibold text-siris-primary underline">Kembali ke penugasan</RouterLink>
     <ContentState v-if="!inScope" state="forbidden" message="Penugasan tertaut berasal dari gudang lain." />
-    <ContentState v-else-if="loading" state="loading" message="Memuat penugasan dan keputusan Management…" />
+    <ContentState v-else-if="loading" state="loading" message="Memuat penugasan dan keputusan Manajemen…" />
     <ContentState v-else-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load" />
     <template v-if="data">
       <section class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4">
@@ -74,15 +74,15 @@ function submit() {
         </dl>
         <RouterLink v-if="data.source_case_id && sessionStore.hasPermission('case.read')" :to="{ path: '/purchasing/supplier-cases/' + data.source_case_id, query: { warehouse_id: warehouse } }"
           class="text-siris-primary underline">Buka kasus sumber</RouterLink>
-        <p v-else-if="data.source_metric_ref">Referensi temuan KPI {{ shortId('KPI', data.source_metric_ref) }}</p>
+        <p v-else-if="data.source_metric_ref">Hasil penilaian yang perlu ditindaklanjuti {{ shortId('KPI', data.source_metric_ref) }}</p>
       </section>
       <p v-if="review && (data.state === 'RETURNED' || data.state === 'RESOLVED')" role="status">
         {{ RECOMMENDATION_ACTIONS[review.action] }} · {{ review.reason }}
       </p>
       <p v-if="saved" role="status">{{ saved }}</p>
-      <TableSection title="Histori Pengerjaan dan Pemeriksaan Management" :has-next="data.actions.length > visible" @next="visible += 40">
+      <TableSection title="Riwayat Pengerjaan dan Pemeriksaan Manajemen" :has-next="data.actions.length > visible" @next="visible += 40">
         <template #head><tr><th scope="col" class="p-3">Tindakan</th><th scope="col" class="p-3">Waktu dan pelaku</th>
-          <th scope="col" class="p-3">Alasan dan versi yang diperiksa</th><th scope="col" class="p-3">Referensi bukti</th></tr></template>
+          <th scope="col" class="p-3">Alasan dan versi yang diperiksa</th><th scope="col" class="p-3">Rujukan bukti</th></tr></template>
         <tr v-for="item in data.actions.slice(0, visible)" :key="item.version">
           <th scope="row" class="p-3">{{ RECOMMENDATION_ACTIONS[item.action] }} · versi {{ item.version }}</th>
           <td class="p-3">{{ formatDateTime(item.occurred_at) }}<span class="block text-siris-muted">{{ shortId('USR', item.actor_id) }}</span></td>
@@ -101,7 +101,7 @@ function submit() {
         </label>
         <BaseButton type="submit" :loading="mutation.pending.value"
           :disabled="mutation.stale.value || mutation.unconfirmed.value || maySubmit && !evidenceIds.length">
-          {{ mayStart ? 'Mulai pengerjaan' : 'Kirim hasil ke Management' }}
+          {{ mayStart ? 'Mulai pengerjaan' : 'Kirim hasil ke Manajemen' }}
         </BaseButton>
       </form>
       <BaseButton variant="secondary" :disabled="mutation.pending.value || mutation.unconfirmed.value" @click="mutation.reloadBasis(load)">Muat ulang penugasan</BaseButton>

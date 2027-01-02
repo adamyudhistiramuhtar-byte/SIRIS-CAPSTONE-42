@@ -101,7 +101,7 @@ describe('StockBalancePreview', () => {
   it('cutoff null: peringatan role=alert, tidak ada tanggal karangan', () => {
     const wrapper = build({ cutoff: null });
     expect(wrapper.get('[data-testid="cutoff"]').text()).toContain('Belum tersedia dari layanan');
-    expect(wrapper.get('[role="alert"]').text()).toContain('Cutoff belum tersedia');
+    expect(wrapper.get('[role="alert"]').text()).toContain('Waktu acuan stok belum tersedia');
   });
 
   it('cutoff dengan tanggal tidak terbaca tidak diganti tanggal lain', () => {
@@ -110,8 +110,8 @@ describe('StockBalancePreview', () => {
   });
 
   it('mode UJI dan ACTUAL diberi label jelas', () => {
-    expect(build().get('[data-testid="mode"]').text()).toContain('UJI');
-    expect(build({ mode: 'ACTUAL' }).get('[data-testid="mode"]').text()).toContain('ACTUAL');
+    expect(build().get('[data-testid="mode"]').text()).toContain('Data Simulasi');
+    expect(build({ mode: 'ACTUAL' }).get('[data-testid="mode"]').text()).toContain('Data Operasional');
   });
 
   it('menyatakan bila baris tampil lebih sedikit dari jumlah menurut layanan', () => {

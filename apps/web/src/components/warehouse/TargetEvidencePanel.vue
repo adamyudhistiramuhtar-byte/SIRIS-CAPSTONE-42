@@ -27,7 +27,7 @@ const { data, loading, error, cursor, load } = useScopedCursorList<TargetEvidenc
   filters: () => ({ target_type: typeByField[props.target.field], limit: 50 }),
   reset: () => { uploaded.value = null; file.value = null; },
   key: (row) => row.evidence_id,
-  error: (cause) => businessReadError(cause, 'bukti privat'),
+  error: (cause) => businessReadError(cause, 'bukti dengan akses terbatas'),
   canRead: () => canAccess.value,
 });
 const rows = computed(() => {
@@ -78,7 +78,7 @@ async function retrieve(row: TargetEvidence, download: boolean) {
       await load();
     }
   } catch (cause) {
-    if (request.current()) errorDetail.value = businessReadError(cause, 'bukti privat');
+    if (request.current()) errorDetail.value = businessReadError(cause, 'bukti dengan akses terbatas');
   } finally {
     if (request.current()) busyId.value = '';
   }
@@ -105,7 +105,7 @@ function toggle(row: TargetEvidence, event: Event) {
     <MutationFeedback :error="mutation.error.value" :stale="mutation.stale.value" :pending="mutation.pending.value"
       :unconfirmed="mutation.unconfirmed.value" @retry="mutation.retry" />
     <ContentState v-if="error || errorDetail" state="error" :message="error || errorDetail" retry-label="Muat ulang" @retry="load()" />
-    <ContentState v-if="loading && !rows.length" state="loading" message="Memuat daftar bukti privat…" />
+    <ContentState v-if="loading && !rows.length" state="loading" message="Memuat daftar bukti dengan akses terbatas…" />
     <p v-if="!loading && !rows.length && !error" role="status" class="text-sm text-siris-muted">
       {{ cursor ? 'Tidak ada bukti untuk sumber ini pada halaman yang sudah dimuat.' : 'Belum ada bukti untuk sumber ini.' }}
     </p>

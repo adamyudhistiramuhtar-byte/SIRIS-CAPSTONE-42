@@ -31,7 +31,7 @@ const { data, error, loading, cursor, load } = useScopedCursorList<WorkOrderItem
   filters: () => ({ work_order_ref: order.value.trim() || undefined, material_code: material.value.trim() || undefined,
     inbound_source_ref: inbound.value.trim() || undefined }),
   reset,
-  key: (item) => item.source_record_id, error: (cause) => businessReadError(cause, 'kebutuhan material work order'),
+  key: (item) => item.source_record_id, error: (cause) => businessReadError(cause, 'kebutuhan barang perintah kerja produksi'),
   canRead: () => sessionStore.hasPermission('work_order.read'),
 });
 const visibleTarget = computed(() => target && data.value?.items.some((item) => item.source_record_id === target));
@@ -39,34 +39,34 @@ const visibleTarget = computed(() => target && data.value?.items.some((item) => 
 
 <template>
   <section class="space-y-4">
-    <p class="text-sm text-siris-muted">{{ warehouse?.name ?? 'Gudang belum dipilih' }} · Referensi kebutuhan material UJI. Tanggal kebutuhan dan saldo tersedia belum diproyeksikan oleh sumber WO.</p>
+    <p class="text-sm text-siris-muted">{{ warehouse?.name ?? 'Gudang belum dipilih' }} · Rujukan kebutuhan barang simulasi. Batas waktu barang dibutuhkan dan saldo tersedia belum tersedia oleh sumber perintah kerja.</p>
     <form class="flex flex-wrap items-end gap-3 text-sm" @submit.prevent="load()">
-      <label class="grid gap-1">Referensi work order
+      <label class="grid gap-1">Nomor Perintah Kerja
         <input v-model="order" maxlength="128" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
       </label>
-      <label class="grid gap-1">Kode material
+      <label class="grid gap-1">Kode barang
         <input v-model="material" maxlength="128" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
       </label>
-      <label class="grid gap-1 font-semibold">Referensi inbound tertaut
+      <label class="grid gap-1 font-semibold">Pesanan barang terkait
         <input v-model="inbound" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
       </label>
       <BaseButton type="submit" :loading="loading">Terapkan filter</BaseButton>
-      <BaseButton variant="secondary" :disabled="loading" @click="load()">Muat ulang referensi WO</BaseButton>
-      <BaseButton variant="tertiary" :disabled="loading" @click="reset(); load()">Reset</BaseButton>
+      <BaseButton variant="secondary" :disabled="loading" @click="load()">Muat ulang rujukan perintah kerja</BaseButton>
+      <BaseButton variant="tertiary" :disabled="loading" @click="reset(); load()">Atur ulang</BaseButton>
     </form>
     <ContentState v-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load()" />
-    <ContentState v-else-if="loading && !data" state="loading" message="Memuat kebutuhan material…" />
-    <p v-if="data && data.source_coverage === 'UNKNOWN'" class="text-sm text-siris-muted">Kelengkapan sumber WO belum diketahui.</p>
+    <ContentState v-else-if="loading && !data" state="loading" message="Memuat kebutuhan barang…" />
+    <p v-if="data && data.source_coverage === 'UNKNOWN'" class="text-sm text-siris-muted">Kelengkapan sumber perintah kerja belum diketahui.</p>
     <p v-if="data && target && !visibleTarget" role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">
-      Referensi dari notifikasi {{ shortId('WO', target) }} {{ cursor ? 'belum terlihat pada halaman yang telah dimuat.' : 'tidak muncul pada hasil saat ini.' }}
+      Rujukan dari notifikasi {{ shortId('WO', target) }} {{ cursor ? 'belum terlihat pada halaman yang telah dimuat.' : 'tidak muncul pada hasil saat ini.' }}
     </p>
-    <TableSection v-if="data" title="Kebutuhan Material Terdaftar per Work Order" :has-next="!!cursor" :loading="loading" @next="load(true)">
-      <template #head><tr><th scope="col" class="p-3">Work order</th><th scope="col" class="p-3">Kode dan nama material</th>
+    <TableSection v-if="data" title="Kebutuhan Daftar bahan per perintah kerja" :has-next="!!cursor" :loading="loading" @next="load(true)">
+      <template #head><tr><th scope="col" class="p-3">Perintah kerja produksi</th><th scope="col" class="p-3">Kode dan nama barang</th>
         <th scope="col" class="p-3">Jumlah kebutuhan</th><th scope="col" class="p-3">Satuan</th>
         <th scope="col" class="p-3">Hubungan dengan pesanan masuk</th><th scope="col" class="p-3">Waktu pencatatan dan sumber</th></tr></template>
       <tr v-for="item in data.items" :key="item.source_record_id" :class="{ 'bg-siris-info-bg': target === item.source_record_id }">
         <th scope="row" class="p-3">{{ compactTechnicalRefs(item.work_order_ref) }}
-          <span v-if="target === item.source_record_id" class="block text-xs text-siris-muted">Referensi dari notifikasi</span></th>
+          <span v-if="target === item.source_record_id" class="block text-xs text-siris-muted">Rujukan dari notifikasi</span></th>
         <td class="p-3">{{ item.material_code }}<span class="block text-siris-muted">{{ item.material_name }}</span></td>
         <td class="p-3">{{ formatQuantity(item.required_quantity) }}</td><td class="p-3">{{ item.uom }}</td>
         <td class="p-3">
@@ -74,13 +74,13 @@ const visibleTarget = computed(() => target && data.value?.items.some((item) => 
             :to="{ path: '/inbound/orders', query: { source_ref: item.inbound_source_ref, warehouse_id: sessionStore.state.activeWarehouseId } }"
             class="text-siris-primary underline">{{ item.inbound_source_ref }}</RouterLink>
           <span v-else>{{ item.inbound_source_ref ?? 'Pesanan masuk belum tertaut' }}</span>
-          <span v-if="item.inbound_link_status === 'LINKED' && !sessionStore.hasPermission('inbound.read')" class="block text-siris-muted">Referensi tertaut · Status penerimaan belum tersedia untuk Production</span>
+          <span v-if="item.inbound_link_status === 'LINKED' && !sessionStore.hasPermission('inbound.read')" class="block text-siris-muted">Rujukan tertaut · Status penerimaan belum tersedia untuk Produksi</span>
         </td>
         <td class="p-3">{{ formatDateTime(item.recorded_at) }}
-          <span class="block text-sm text-siris-muted">{{ item.source_batch_id ? shortId('BAT', item.source_batch_id) : 'Sumber batch historis belum tercatat' }}</span>
+          <span class="block text-sm text-siris-muted">{{ item.source_batch_id ? shortId('BAT', item.source_batch_id) : 'Sumber unggahan historis belum tercatat' }}</span>
         </td>
       </tr>
-      <tr v-if="!data.items.length"><td colspan="6" class="p-3 text-siris-muted">Referensi WO belum tersedia untuk gudang dan filter ini.</td></tr>
+      <tr v-if="!data.items.length"><td colspan="6" class="p-3 text-siris-muted">Rujukan perintah kerja belum tersedia untuk gudang dan filter ini.</td></tr>
     </TableSection>
   </section>
 </template>

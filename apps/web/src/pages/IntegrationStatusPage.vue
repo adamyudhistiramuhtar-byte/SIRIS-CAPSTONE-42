@@ -1,13 +1,13 @@
 <script setup lang="ts">
+import { roleLabel } from '../shared/display/format';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { Info, CircleSlash2 } from 'lucide-vue-next';
 
 const route = useRoute();
 
-const useCaseId = computed(() => (route.meta.ucId as string) || 'UC-XX');
 const isViewOnly = computed(() => route.meta.viewOnly === true);
-const targetRole = computed(() => (route.meta.role as string) || 'Purchasing / Warehouse');
+const targetRole = computed(() => route.meta.role ? roleLabel(String(route.meta.role)) : 'Pembelian / Gudang');
 </script>
 
 <template>
@@ -17,30 +17,24 @@ const targetRole = computed(() => (route.meta.role as string) || 'Purchasing / W
       <div class="flex items-start justify-between gap-3">
         <div>
           <div class="flex flex-wrap items-center gap-2">
-            <span
-              class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold bg-siris-info-bg text-siris-info before:h-1.5 before:w-1.5 before:rounded-full before:bg-current before:content-['']"
-            >
-              {{ useCaseId }}
-            </span>
+
             <span
               v-if="isViewOnly"
               class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold bg-siris-canvas text-siris-ink before:h-1.5 before:w-1.5 before:rounded-full before:bg-current before:content-['']"
             >
-              Hanya lihat (UJI)
+              Hanya lihat (simulasi)
             </span>
             <span
               class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold bg-siris-warning-bg text-siris-warning before:h-1.5 before:w-1.5 before:rounded-full before:bg-current before:content-['']"
             >
-              UJI — integrasi belum tersedia
+              Fitur belum tersedia
             </span>
           </div>
           <h2 class="text-lg font-semibold text-siris-ink mt-2">
             {{ route.meta.title }}
           </h2>
           <p class="text-sm text-siris-muted mt-1 max-w-2xl leading-relaxed">
-            Route tersedia untuk pemeriksaan navigasi dan role. Alur bisnis, API runtime, dan sumber
-            data belum terintegrasi pada branch ini. Halaman ini tidak menampilkan fixture sebagai
-            hasil backend dan tidak menawarkan aksi simulasi.
+            Data untuk halaman ini belum tersedia. Buka menu lain atau kembali ke beranda.
           </p>
         </div>
 
@@ -51,7 +45,7 @@ const targetRole = computed(() => (route.meta.role as string) || 'Purchasing / W
             class="w-4 h-4 text-siris-muted"
             aria-hidden="true"
           />
-          <span>Role yang diizinkan: {{ targetRole }}</span>
+          <span>Peran yang diizinkan: {{ targetRole }}</span>
         </div>
       </div>
 
@@ -66,10 +60,7 @@ const targetRole = computed(() => (route.meta.role as string) || 'Purchasing / W
             aria-hidden="true"
           />
           <p>
-            Status kemampuan: <strong>belum dapat dicoba</strong>. Tidak ada permintaan API yang
-            dikirim dari halaman ini. Integrasi akan dibuka setelah endpoint, persistence, dan
-            otorisasi server tersedia.
-            <span v-if="isViewOnly"> Use case ini tetap hanya lihat; mutasi belum diizinkan.</span>
+            <RouterLink to="/" class="text-siris-primary underline">Kembali ke beranda</RouterLink>
           </p>
         </div>
       </div>

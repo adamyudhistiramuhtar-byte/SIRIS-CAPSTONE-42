@@ -100,9 +100,9 @@ function submit() {
 
 <template>
   <section class="space-y-4">
-    <RouterLink to="/purchasing/supplier-cases" class="font-semibold text-siris-primary underline">Kembali ke antrean kasus pemasok</RouterLink>
+    <RouterLink to="/purchasing/supplier-cases" class="font-semibold text-siris-primary underline">Kembali ke antrean masalah pemasok</RouterLink>
     <ContentState v-if="!inScope" state="forbidden" message="Kasus tertaut berasal dari gudang lain." />
-    <ContentState v-else-if="loading" state="loading" message="Memuat status kasus dan histori komunikasi…" />
+    <ContentState v-else-if="loading" state="loading" message="Memuat status kasus dan riwayat komunikasi…" />
     <ContentState v-else-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load" />
     <template v-if="data">
       <section class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4">
@@ -111,15 +111,15 @@ function submit() {
           <div><dt class="text-siris-muted">Status dan versi kasus</dt><dd>{{ workflowStateLabel(data.state) }} · versi {{ data.version }}</dd></div>
           <div><dt class="text-siris-muted">Penanggung jawab</dt><dd>{{ data.assignee_id ? shortId('USR', data.assignee_id) : 'Belum ditetapkan' }}</dd></div>
           <div><dt class="text-siris-muted">Target tindak lanjut (WIB)</dt><dd>{{ formatDateTime(data.due_at) }}</dd></div>
-          <div><dt class="text-siris-muted">Pemilik kasus</dt><dd>{{ shortId('USR', data.owner_id) }}</dd></div>
+          <div><dt class="text-siris-muted">Penanggung jawab utama</dt><dd>{{ shortId('USR', data.owner_id) }}</dd></div>
         </dl>
         <div class="flex flex-wrap gap-3">
           <RouterLink v-if="data.inbound_id" :to="{ path: '/inbound/orders/' + data.inbound_id, query: { warehouse_id: warehouse } }"
             class="text-siris-primary underline">Buka pesanan sumber</RouterLink>
           <RouterLink v-if="data.damage_report_id" :to="{ path: '/purchasing/damage-reports/' + data.damage_report_id, query: { warehouse_id: warehouse } }"
-            class="text-siris-primary underline">Buka laporan kerusakan dan disposisi</RouterLink>
+            class="text-siris-primary underline">Buka laporan kerusakan dan keputusan penanganan</RouterLink>
           <RouterLink v-if="sessionStore.hasPermission('audit.operational.read')" :to="{ path: '/audit', query: { entity_type: 'CASE', entity_id: data.id, warehouse_id: warehouse } }"
-            class="text-siris-primary underline">Telusuri audit kasus</RouterLink>
+            class="text-siris-primary underline">Telusuri riwayat penanganan</RouterLink>
         </div>
       </section>
       <ContentState v-if="order.loading.value" state="loading" message="Memuat pesanan dan penerimaan sumber…" />
@@ -130,8 +130,8 @@ function submit() {
           {{ order.data.value.supplier_name ?? order.data.value.supplier_code ?? 'Pemasok belum tercatat' }}</p>
         <dl class="grid gap-3 sm:grid-cols-3">
           <div><dt>Tanggal pemesanan</dt><dd>{{ formatDate(order.data.value.order_date) }}</dd></div>
-          <div><dt>Tanggal kebutuhan</dt><dd>{{ formatDate(order.data.value.requested_date) }}</dd></div>
-          <div><dt>Janji awal / efektif</dt><dd>{{ formatDate(order.data.value.initial_promised_date) }} / {{ formatDate(order.data.value.effective_promised_date) }}</dd></div>
+          <div><dt>Batas waktu barang dibutuhkan</dt><dd>{{ formatDate(order.data.value.requested_date) }}</dd></div>
+          <div><dt>Jadwal awal / jadwal berlaku</dt><dd>{{ formatDate(order.data.value.initial_promised_date) }} / {{ formatDate(order.data.value.effective_promised_date) }}</dd></div>
           <div><dt>Penerimaan terakhir</dt><dd>{{ formatDateTime(order.data.value.last_observed_receipt_at) }}</dd></div>
           <div><dt>Jumlah rencana / diterima</dt><dd>{{ formatQuantity(order.data.value.expected_quantity, order.data.value.uom) }} /
             {{ formatQuantity(order.data.value.observed_received_quantity, order.data.value.uom) }}</dd></div>
@@ -139,17 +139,17 @@ function submit() {
         </dl>
       </section>
       <ContentState v-else state="unavailable" message="Detail pesanan sumber belum tersedia dalam cakupan ini." />
-      <TableSection title="Histori Tindakan dan Komunikasi Pemasok" :has-next="data.actions.length > visible" @next="visible += 40">
+      <TableSection title="Riwayat Tindakan dan Komunikasi Pemasok" :has-next="data.actions.length > visible" @next="visible += 40">
         <template #head><tr><th scope="col" class="p-3">Tindakan dan versi</th><th scope="col" class="p-3">Waktu dan pelaku</th>
-          <th scope="col" class="p-3">Alasan dan catatan komunikasi</th><th scope="col" class="p-3">Referensi konfirmasi dan bukti</th></tr></template>
+          <th scope="col" class="p-3">Alasan dan catatan komunikasi</th><th scope="col" class="p-3">Rujukan konfirmasi dan bukti</th></tr></template>
         <tr v-for="entry in data.actions.slice(0, visible)" :key="entry.case_version">
           <th scope="row" class="p-3">{{ SUPPLIER_HISTORY[entry.action] ?? workflowStateLabel(entry.action) }} · versi {{ entry.case_version }}</th>
           <td class="p-3">{{ formatDateTime(entry.occurred_at) }}<span class="block text-siris-muted">{{ shortId('USR', entry.actor_id) }}</span></td>
           <td class="p-3">{{ entry.reason ?? 'Belum tersedia' }}
             <p v-if="entry.channel">{{ SUPPLIER_CHANNELS[entry.channel] }} · {{ entry.summary }}</p>
-            <p v-if="entry.review_lane">Jalur verifikasi {{ entry.review_lane === 'PHYSICAL' ? 'fisik Warehouse' : 'evaluasi Management' }}</p>
+            <p v-if="entry.review_lane">Jalur verifikasi {{ entry.review_lane === 'PHYSICAL' ? 'fisik Gudang' : 'evaluasi Manajemen' }}</p>
           </td>
-          <td class="p-3">{{ entry.supplier_reference ?? 'Referensi konfirmasi belum tercatat' }}
+          <td class="p-3">{{ entry.supplier_reference ?? 'Rujukan konfirmasi belum tercatat' }}
             <p v-for="evidence in entry.evidence_ids" :key="evidence" :title="evidence" class="text-sm">{{ shortId('EV', evidence) }}</p>
           </td>
         </tr>
@@ -161,7 +161,7 @@ function submit() {
         :editable="mayEditEvidence"
         :disabled="mutation.pending.value || mutation.unconfirmed.value || mutation.stale.value" />
       <form v-if="actions.length" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4" @submit.prevent="submit">
-        <h2 class="font-bold">Tindakan Purchasing</h2>
+        <h2 class="font-bold">Tindakan Pembelian</h2>
         <fieldset :disabled="mutation.pending.value || mutation.unconfirmed.value" class="grid gap-3 sm:grid-cols-2">
           <label class="grid gap-1 font-semibold">Tindakan
             <select v-model="choice" required class="min-h-9 rounded border border-siris-border px-2">
@@ -169,7 +169,7 @@ function submit() {
             </select>
           </label>
           <template v-if="choice === 'ASSIGN'">
-            <label class="grid gap-1 font-semibold">ID akun Purchasing (kosong untuk diri sendiri)
+            <label class="grid gap-1 font-semibold">ID akun Pembelian (kosong untuk diri sendiri)
               <input v-model="assignee" maxlength="36" class="min-h-9 rounded border border-siris-border px-2">
             </label>
             <label class="grid gap-1 font-semibold">Target tindak lanjut (WIB)
@@ -177,7 +177,7 @@ function submit() {
             </label>
           </template>
           <template v-if="choice === 'CONTACT'">
-            <p class="text-sm text-siris-muted sm:col-span-2">Catat komunikasi eksternal yang sudah dilakukan. Tambahkan bukti pendukung dan referensi konfirmasi bila tersedia.</p>
+            <p class="text-sm text-siris-muted sm:col-span-2">Catat komunikasi dengan pemasok yang sudah dilakukan. Tambahkan bukti pendukung dan rujukan konfirmasi bila tersedia.</p>
             <label class="grid gap-1 font-semibold">Saluran komunikasi
               <select v-model="channel" class="min-h-9 rounded border border-siris-border px-2">
                 <option v-for="(label, code) in SUPPLIER_CHANNELS" :key="code" :value="code">{{ label }}</option>
@@ -186,7 +186,7 @@ function submit() {
             <label class="grid gap-1 font-semibold">Waktu komunikasi (WIB)
               <input v-model="contactDate" type="datetime-local" step="1" required class="min-h-9 rounded border border-siris-border px-2">
             </label>
-            <label class="grid gap-1 font-semibold">Referensi tanggapan atau konfirmasi (opsional)
+            <label class="grid gap-1 font-semibold">Rujukan tanggapan atau konfirmasi (opsional)
               <input v-model="contactRef" maxlength="128" class="min-h-9 rounded border border-siris-border px-2">
             </label>
             <label class="grid gap-1 font-semibold sm:col-span-2">Ringkasan komunikasi
@@ -195,8 +195,8 @@ function submit() {
           </template>
           <label v-if="choice === 'SUBMIT_REVIEW'" class="grid gap-1 font-semibold">Jenis verifikasi yang diperlukan
             <select v-model="reviewLane" required class="min-h-9 rounded border border-siris-border px-2">
-              <option value="">Pilih jenis verifikasi</option><option value="PHYSICAL">Verifikasi fisik oleh Warehouse</option>
-              <option value="EVALUATION">Evaluasi oleh Management</option>
+              <option value="">Pilih jenis verifikasi</option><option value="PHYSICAL">Verifikasi fisik oleh Gudang</option>
+              <option value="EVALUATION">Evaluasi oleh Manajemen</option>
             </select>
           </label>
           <label class="grid gap-1 font-semibold sm:col-span-2">Alasan tindakan

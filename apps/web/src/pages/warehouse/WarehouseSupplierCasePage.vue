@@ -20,11 +20,11 @@ interface SupplierCase {
   actions: (CaseActionEntry & { review_lane?: 'PHYSICAL' | 'EVALUATION' | null })[];
   issue: 'DAMAGE' | 'DELIVERY_DELAY' | 'QUANTITY_MISMATCH'; available_actions: { review: boolean };
 }
-const issueLabels = { DAMAGE: 'Barang rusak', DELIVERY_DELAY: 'Keterlambatan final', QUANTITY_MISMATCH: 'Ketidaksesuaian jumlah final' };
+const issueLabels = { DAMAGE: 'Barang rusak', DELIVERY_DELAY: 'Keterlambatan berdasarkan tanggal penutupan', QUANTITY_MISMATCH: 'Selisih jumlah saat pesanan ditutup' };
 const actionLabels: Record<string, string> = {
   OPEN: 'Kasus dibuka', ASSIGN: 'Penanggung jawab ditetapkan', RECORD_SUPPLIER_FOLLOW_UP: 'Tindak lanjut pemasok dicatat',
-  REQUEST_RESPONSE: 'Menunggu tanggapan', RESUME: 'Investigasi dilanjutkan', START_RESOLUTION: 'Penyelesaian dimulai',
-  SUBMIT_REVIEW: 'Penyelesaian diajukan untuk diperiksa', RESOLVE: 'Penyelesaian terverifikasi', RETURN_TO_INVESTIGATION: 'Dikembalikan untuk investigasi',
+  REQUEST_RESPONSE: 'Menunggu tanggapan', RESUME: 'Pemeriksaan masalah dilanjutkan', START_RESOLUTION: 'Penyelesaian dimulai',
+  SUBMIT_REVIEW: 'Penyelesaian diajukan untuk diperiksa', RESOLVE: 'Penyelesaian terverifikasi', RETURN_TO_INVESTIGATION: 'Dikembalikan untuk pemeriksaan masalah',
 };
 const route = useRoute();
 const warehouse = computed(() => sessionStore.state.activeWarehouseId);
@@ -59,7 +59,7 @@ function submit() {
   void mutation.submit({
     path: '/supplier-cases/' + data.value.id + '/actions',
     body: { action: choice.value, reason: reason.value.trim(), expected_version: data.value.version },
-    confirmation: choice.value === 'RESOLVE' ? 'Konfirmasi penyelesaian berdasarkan pemeriksaan fisik?' : 'Kembalikan kasus untuk investigasi?',
+    confirmation: choice.value === 'RESOLVE' ? 'Konfirmasi penyelesaian berdasarkan pemeriksaan fisik?' : 'Kembalikan kasus untuk pemeriksaan masalah?',
   });
 }
 </script>
@@ -67,7 +67,7 @@ function submit() {
 <template>
   <section class="space-y-4">
     <RouterLink to="/inbound/exceptions" class="font-semibold text-siris-primary underline">Kembali ke pemantauan penerimaan</RouterLink>
-    <ContentState v-if="!inScope" state="forbidden" message="Referensi berasal dari gudang lain. Pilih gudang yang sesuai." />
+    <ContentState v-if="!inScope" state="forbidden" message="Rujukan berasal dari gudang lain. Pilih gudang yang sesuai." />
     <ContentState v-else-if="loading" state="loading" message="Memuat status dan tindak lanjut pemasok…" />
     <ContentState v-else-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load" />
     <template v-if="data">
@@ -90,7 +90,7 @@ function submit() {
         <h2 class="font-bold">Pemeriksaan fisik penyelesaian kasus penerimaan</h2>
         <label class="grid gap-1 font-semibold">Hasil pemeriksaan
           <select v-model="choice" class="min-h-9 rounded border border-siris-border px-2">
-            <option value="RESOLVE">Verifikasi penyelesaian</option><option value="RETURN_TO_INVESTIGATION">Kembalikan ke investigasi</option>
+            <option value="RESOLVE">Verifikasi penyelesaian</option><option value="RETURN_TO_INVESTIGATION">Minta pemeriksaan ulang</option>
           </select>
         </label>
         <label class="grid gap-1 font-semibold">Alasan
@@ -101,6 +101,6 @@ function submit() {
     </template>
     <p v-if="result" role="status">{{ result }}</p>
     <MutationFeedback :error="mutation.error.value" :stale="mutation.stale.value" :pending="mutation.pending.value" :unconfirmed="mutation.unconfirmed.value" @retry="mutation.retry" />
-    <BaseButton v-if="mutation.stale.value" variant="secondary" @click="mutation.reloadBasis(load)">Muat ulang basis tindakan</BaseButton>
+    <BaseButton v-if="mutation.stale.value" variant="secondary" @click="mutation.reloadBasis(load)">Perbarui data sebelum menindaklanjuti</BaseButton>
   </section>
 </template>

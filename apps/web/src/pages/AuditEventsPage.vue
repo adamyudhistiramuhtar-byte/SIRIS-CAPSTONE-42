@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiMessage } from '../shared/display/messages';
 import { useScopeRequests } from '../shared/composables/useScopeRequests';
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
@@ -71,12 +72,12 @@ const nextCursor = ref<string | null>(null);
 let appliedFilters: Record<string, string | number | undefined> = {};
 
 function messageFor(errorValue: unknown) {
-  if (errorValue instanceof ApiClientError && ['SOURCE_NOT_AVAILABLE', 'MODE_NOT_ENABLED'].includes(errorValue.code)) return errorValue.message;
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses riwayat aktivitas sistem ditolak untuk role atau gudang sesi ini.';
+  if (errorValue instanceof ApiClientError && ['SOURCE_NOT_AVAILABLE', 'MODE_NOT_ENABLED'].includes(errorValue.code)) return apiMessage(errorValue);
+  if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses riwayat aktivitas sistem ditolak untuk peran atau gudang sesi ini.';
   if (errorValue instanceof ApiClientError && errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat riwayat aktivitas sistem.';
   if (errorValue instanceof ApiClientError && errorValue.code === 'INVALID_CURSOR') return 'Halaman sudah berubah. Muat ulang dari halaman pertama.';
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 400) return 'Periksa rentang tanggal serta format UUID pada filter referensi riwayat aktivitas.';
-  return 'Riwayat aktivitas sistem UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
+  if (errorValue instanceof ApiClientError && errorValue.statusCode === 400) return 'Periksa urutan tanggal dan nomor identitas yang dimasukkan.';
+  return 'Riwayat aktivitas sistem simulasi tidak dapat dimuat. Periksa koneksi dan coba kembali.';
 }
 
 const scoped = useScopeRequests(() => {
@@ -157,8 +158,8 @@ function actorLabel(event: AuditEvent): string {
 }
 
 const CONTEXT_LABELS: Record<string, string> = {
-  notification_count: 'Jumlah pemberitahuan', row_count: 'Jumlah baris', line_count: 'Jumlah baris rekonsiliasi',
-  evidence_count: 'Jumlah bukti', event_count: 'Jumlah event', removed_objects: 'Objek dibersihkan',
+  notification_count: 'Jumlah pemberitahuan', row_count: 'Jumlah baris', line_count: 'Jumlah baris perbandingan stok',
+  evidence_count: 'Jumlah bukti', event_count: 'Jumlah kejadian', removed_objects: 'Objek dibersihkan',
 };
 function safeContext(event: AuditEvent): string {
   return Object.entries(event.context_safe ?? {})
@@ -195,14 +196,14 @@ function outcomeClass(outcome: string): string {
 
 const workflowActions = {
   'correction.request': 'Pengajuan koreksi', 'correction.revise': 'Penggantian draf koreksi',
-  'correction.review': 'Keputusan Management atas koreksi', 'correction.apply': 'Penerapan koreksi', 'correction.cancel': 'Pembatalan koreksi',
+  'correction.review': 'Keputusan Manajemen atas koreksi', 'correction.apply': 'Penerapan koreksi', 'correction.cancel': 'Pembatalan koreksi',
   'case.create': 'Pembukaan kasus', 'case.action': 'Tindak lanjut kasus',
   'case.damage.report': 'Laporan barang rusak', 'case.damage.revise': 'Revisi laporan kerusakan',
-  'case.disposition.decide': 'Keputusan disposisi Purchasing', 'case.disposition.execute': 'Pelaksanaan disposisi',
-  'case.return.track': 'Pembaruan retur', 'case.damage.verify': 'Verifikasi barang rusak',
-  'recommendation.assign': 'Penugasan Management', 'recommendation.respond': 'Tindak lanjut penugasan',
-  'recommendation.verify': 'Hasil pemeriksaan Management', 'notification.mark_read': 'Notifikasi ditandai dibaca',
-  'kpi.propose': 'Usulan kebijakan KPI', 'kpi.decide': 'Keputusan kebijakan KPI',
+  'case.disposition.decide': 'Keputusan penanganan barang Pembelian', 'case.disposition.execute': 'Pelaksanaan penanganan barang',
+  'case.return.track': 'Pembaruan pengembalian', 'case.damage.verify': 'Verifikasi barang rusak',
+  'recommendation.assign': 'Penugasan Manajemen', 'recommendation.respond': 'Tindak lanjut penugasan',
+  'recommendation.verify': 'Hasil pemeriksaan Manajemen', 'notification.mark_read': 'Notifikasi ditandai dibaca',
+  'kpi.propose': 'Usulan pengaturan penilaian', 'kpi.decide': 'Keputusan aturan penilaian',
 } as const;
 
 function activityLabel(action: string) {
@@ -224,34 +225,34 @@ onMounted(() => { void loadEvents(); });
         @submit.prevent="loadEvents()"
       >
         <label class="text-sm text-siris-ink">
-          Jenis event
+          Jenis kejadian
           <select
             v-model="action"
             class="mt-1 block min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
             <option value="">Semua aktivitas</option>
-            <option value="import.stage">Simpan staging impor</option>
-            <option value="import.validate">Validasi impor</option>
-            <option value="import.commit">Simpan data impor</option>
-            <option value="import.cancel">Batalkan impor</option>
-            <option value="import.recovery">Pemulihan impor</option>
+            <option value="import.stage">Simpan penyimpanan sementara</option>
+            <option value="import.validate">Pemeriksaan unggahan</option>
+            <option value="import.commit">Simpan unggahan</option>
+            <option value="import.cancel">Batalkan unggahan</option>
+            <option value="import.recovery">Pemulihan unggahan</option>
             <option value="notification.read">Buka pemberitahuan pesanan masuk</option>
-            <option value="work_order.read">Buka kebutuhan material work order</option>
+            <option value="work_order.read">Buka kebutuhan barang perintah kerja produksi</option>
             <option value="evidence.create">Unggah bukti kartu stok</option>
             <option value="evidence.read">Buka daftar bukti kartu stok</option>
             <option value="evidence.cleanup">Bersihkan bukti kartu stok</option>
-            <option value="reconciliation.preview">Pratinjau rekonsiliasi</option>
-            <option value="reconciliation.create">Buat rekonsiliasi</option>
-            <option value="audit.lineage.read">Buka lineage audit</option>
-            <option value="IMPORT_STAGED">Staging impor (format lama)</option>
-            <option value="IMPORT_VALIDATED">Validasi impor (format lama)</option>
-            <option value="IMPORT_COMMITTED">Simpan data impor (format lama)</option>
-            <option value="IMPORT_CANCELLED">Batalkan impor (format lama)</option>
+            <option value="reconciliation.preview">Pratinjau perbandingan stok</option>
+            <option value="reconciliation.create">Buat perbandingan stok</option>
+            <option value="audit.lineage.read">Telusuri asal data</option>
+            <option value="IMPORT_STAGED">Penyimpanan sementara (format lama)</option>
+            <option value="IMPORT_VALIDATED">Pemeriksaan unggahan (format lama)</option>
+            <option value="IMPORT_COMMITTED">Simpan unggahan (format lama)</option>
+            <option value="IMPORT_CANCELLED">Batalkan unggahan (format lama)</option>
             <option v-for="(label, code) in workflowActions" :key="code" :value="code">{{ label }}</option>
           </select>
         </label>
         <label class="grid gap-1 text-sm text-siris-ink">ID pengguna
-          <input v-model="actorId" maxlength="36" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3" placeholder="UUID pengguna (opsional)">
+          <input v-model="actorId" maxlength="36" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-3" placeholder="ID pengguna (opsional)">
         </label>
         <label class="text-sm text-siris-ink">
           Hasil
@@ -265,23 +266,23 @@ onMounted(() => { void loadEvents(); });
             <option value="CANCELLED">Dibatalkan</option>
             <option value="DENIED">Ditolak</option>
             <option value="PENDING">Menunggu</option>
-            <option value="REPLAYED">Diputar ulang</option>
+            <option value="REPLAYED">Permintaan telah diproses sebelumnya</option>
           </select>
         </label>
         <label class="min-w-56 flex-1 text-sm text-siris-ink">
-          ID batch
+          Nomor unggahan
           <input
             v-model="batchId"
             class="mt-1 block min-h-9 w-full rounded-md border border-siris-border bg-siris-card px-3 font-mono text-xs text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
-            placeholder="UUID batch (opsional)"
+            placeholder="Nomor lengkap unggahan (opsional)"
           >
         </label>
         <label class="min-w-56 flex-1 text-sm text-siris-ink">
-          Correlation ID
+          Kode referensi aktivitas
           <input
             v-model="correlationId"
             class="mt-1 block min-h-9 w-full rounded-md border border-siris-border bg-siris-card px-3 font-mono text-xs text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
-            placeholder="Filter menggunakan UUID"
+            placeholder="Cari berdasarkan nomor identitas"
           >
         </label>
         <label class="grid gap-1 text-sm text-siris-ink">Dari tanggal (WIB)<input
@@ -294,20 +295,20 @@ onMounted(() => { void loadEvents(); });
           type="date"
           class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         ></label>
-        <label class="grid gap-1 text-sm text-siris-ink">Jenis entitas
+        <label class="grid gap-1 text-sm text-siris-ink">Jenis data
           <select
             v-model="entityType"
             class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
-            <option value="">Semua entitas</option><option value="RUN">Run rekonsiliasi</option><option value="EVIDENCE">Bukti</option>
+            <option value="">Semua jenis data</option><option value="RUN">Hasil perbandingan stok</option><option value="EVIDENCE">Bukti</option>
             <option value="CASE">Kasus</option><option value="CORRECTION">Permintaan koreksi</option>
-            <option value="RECOMMENDATION">Penugasan Management</option>
+            <option value="RECOMMENDATION">Penugasan Manajemen</option>
           </select>
         </label>
         <label
           v-if="entityType"
           class="grid gap-1 text-sm text-siris-ink"
-        >ID entitas<input
+        >Nomor identitas data<input
           v-model="entityId"
           required
           class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
@@ -349,14 +350,14 @@ onMounted(() => { void loadEvents(); });
         <LoaderCircle
           class="h-4 w-4 animate-spin"
           aria-hidden="true"
-        /> Memuat riwayat aktivitas dari API…
+        /> Memuat riwayat aktivitas dari sistem…
       </div>
       <div
         v-else-if="events.length === 0"
         role="status"
         class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-6 text-sm text-siris-muted"
       >
-        Belum ada aktivitas sistem UJI untuk filter dan gudang ini.
+        Belum ada aktivitas sistem simulasi untuk filter dan gudang ini.
       </div>
       <div
         v-else
@@ -397,7 +398,7 @@ onMounted(() => { void loadEvents(); });
                 scope="col"
                 class="px-3 py-3 font-semibold"
               >
-                Referensi
+                Rujukan
               </th><th
                 scope="col"
                 class="px-3 py-3 font-semibold"
@@ -417,7 +418,6 @@ onMounted(() => { void loadEvents(); });
               </td>
               <td
                 class="px-3 py-3 font-mono text-xs"
-                :title="event.actor_id ?? 'Pengguna tidak tercatat'"
               >
                 {{ actorLabel(event) }}
               </td>
@@ -434,7 +434,6 @@ onMounted(() => { void loadEvents(); });
               </td>
               <td
                 class="px-3 py-3 font-mono text-xs"
-                :title="event.batch_id ?? event.correlation_id"
               >
                 <template v-if="related(event).length">
                   <button
@@ -445,10 +444,10 @@ onMounted(() => { void loadEvents(); });
                     class="block min-h-7 rounded text-left text-sm font-medium text-siris-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary"
                     @click="inspect(relatedTarget, $event)"
                   >
-                    {{ relatedTarget.key === 'run_id' ? 'Run' : relatedTarget.key === 'batch_id' ? 'Batch' : 'Bukti' }} {{ shortId(relatedTarget.key === 'run_id' ? 'RUN' : relatedTarget.key === 'batch_id' ? 'BAT' : 'EV', relatedTarget.id) }}
+                    {{ relatedTarget.key === 'run_id' ? 'Hasil perbandingan' : relatedTarget.key === 'batch_id' ? 'Unggahan' : 'Bukti' }} {{ shortId(relatedTarget.key === 'run_id' ? 'RUN' : relatedTarget.key === 'batch_id' ? 'BAT' : 'EV', relatedTarget.id) }}
                   </button>
                 </template>
-                <RouterLink v-else-if="purchasingReference(event)" :to="purchasingReference(event)!" class="text-siris-primary underline">Buka riwayat workflow</RouterLink>
+                <RouterLink v-else-if="purchasingReference(event)" :to="purchasingReference(event)!" class="text-siris-primary underline">Lihat riwayat penanganan</RouterLink>
                 <p
                   v-else-if="event.association_status === 'UNKNOWN'"
                   class="text-siris-muted"
@@ -461,9 +460,14 @@ onMounted(() => { void loadEvents(); });
               </td>
               <td class="max-w-sm px-3 py-3 text-xs text-siris-muted">
                 {{ safeContext(event) || '—' }}
-                <p v-if="event.rules_version">
-                  Aturan {{ event.rules_version }}
-                </p>
+                <details class="break-all text-xs">
+                  <summary class="cursor-pointer">Detail Teknis</summary>
+                  <p>Kode referensi aktivitas {{ event.correlation_id }}</p>
+                  <p v-if="event.actor_id">ID pengguna {{ event.actor_id }}</p>
+                  <p v-if="event.batch_id">Nomor unggahan {{ event.batch_id }}</p>
+                  <p>Kode tindakan {{ event.action }}</p>
+                  <p v-if="event.rules_version">Versi metode perhitungan {{ event.rules_version }}</p>
+                </details>
               </td>
             </tr>
           </tbody>
@@ -478,7 +482,7 @@ onMounted(() => { void loadEvents(); });
             :disabled="loading || nextCursor === null"
             @click="loadEvents(true)"
           >
-            {{ loading ? 'Memuat…' : 'Muat event berikutnya' }}
+            {{ loading ? 'Memuat…' : 'Muat kejadian berikutnya' }}
           </button>
         </div>
       </div>

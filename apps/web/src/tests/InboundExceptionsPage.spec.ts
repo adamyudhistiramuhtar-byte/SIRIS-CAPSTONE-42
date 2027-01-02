@@ -41,7 +41,7 @@ describe('InboundExceptionsPage', () => {
     }));
     expect(wrapper.findAll('dd').map((cell) => cell.text())).toEqual(['2', '0', '2', '1']);
     const row = wrapper.findAll('tbody tr')[0];
-    expect(row.text()).toContain('Terlambat menurut penutupan administratif');
+    expect(row.text()).toContain('Terlambat menurut penutupan pesanan');
     expect(row.text()).toContain('Jumlah tidak dapat dibandingkan');
     expect(row.get('a').text()).toBe('PO-LINE-01');
     expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({
@@ -63,7 +63,7 @@ describe('InboundExceptionsPage', () => {
     const wrapper = mount(InboundExceptionsPage, { global: { stubs: { RouterLink: RouterLinkStub } } });
     await flushPromises();
 
-    expect(wrapper.text()).toContain('ditolak');
+    expect(wrapper.text()).toContain('Anda tidak memiliki akses ke halaman ini.');
     expect(wrapper.findAll('tbody tr')).toHaveLength(0);
   });
 });

@@ -1,3 +1,4 @@
+import { ROLE_LABELS } from './navigation';
 const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 function jakartaParts(date: Date): { year: string; month: string; day: string; hour: string; minute: string } {
@@ -77,6 +78,10 @@ export function formatQuantity(
   return uom ? `${formatted} ${uom}` : formatted;
 }
 
+export function formatScore(value: number | string | null | undefined, unavailable = 'Belum tersedia'): string {
+  return value == null || value === '' ? unavailable : formatQuantity(value);
+}
+
 export function formatSignedQuantity(
   value: number | string | null | undefined,
   uom?: string | null,
@@ -142,8 +147,10 @@ export function compactTechnicalRefs(text: string): string {
 }
 
 export const BATCH_STATUS_LABELS: Record<string, string> = {
-  STAGED: 'Menunggu validasi',
-  VALID: 'Valid',
+  LATE: 'Terlambat', OVERDUE: 'Terlambat', ON_TIME: 'Tepat waktu', OPEN: 'Masih berjalan',
+  UNKNOWN: 'Belum diketahui', NOT_COMPARABLE: 'Tidak dapat dibandingkan', FINAL: 'Sudah ditutup',
+  STAGED: 'Menunggu pemeriksaan data',
+  VALID: 'Data lolos pemeriksaan',
   INVALID: 'Perlu diperbaiki',
   PREVIEW_READY: 'Siap ditinjau',
   COMMITTED: 'Tersimpan dalam simulasi',
@@ -156,12 +163,12 @@ export const BATCH_STATUS_LABELS: Record<string, string> = {
 export const NOTIFICATION_CATEGORY_LABELS: Record<string, string> = {
   delivery_delay: 'Keterlambatan pengiriman',
   quantity_mismatch: 'Selisih jumlah penerimaan',
-  open_overdue: 'Melewati tanggal kebutuhan',
+  open_overdue: 'Melewati batas waktu barang dibutuhkan',
 };
 
 export const SEVERITY_LABELS: Record<string, string> = {
-  FINAL: 'Final',
-  OPEN: 'Belum final',
+  FINAL: 'Sudah ditutup',
+  OPEN: 'Masih berjalan',
 };
 
 export const EXCEPTION_LABELS: Record<string, string> = {
@@ -170,14 +177,14 @@ export const EXCEPTION_LABELS: Record<string, string> = {
 };
 
 export const RECONCILIATION_STATUS_LABELS: Record<string, string> = {
-  MATCHED: 'Sesuai',
+  MATCHED: 'Stok sesuai',
   DISCREPANCY: 'Ada selisih',
-  NEEDS_REVIEW: 'Perlu ditinjau',
-  COUNT_MISSING: 'Hasil hitung tidak tersedia',
+  NEEDS_REVIEW: 'Perlu diperiksa',
+  COUNT_MISSING: 'Hasil hitung belum tersedia',
   NOT_COUNTED: 'Belum dihitung',
-  STOCK_MISSING: 'Data stok tidak tersedia',
-  OUTSIDE_COUNT_POPULATION: 'Di luar populasi hitung',
-  UOM_MISMATCH: 'Satuan tidak sesuai',
+  STOCK_MISSING: 'Data stok sistem belum tersedia',
+  OUTSIDE_COUNT_POPULATION: 'Barang di luar daftar penghitungan',
+  UOM_MISMATCH: 'Satuan berbeda',
 };
 
 export const AUDIT_OUTCOME_LABELS: Record<string, string> = {
@@ -191,62 +198,70 @@ export const AUDIT_OUTCOME_LABELS: Record<string, string> = {
 };
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
-  IMPORT_STAGED: 'Staging impor (format lama)',
-  IMPORT_VALIDATED: 'Validasi impor (format lama)',
-  IMPORT_COMMITTED: 'Simpan impor (format lama)',
-  IMPORT_CANCELLED: 'Batalkan impor (format lama)',
-  'import.stage': 'Simpan staging impor',
-  'import.staged': 'Simpan staging impor',
-  'import.validate': 'Validasi impor',
-  'import.validated': 'Validasi impor',
-  'import.preview': 'Pratinjau impor',
-  'import.commit': 'Simpan data impor',
-  'import.committed': 'Simpan data impor',
-  'import.cancel': 'Batalkan impor',
-  'import.cancelled': 'Batalkan impor',
-  'reconciliation.preview': 'Pratinjau rekonsiliasi',
-  'reconciliation.create': 'Buat rekonsiliasi',
-  'reconciliation.run': 'Jalankan rekonsiliasi',
+  IMPORT_STAGED: 'Penyimpanan sementara (format lama)',
+  IMPORT_VALIDATED: 'Pemeriksaan unggahan (format lama)',
+  IMPORT_COMMITTED: 'Simpan unggahan (format lama)',
+  IMPORT_CANCELLED: 'Batalkan unggahan (format lama)',
+  'import.stage': 'Simpan penyimpanan sementara',
+  'import.staged': 'Simpan penyimpanan sementara',
+  'import.validate': 'Pemeriksaan unggahan',
+  'import.validated': 'Pemeriksaan unggahan',
+  'import.preview': 'Pratinjau unggahan',
+  'import.commit': 'Simpan unggahan',
+  'import.committed': 'Simpan unggahan',
+  'import.cancel': 'Batalkan unggahan',
+  'import.cancelled': 'Batalkan unggahan',
+  'reconciliation.preview': 'Pratinjau perbandingan stok',
+  'reconciliation.create': 'Buat perbandingan stok',
+  'reconciliation.run': 'Jalankan perbandingan stok',
   'evidence.create': 'Unggah bukti kartu stok',
   'evidence.read': 'Buka daftar bukti kartu stok',
   'evidence.cleanup': 'Bersihkan bukti kartu stok',
   'notification.read': 'Buka pemberitahuan pesanan masuk',
-  'work_order.read': 'Buka kebutuhan material work order',
+  'work_order.read': 'Buka kebutuhan barang perintah kerja produksi',
   'audit.lineage.read': 'Buka riwayat aktivitas sistem',
   'auth.login': 'Masuk aplikasi',
   'auth.logout': 'Keluar aplikasi',
   'account.bootstrap': 'Aktifkan akses administrasi',
   'account.create': 'Tambah akun',
   'account.access.update': 'Perbarui akses akun',
-  'account.reset': 'Reset kata sandi',
-  'account.reset.target.read': 'Periksa akun untuk reset',
+  'account.reset': 'Atur ulang kata sandi',
+  'account.reset.target.read': 'Periksa akun untuk mengatur ulang kata sandi',
   'account.permission.update': 'Perbarui izin akun',
-  'kpi.propose': 'Usulkan kebijakan KPI pemasok',
-  'kpi.decide': 'Putuskan usulan kebijakan KPI',
+  'correction.request': 'Ajukan koreksi',
+  'correction.review': 'Periksa koreksi',
+  'correction.cancel': 'Batalkan koreksi',
+  'correction.apply': 'Terapkan koreksi',
+  'correction.recompute': 'Hitung ulang setelah koreksi',
+  'case.damage.report': 'Laporkan kerusakan',
+  'case.damage.verify': 'Periksa barang rusak',
+  'case.disposition.decide': 'Tentukan penanganan barang',
+  'case.disposition.execute': 'Catat pelaksanaan penanganan',
+  'case.return.track': 'Perbarui pengembalian barang',
+  'case.create': 'Buka masalah',
+  'case.action': 'Tindak lanjuti masalah',
+  'recommendation.assign': 'Berikan tugas',
+  'recommendation.respond': 'Perbarui tugas',
+  'recommendation.verify': 'Periksa hasil tugas',
+  'kpi.propose': 'Usulkan pengaturan penilaian pemasok',
+  'kpi.decide': 'Putuskan usulan pengaturan penilaian',
 };
-
-function humanize(value: string): string {
-  return value
-    .replace(/[._-]+/g, ' ')
-    .trim()
-    .replace(/\b\w/g, (character) => character.toUpperCase());
-}
 
 export function statusLabel(status: string | null | undefined): string {
   if (!status) return '—';
-  return BATCH_STATUS_LABELS[status] ?? humanize(status);
+  return BATCH_STATUS_LABELS[status] ?? 'Status belum diketahui';
 }
 
 const WORKFLOW_STATE_LABELS: Record<string, string> = {
-  OPEN: 'Terbuka',
-  INVESTIGATING: 'Dalam penyelidikan',
+  OPEN: 'Masih berjalan',
+  INVESTIGATING: 'Sedang diperiksa',
   WAITING_RESPONSE: 'Menunggu tanggapan',
-  IN_RESOLUTION: 'Dalam tindak lanjut',
+  IN_RESOLUTION: 'Sedang ditindaklanjuti',
   IN_PROGRESS: 'Dalam proses',
-  READY_FOR_REVIEW: 'Menunggu verifikasi',
-  AWAITING_REVIEW: 'Menunggu peninjauan',
-  RETURNED: 'Dikembalikan untuk tindak lanjut',
-  RESOLVED: 'Selesai',
+  READY_FOR_REVIEW: 'Menunggu pemeriksaan hasil',
+  AWAITING_REVIEW: 'Menunggu pemeriksaan',
+  RETURNED: 'Perlu ditindaklanjuti kembali',
+  RESOLVED: 'Masalah selesai',
   CANCELLED: 'Dibatalkan',
 };
 
@@ -256,54 +271,47 @@ export function workflowStateLabel(state: string): string {
 
 export function categoryLabel(category: string | null | undefined): string {
   if (!category) return '—';
-  return NOTIFICATION_CATEGORY_LABELS[category] ?? humanize(category);
+  return NOTIFICATION_CATEGORY_LABELS[category] ?? 'Pemberitahuan lainnya';
 }
 
 export function severityLabel(severity: string | null | undefined): string {
   if (!severity) return '—';
-  return SEVERITY_LABELS[severity] ?? humanize(severity);
+  return SEVERITY_LABELS[severity] ?? 'Tingkat belum diketahui';
 }
 
 export function exceptionLabel(exception: string | null | undefined): string {
   if (!exception) return '—';
-  return EXCEPTION_LABELS[exception] ?? humanize(exception);
+  return EXCEPTION_LABELS[exception] ?? 'Masalah lainnya';
 }
 
 export function reconciliationStatusLabel(status: string | null | undefined): string {
   if (!status) return '—';
-  return RECONCILIATION_STATUS_LABELS[status] ?? humanize(status);
+  return RECONCILIATION_STATUS_LABELS[status] ?? 'Status belum diketahui';
 }
 
 export function outcomeLabel(outcome: string | null | undefined): string {
   if (!outcome) return '—';
-  return AUDIT_OUTCOME_LABELS[outcome] ?? humanize(outcome);
+  return AUDIT_OUTCOME_LABELS[outcome] ?? 'Hasil belum diketahui';
 }
 
 export function actionLabel(action: string | null | undefined): string {
   if (!action) return '—';
-  return AUDIT_ACTION_LABELS[action] ?? humanize(action);
+  return AUDIT_ACTION_LABELS[action] ?? 'Aktivitas lainnya';
 }
 
 export function moduleLabel(action: string | null | undefined): string {
   const key = (action ?? '').toLowerCase();
-  if (key.includes('import') || key.includes('staging')) return 'Impor';
-  if (key.includes('reconciliation')) return 'Rekonsiliasi';
+  if (key.includes('import') || key.includes('staging')) return 'Unggah data';
+  if (key.includes('reconciliation')) return 'Perbandingan stok';
   if (key.includes('evidence')) return 'Bukti Kartu Stok';
   if (key.includes('notification')) return 'Pemberitahuan';
-  if (key.includes('work_order')) return 'Work Order';
-  if (key.includes('audit')) return 'Audit';
-  if (key.includes('auth')) return 'Autentikasi';
+  if (key.includes('work_order')) return 'Perintah Kerja Produksi';
+  if (key.includes('audit')) return 'Riwayat Aktivitas';
+  if (key.includes('auth')) return 'Masuk ke Sistem';
   if (key.includes('exception') || key.includes('inbound')) return 'Pesanan Masuk';
   return 'Sistem';
 }
 
 export function roleLabel(role: string | null | undefined): string {
-  const labels: Record<string, string> = {
-    PURCHASING: 'Purchasing',
-    WAREHOUSE: 'Warehouse',
-    PRODUCTION: 'Production',
-    MANAGEMENT: 'Management',
-  };
-  if (!role) return '—';
-  return labels[role] ?? humanize(role);
+  return role ? ROLE_LABELS[role as keyof typeof ROLE_LABELS] ?? 'Peran belum diketahui' : '—';
 }

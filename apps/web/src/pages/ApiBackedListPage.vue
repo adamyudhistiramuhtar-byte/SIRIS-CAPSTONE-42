@@ -46,8 +46,8 @@ async function load(): Promise<void> {
     if (!request.current()) return;
     items.value = [];
     error.value = cause instanceof ApiClientError && cause.statusCode === 403
-      ? 'Akses ditolak untuk role atau gudang sesi ini.'
-      : 'Data tidak dapat dimuat dari API.';
+      ? 'Akses ditolak untuk peran atau gudang sesi ini.'
+      : 'Data belum dapat dimuat. Coba kembali.';
   } finally {
     if (request.current()) loading.value = false;
   }
@@ -68,7 +68,7 @@ onMounted(() => { void load(); });
       role="status"
       class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
     >
-      Memuat data dari API…
+      Memuat data…
     </p>
     <div
       v-if="error"
@@ -82,7 +82,7 @@ onMounted(() => { void load(); });
         {{ route.meta.title }}
       </h2>
       <p class="mb-4 text-sm text-siris-muted">
-        Data UJI dari tabel domain. {{ items.length }} baris.
+        Data simulasi yang telah disimpan. {{ items.length }} baris.
       </p>
       <div
         v-if="items.length"
@@ -121,7 +121,7 @@ onMounted(() => { void load(); });
         v-else
         class="text-sm text-siris-muted"
       >
-        Belum ada data UJI pada gudang ini.
+        Belum ada data simulasi pada gudang ini.
       </p>
     </div>
   </section>

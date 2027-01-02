@@ -41,8 +41,8 @@ const { data, loading, error, cursor, load } = useScopedCursorList<CorrectionLis
 
 <template>
   <section class="space-y-4">
-    <RouterLink v-if="!review" :to="base + '/new'" class="font-semibold text-siris-primary underline">Siapkan koreksi dari batch impor</RouterLink>
-    <p v-else class="text-sm text-siris-muted">Tinjau usulan versi baru dari Warehouse dan Purchasing pada gudang aktif sebelum perubahan diterapkan.</p>
+    <RouterLink v-if="!review" :to="base + '/new'" class="font-semibold text-siris-primary underline">Siapkan koreksi dari unggahan</RouterLink>
+    <p v-else class="text-sm text-siris-muted">Tinjau usulan versi baru dari Gudang dan Pembelian pada gudang aktif sebelum perubahan diterapkan.</p>
     <BusinessDateFilters v-model:from="from" v-model:to="to" label="Tanggal pengajuan (WIB)" :loading="loading"
       @apply="load()" @reset="reset(); load()">
       <label class="grid gap-1 text-sm font-semibold">Jenis data
@@ -55,7 +55,7 @@ const { data, loading, error, cursor, load } = useScopedCursorList<CorrectionLis
           <option value="">Semua status</option><option v-for="(label, code) in CORRECTION_STATES" :key="code" :value="code">{{ label }}</option>
         </select>
       </label>
-      <label class="grid gap-1 text-sm font-semibold">Referensi sumber
+      <label class="grid gap-1 text-sm font-semibold">Nomor atau rujukan berkas asal
         <input v-model="source" maxlength="128" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2">
       </label>
       <label v-if="review" class="grid gap-1 text-sm font-semibold">ID akun pengaju
@@ -65,12 +65,12 @@ const { data, loading, error, cursor, load } = useScopedCursorList<CorrectionLis
     <ContentState v-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load()" />
     <ContentState v-else-if="loading && !data" state="loading" message="Memuat permintaan koreksi…" />
     <TableSection v-if="data" :title="review ? 'Antrean dan Riwayat Verifikasi Koreksi Data' : 'Riwayat Koreksi yang Saya Ajukan'" :has-next="!!cursor" :loading="loading" @next="load(true)">
-      <template #head><tr><th scope="col" class="p-3">Referensi sumber</th><th scope="col" class="p-3">Jenis data</th>
+      <template #head><tr><th scope="col" class="p-3">Nomor atau rujukan berkas asal</th><th scope="col" class="p-3">Jenis data</th>
         <th scope="col" class="p-3">Diajukan</th><th scope="col" class="p-3">Status dan versi</th><th scope="col" class="p-3">Perhitungan ulang</th></tr></template>
       <tr v-for="item in data.items" :key="item.id">
         <th scope="row" class="p-3"><RouterLink :to="{ path: base + '/' + item.id, query: { warehouse_id: item.warehouse_id } }"
           class="text-siris-primary underline">{{ item.source_reference }}</RouterLink><span class="block font-normal text-siris-muted">{{ shortId('REV', item.id) }}</span></th>
-        <td class="p-3">{{ correctionKind(item.kind) }} · {{ item.workflow_kind === 'DRAFT' ? 'Penggantian draf impor' : 'Koreksi data tersimpan' }}</td>
+        <td class="p-3">{{ correctionKind(item.kind) }} · {{ item.workflow_kind === 'DRAFT' ? 'Ganti unggahan yang belum disimpan' : 'Koreksi data tersimpan' }}</td>
         <td class="p-3">{{ formatDateTime(item.created_at) }}<span v-if="review" class="block">{{ shortId('USR', item.requested_by) }}</span></td>
         <td class="p-3">{{ CORRECTION_STATES[item.state] }} · versi {{ item.version }}</td>
         <td class="p-3">{{ recomputeLabel(item.recompute_status) }}</td>

@@ -61,7 +61,7 @@ function eligible(event: ReceiptEvent) {
 <template>
   <div class="space-y-5">
     <RouterLink :to="backToOrders" class="font-semibold text-siris-primary underline">Kembali ke pesanan masuk</RouterLink>
-    <ContentState v-if="!inScope" state="forbidden" message="Referensi berasal dari gudang lain. Pilih gudang yang sesuai untuk membukanya." />
+    <ContentState v-if="!inScope" state="forbidden" message="Rujukan berasal dari gudang lain. Pilih gudang yang sesuai untuk membukanya." />
     <ContentState v-else-if="loading" state="loading" message="Memuat detail dan inspeksi penerimaan…" />
     <ContentState v-else-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load" />
     <template v-if="order">
@@ -70,16 +70,16 @@ function eligible(event: ReceiptEvent) {
         <p>{{ order.supplier_name ?? order.supplier_code ?? 'Pemasok belum tersedia' }} · {{ order.po_ref ?? 'PO belum tersedia' }}</p>
         <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div><dt class="text-siris-muted">Tanggal pemesanan</dt><dd>{{ order.order_date ? formatDate(order.order_date) : 'Sumber belum memuat tanggal' }}</dd></div>
-          <div><dt class="text-siris-muted">Tanggal kebutuhan</dt><dd>{{ formatDate(order.requested_date) }}</dd></div>
-          <div><dt class="text-siris-muted">Janji awal / efektif</dt><dd>{{ formatDate(order.initial_promised_date) }} / {{ formatDate(order.effective_promised_date) }}</dd></div>
+          <div><dt class="text-siris-muted">Batas waktu barang dibutuhkan</dt><dd>{{ formatDate(order.requested_date) }}</dd></div>
+          <div><dt class="text-siris-muted">Jadwal awal / jadwal berlaku</dt><dd>{{ formatDate(order.initial_promised_date) }} / {{ formatDate(order.effective_promised_date) }}</dd></div>
           <div><dt class="text-siris-muted">Rencana / diterima</dt><dd>{{ formatQuantity(order.expected_quantity, order.uom) }} / {{ formatQuantity(order.observed_received_quantity, order.uom) }}</dd></div>
           <div><dt class="text-siris-muted">Selisih jumlah</dt><dd>{{ formatSignedQuantity(order.variance, order.uom) }}</dd></div>
-          <div><dt class="text-siris-muted">Siklus penerimaan</dt><dd>{{ order.lifecycle === 'FINAL' ? 'Final' : 'Terbuka' }}</dd></div>
+          <div><dt class="text-siris-muted">Siklus penerimaan</dt><dd>{{ order.lifecycle === 'FINAL' ? 'Sudah ditutup' : 'Masih berjalan' }}</dd></div>
         </dl>
-        <p v-if="order.open_overdue" class="text-siris-warning">Pesanan masih terbuka dan melewati tanggal kebutuhan.</p>
+        <p v-if="order.open_overdue" class="text-siris-warning">Pesanan masih terbuka dan melewati batas waktu barang dibutuhkan.</p>
         <ul v-if="order.final_issues.length" class="list-inside list-disc">
           <li v-for="issue in order.final_issues" :key="issue.issue">
-            {{ issue.issue === 'DELIVERY_DELAY' ? 'Keterlambatan final' : 'Selisih jumlah final' }} ·
+            {{ issue.issue === 'DELIVERY_DELAY' ? 'Keterlambatan berdasarkan tanggal penutupan' : 'Selisih jumlah saat pesanan ditutup' }} ·
             <RouterLink v-if="issue.case_id && sessionStore.hasPermission('case.read')"
               :to="{ path: purchasing ? '/purchasing/supplier-cases/' + issue.case_id : '/supplier-cases/' + issue.case_id, query: { warehouse_id: warehouseId } }" class="text-siris-primary underline">
               Lihat tindak lanjut pemasok
@@ -87,14 +87,14 @@ function eligible(event: ReceiptEvent) {
             <span v-if="issue.case_state"> · {{ workflowStateLabel(issue.case_state) }}</span>
             <RouterLink v-else-if="!issue.case_id && purchasing && sessionStore.hasPermission('case.supplier_follow_up')"
               :to="{ path: '/purchasing/supplier-cases/new', query: { warehouse_id: warehouseId, inbound_id: order.inbound_id, issue: issue.issue } }"
-              class="text-siris-primary underline">Buka kasus pemasok</RouterLink>
+              class="text-siris-primary underline">Buka masalah pemasok</RouterLink>
             <span v-else>Kasus tindak lanjut belum tersedia</span>
           </li>
         </ul>
         <RouterLink :to="{ path: '/inbound/history', query: { inbound_id: order.inbound_id, warehouse_id: warehouseId, as_of: order.as_of } }"
-          class="text-siris-primary underline">Buka histori sumber dan kejadian</RouterLink>
+          class="text-siris-primary underline">Buka riwayat sumber dan kejadian</RouterLink>
         <RouterLink v-if="purchasing && sessionStore.hasPermission('correction.request')" to="/purchasing/corrections"
-          class="ml-3 text-siris-primary underline">Lihat status koreksi Purchasing</RouterLink>
+          class="ml-3 text-siris-primary underline">Lihat status koreksi Pembelian</RouterLink>
         <RouterLink v-if="purchasing && sessionStore.hasPermission('correction.request')"
           :to="{ path: '/purchasing/corrections/new', query: { warehouse_id: warehouseId, inbound_id: order.inbound_id,
             as_of: order.requested_date > order.as_of ? order.requested_date : order.as_of } }"
@@ -102,15 +102,15 @@ function eligible(event: ReceiptEvent) {
       </section>
 
       <ContentState v-if="events.error.value" state="error" :message="events.error.value" retry-label="Muat ulang" @retry="events.load()" />
-      <ContentState v-else-if="events.loading.value && !events.data.value" state="loading" message="Memuat histori penerimaan…" />
-      <TableSection v-if="events.data.value" title="Penerimaan Parsial dan Final" :loading="events.loading.value" :has-next="!!events.cursor.value" @next="events.load(true)">
-        <template #head><tr><th scope="col" class="p-3">Referensi</th><th scope="col" class="p-3">Waktu fisik</th><th scope="col" class="p-3">Jumlah</th><th scope="col" class="p-3">Histori dan tindakan</th></tr></template>
+      <ContentState v-else-if="events.loading.value && !events.data.value" state="loading" message="Memuat riwayat penerimaan…" />
+      <TableSection v-if="events.data.value" title="Penerimaan Sebagian dan Penerimaan yang Ditutup" :loading="events.loading.value" :has-next="!!events.cursor.value" @next="events.load(true)">
+        <template #head><tr><th scope="col" class="p-3">Rujukan</th><th scope="col" class="p-3">Waktu fisik</th><th scope="col" class="p-3">Jumlah</th><th scope="col" class="p-3">Riwayat dan tindakan</th></tr></template>
         <tr v-for="receipt in receipts" :key="receipt.event_id">
           <th scope="row" class="p-3">{{ receipt.event_ref }}</th>
           <td class="p-3">{{ formatDateTime(receipt.physical_occurrence_at) }}</td>
           <td class="p-3">{{ formatQuantity(receipt.received_quantity, receipt.uom) }}</td>
           <td class="space-y-1 p-3">
-            <p>{{ receipt.is_closing ? 'Final' : 'Parsial' }} · {{ receipt.receipt_status === 'ACTIVE' ? 'Aktif' : receipt.receipt_status === 'SUPERSEDED' ? 'Direvisi' : 'Di luar urutan penerimaan' }}</p>
+            <p>{{ receipt.is_closing ? 'Sudah ditutup' : 'Diterima sebagian' }} · {{ receipt.receipt_status === 'ACTIVE' ? 'Aktif' : receipt.receipt_status === 'SUPERSEDED' ? 'Direvisi' : 'Di luar urutan penerimaan' }}</p>
             <div class="flex flex-wrap gap-3">
               <RouterLink v-if="eligible(receipt) && sessionStore.hasPermission('damage.report')"
                 :to="{ path: '/damage-reports/new', query: { inbound_id: order.inbound_id, receipt_id: receipt.event_id, warehouse_id: warehouseId } }"
@@ -132,9 +132,9 @@ function eligible(event: ReceiptEvent) {
 
       <ContentState v-if="!order.inspections.length" state="unavailable" message="Data inspeksi penerimaan belum tersedia pada sumber ini." />
       <TableSection v-else title="Inspeksi kondisi penerimaan">
-        <template #head><tr><th scope="col" class="p-3">Referensi inspeksi</th><th scope="col" class="p-3">Diperiksa</th><th scope="col" class="p-3">Baik</th><th scope="col" class="p-3">Rusak</th><th scope="col" class="p-3">Bukti sumber</th></tr></template>
+        <template #head><tr><th scope="col" class="p-3">Nomor pemeriksaan barang</th><th scope="col" class="p-3">Diperiksa</th><th scope="col" class="p-3">Baik</th><th scope="col" class="p-3">Rusak</th><th scope="col" class="p-3">Bukti sumber</th></tr></template>
         <tr v-for="item in order.inspections" :key="item.id">
-          <th scope="row" class="p-3">{{ item.inspection_ref }}<span v-if="!item.receipt_active" class="block font-normal text-siris-muted">Histori penerimaan sebelumnya</span></th>
+          <th scope="row" class="p-3">{{ item.inspection_ref }}<span v-if="!item.receipt_active" class="block font-normal text-siris-muted">Riwayat penerimaan sebelumnya</span></th>
           <td class="p-3">{{ formatQuantity(item.inspected_quantity, item.uom) }}</td><td class="p-3">{{ formatQuantity(item.good_quantity, item.uom) }}</td>
           <td class="p-3">{{ formatQuantity(item.damaged_quantity, item.uom) }}</td><td class="p-3">{{ item.evidence_ref }} · {{ formatDateTime(item.inspected_at) }}</td>
         </tr>
@@ -146,8 +146,8 @@ function eligible(event: ReceiptEvent) {
           <td class="p-3">{{ entry.recompute_status === 'READY' ? 'Selesai' : businessLabel(entry.recompute_status) }}</td>
         </tr>
       </TableSection>
-      <TableSection v-if="order.commitment_changes.length" title="Perubahan janji pemasok">
-        <template #head><tr><th scope="col" class="p-3">Referensi</th><th scope="col" class="p-3">Waktu perubahan</th><th scope="col" class="p-3">Janji sebelumnya</th><th scope="col" class="p-3">Janji baru</th></tr></template>
+      <TableSection v-if="order.commitment_changes.length" title="Perubahan Jadwal Pengiriman">
+        <template #head><tr><th scope="col" class="p-3">Rujukan</th><th scope="col" class="p-3">Waktu perubahan</th><th scope="col" class="p-3">Janji sebelumnya</th><th scope="col" class="p-3">Janji baru</th></tr></template>
         <tr v-for="change in order.commitment_changes" :key="change.event_ref">
           <th scope="row" class="p-3">{{ change.event_ref }}</th><td class="p-3">{{ formatDateTime(change.event_at) }}</td>
           <td class="p-3">{{ formatDate(change.previous_promised_date) }}</td><td class="p-3">{{ formatDate(change.promised_date) }}</td>

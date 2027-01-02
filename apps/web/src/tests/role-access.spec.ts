@@ -80,7 +80,7 @@ describe('Navigasi per role', () => {
   it('Beranda selalu tampil dan grup kosong disembunyikan', () => {
     const nav = getNavigationFor('PRODUCTION', 'UJI');
     expect(nav.flatMap((g) => g.items).some((i) => i.path === '/')).toBe(true);
-    expect(nav.map((g) => g.title)).toEqual(['Utama', 'Referensi', 'Pengawasan']);
+    expect(nav.map((g) => g.title)).toEqual(['Utama', 'Kebutuhan Produksi', 'Pengawasan']);
   });
 
   it('mode ACTUAL hanya menyisakan Beranda', () => {

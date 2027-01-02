@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { noticeTitle, targetLabels } from '../shared/display/notifications';
 import { computed, ref } from 'vue';
 import BaseButton from '../components/primitives/BaseButton.vue';
 import StatusBadge from '../components/primitives/StatusBadge.vue';
@@ -30,47 +31,6 @@ const { data, loading, error, cursor, load } = useScopedCursorList<NotificationD
 });
 
 const canMarkRead = computed(() => sessionStore.hasPermission('notification.own.mark_read'));
-const targetLabels: Record<NotificationDto['target_type'], string> = {
-  ADMIN_ACCOUNT: 'Administrasi akun',
-  RECOMMENDATION: 'Rekomendasi tindak lanjut',
-  KPI_POLICY: 'Kebijakan KPI pemasok',
-  CORRECTION: 'Koreksi data',
-  RECONCILIATION_RUN: 'Rekonsiliasi stok',
-  DAMAGE_REPORT: 'Barang rusak',
-  INBOUND_SUMMARY: 'Ringkasan penerimaan',
-  DISCREPANCY_CASE: 'Selisih stok',
-  SUPPLIER_CASE: 'Kasus pemasok',
-  WORK_ORDER_REFERENCE: 'Referensi material WO',
-  INBOUND_UPDATE: 'Pesanan masuk',
-};
-
-const actionLabels: Record<string, string> = {
-  IMPORT_COMMIT_EXPECTED: 'Referensi pesanan masuk tersimpan',
-  IMPORT_COMMIT_COMMITMENT: 'Janji pemasok tersimpan',
-  IMPORT_COMMIT_RECEIVING: 'Penerimaan tersimpan',
-  CORRECTION_REQUEST: 'Koreksi diajukan',
-  CORRECTION_REVIEW: 'Keputusan koreksi tercatat',
-  CORRECTION_CANCEL: 'Koreksi dibatalkan',
-  CORRECTION_APPLY: 'Revisi hasil koreksi diterapkan',
-  CORRECTION_RECOMPUTE: 'Hasil koreksi diperbarui',
-  CASE_DAMAGE_REPORT: 'Kerusakan dilaporkan',
-  CASE_DAMAGE_VERIFY: 'Hasil verifikasi kerusakan tersimpan',
-  CASE_DISPOSITION_DECIDE: 'Purchasing menetapkan disposisi',
-  CASE_DISPOSITION_EXECUTE: 'Disposisi dilaksanakan',
-  CASE_RETURN_TRACK: 'Status retur diperbarui',
-  CASE_CREATE: 'Kasus pemasok dibuka',
-  CASE_ACTION: 'Tindak lanjut kasus tercatat',
-  RECOMMENDATION_ASSIGN: 'Management memberi penugasan tindak lanjut',
-  RECOMMENDATION_RESPOND: 'Pengerjaan penugasan diperbarui',
-  RECOMMENDATION_VERIFY: 'Management mencatat hasil pemeriksaan penugasan',
-  KPI_PROPOSE: 'Usulan kebijakan KPI menunggu pemeriksaan',
-  KPI_DECIDE: 'Keputusan kebijakan KPI tersedia',
-};
-
-function noticeTitle(notice: NotificationDto): string {
-  return actionLabels[notice.message_code] ?? `Pembaruan ${targetLabels[notice.target_type].toLocaleLowerCase('id-ID')}`;
-}
-
 function targetLink(notice: NotificationDto) {
   const allowed = sessionStore.hasPermission;
   const scoped = { warehouse_id: sessionStore.state.activeWarehouseId };

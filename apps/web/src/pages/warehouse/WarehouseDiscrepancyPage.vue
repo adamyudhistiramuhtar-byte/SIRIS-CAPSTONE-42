@@ -27,7 +27,7 @@ interface RunLine {
 interface RunDetail { run_id: string; warehouse_id: string; created_by: string; next_cursor: string | null; lines: RunLine[] }
 type Action = 'ASSIGN' | 'START_RESOLUTION' | 'SUBMIT_REVIEW' | 'RETURN_TO_INVESTIGATION' | 'RESOLVE' | 'REOPEN' | 'CANCEL';
 const labels: Record<Action | 'OPEN', string> = {
-  OPEN: 'Buka investigasi', ASSIGN: 'Tetapkan penanggung jawab', START_RESOLUTION: 'Mulai tindak lanjut',
+  OPEN: 'Buka pemeriksaan masalah', ASSIGN: 'Tetapkan penanggung jawab', START_RESOLUTION: 'Mulai tindak lanjut',
   SUBMIT_REVIEW: 'Ajukan untuk verifikasi', RETURN_TO_INVESTIGATION: 'Kembalikan untuk diselidiki',
   RESOLVE: 'Verifikasi dan selesaikan', REOPEN: 'Buka kembali', CANCEL: 'Batalkan kasus',
 };
@@ -59,7 +59,7 @@ const detail = useWarehouseResource(() => focusId.value, async (id, params, sign
   const { data } = await apiClient.get<DiscrepancyDetail>(`/inventory/discrepancy-cases/${encodeURIComponent(id)}`, { params, signal, responseFormat: 'envelope' });
   if (data.id !== id || data.warehouse_id !== params.warehouse_id || data.mode !== 'UJI') throw new Error('Cakupan kasus berubah.');
   return data;
-}, 'detail investigasi');
+}, 'detail pemeriksaan masalah');
 const record = computed(() => detail.data.value);
 const sourceKey = computed(() => {
   if (record.value) return `${record.value.run_id}|${record.value.line_id}`;
@@ -74,13 +74,13 @@ const source = useWarehouseResource(() => sourceKey.value, async (key, scope, si
     const { data } = await apiClient.get<RunDetail>(`/inventory/reconciliations/${encodeURIComponent(run)}`, {
       params: { mode: scope.mode, cursor, limit: 100, material_code: materialCode }, signal, responseFormat: 'envelope',
     });
-    if (data.warehouse_id !== scope.warehouse_id || data.run_id !== run) throw new Error('Cakupan run berubah.');
+    if (data.warehouse_id !== scope.warehouse_id || data.run_id !== run) throw new Error('Cakupan hasil perbandingan berubah.');
     const selected = data.lines.find((item) => item.line_id === line);
     if (selected) return { run, line: selected, owner: data.created_by };
     cursor = data.next_cursor ?? undefined;
   } while (cursor && !signal.aborted);
   return null;
-}, 'baris rekonsiliasi');
+}, 'baris perbandingan stok');
 const uom = computed(() => source.data.value?.line.stock_uom ?? source.data.value?.line.count_uom ?? null);
 const targets = computed<EvidenceTarget[]>(() => {
   const item = source.data.value?.line;
@@ -131,7 +131,7 @@ function submit() {
   if (!reason.value.trim()) { validation.value = 'Alasan wajib diisi.'; return; }
   if (allowCreate.value && source.data.value) {
     void mutation.submit({ path: '/inventory/discrepancy-cases', body: { line_id: source.data.value.line.line_id, reason: reason.value.trim() },
-      confirmation: 'Buka investigasi untuk baris selisih ini?' });
+      confirmation: 'Buka pemeriksaan masalah untuk baris selisih ini?' });
     return;
   }
   const current = record.value;
@@ -155,7 +155,7 @@ function submit() {
 
 <template>
   <div class="space-y-4">
-    <ContentState v-if="!inScope" state="forbidden" message="Referensi ini berasal dari gudang lain. Pilih gudang yang sesuai." />
+    <ContentState v-if="!inScope" state="forbidden" message="Rujukan ini berasal dari gudang lain. Pilih gudang yang sesuai." />
     <template v-else-if="view === 'list'">
       <BusinessDateFilters v-model:from="from" v-model:to="to" label="Tanggal kasus (WIB)" :loading="list.loading.value"
         @apply="list.load()" @reset="reset(); list.load()">
@@ -164,14 +164,14 @@ function submit() {
             <option value="">Semua status</option><option v-for="code in CASE_STATES" :key="code" :value="code">{{ workflowStateLabel(code) }}</option>
           </select>
         </label>
-        <label class="grid gap-1 font-semibold">ID run <input v-model="runFilter" maxlength="36" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2"></label>
+        <label class="grid gap-1 font-semibold">ID hasil perbandingan <input v-model="runFilter" maxlength="36" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2"></label>
         <label class="grid gap-1 font-semibold">ID penanggung jawab <input v-model="assigneeFilter" maxlength="36" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2"></label>
       </BusinessDateFilters>
-      <p class="text-siris-muted">Untuk membuka kasus, pilih baris selisih dari <RouterLink to="/inventory/history" class="text-siris-primary underline">hasil rekonsiliasi yang Anda simpan</RouterLink>.</p>
+      <p class="text-siris-muted">Untuk membuka kasus, pilih baris selisih dari <RouterLink to="/inventory/history" class="text-siris-primary underline">hasil perbandingan stok yang Anda simpan</RouterLink>.</p>
       <ContentState v-if="list.error.value" state="error" :message="list.error.value" retry-label="Muat ulang" @retry="list.load()" />
       <ContentState v-if="list.loading.value && !list.data.value" state="loading" message="Memuat kasus selisih stok…" />
-      <TableSection v-if="list.data.value" title="Kasus Investigasi Selisih Stok" :has-next="!!list.cursor.value" :loading="list.loading.value" @next="list.load(true)">
-        <template #head><tr><th scope="col" class="p-3">Kasus dan run sumber</th><th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Target tindak lanjut</th><th scope="col" class="p-3">Terakhir diubah</th></tr></template>
+      <TableSection v-if="list.data.value" title="Kasus Tindak Lanjut Selisih Stok" :has-next="!!list.cursor.value" :loading="list.loading.value" @next="list.load(true)">
+        <template #head><tr><th scope="col" class="p-3">Kasus dan hasil perbandingan sumber</th><th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Target tindak lanjut</th><th scope="col" class="p-3">Terakhir diubah</th></tr></template>
         <tr v-for="item in list.data.value.items" :key="item.id">
           <th scope="row" class="p-3"><RouterLink :to="{ path: `/inventory/discrepancy-cases/${item.id}`, query: { warehouse_id: warehouse } }" class="text-siris-primary underline">{{ shortId('KAS', item.id) }}</RouterLink>
             <span class="block font-normal text-siris-muted">{{ shortId('RUN', item.run_id) }}</span>
@@ -183,25 +183,25 @@ function submit() {
     </template>
     <template v-else>
       <RouterLink to="/inventory/discrepancy-cases" class="text-siris-primary underline">Daftar kasus selisih</RouterLink>
-      <ContentState v-if="detail.loading.value || source.loading.value" state="loading" message="Memuat kasus dan sumber rekonsiliasi…" />
+      <ContentState v-if="detail.loading.value || source.loading.value" state="loading" message="Memuat kasus dan sumber perbandingan stok…" />
       <ContentState v-if="detail.error.value || source.error.value" state="error" :message="detail.error.value || source.error.value"
         retry-label="Muat ulang" @retry="source.error.value || view === 'new' ? source.load() : detail.load()" />
       <ContentState v-if="view === 'new' && !source.loading.value && !allowCreate && !source.data.value?.line.case_id" state="unavailable"
-        message="Buka kasus dari baris selisih yang masih memenuhi syarat pada run milik Anda." />
+        message="Buka kasus dari baris selisih yang masih memenuhi syarat pada hasil perbandingan milik Anda." />
       <RouterLink v-if="view === 'new' && source.data.value?.line.case_id" :to="`/inventory/discrepancy-cases/${source.data.value.line.case_id}`" class="block text-siris-primary underline">Buka kasus yang sudah ada</RouterLink>
       <section v-if="record || source.data.value" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4">
-        <h2 class="text-base font-bold">{{ source.data.value?.line.material_code ?? 'Material sumber' }} {{ source.data.value?.line.material_name }}</h2>
+        <h2 class="text-base font-bold">{{ source.data.value?.line.material_code ?? 'Barang sumber' }} {{ source.data.value?.line.material_name }}</h2>
         <p v-if="source.data.value">Sistem {{ formatQuantity(source.data.value.line.system_quantity, source.data.value.line.stock_uom) }} · Fisik {{ formatQuantity(source.data.value.line.physical_quantity, source.data.value.line.count_uom) }} · Selisih {{ formatQuantity(source.data.value.line.variance, uom) }}</p>
         <p v-if="record">{{ workflowStateLabel(record.state) }} · Versi {{ record.version }} · Target {{ formatDateTime(record.due_at) }}</p>
         <p v-if="record">Penanggung jawab: {{ record.assignee_id ? shortId('USR', record.assignee_id) : 'Belum ditetapkan' }}</p>
-        <RouterLink :to="{ path: '/inventory/history', query: { run_id: record?.run_id ?? source.data.value?.run, warehouse_id: warehouse } }" class="text-siris-primary underline">Buka hasil rekonsiliasi tersimpan</RouterLink>
+        <RouterLink :to="{ path: '/inventory/history', query: { run_id: record?.run_id ?? source.data.value?.run, warehouse_id: warehouse } }" class="text-siris-primary underline">Buka hasil perbandingan stok tersimpan</RouterLink>
       </section>
       <div v-for="target in targets" :key="target.id">
         <h3 class="mb-1 font-semibold">{{ target.field === 'stock_line_id' ? 'Bukti baris stok' : 'Bukti baris hitung fisik' }}</h3>
         <TargetEvidencePanel :target="target" :model-value="evidenceSelections[target.id] ?? []"
           :selectable="actions.length > 0" @update:model-value="evidenceSelections[target.id] = $event" />
       </div>
-      <p v-if="saved" role="status">Tindakan investigasi tersimpan.</p>
+      <p v-if="saved" role="status">Tindakan pemeriksaan masalah tersimpan.</p>
       <MutationFeedback :error="mutation.error.value" :stale="mutation.stale.value" :pending="mutation.pending.value"
         :unconfirmed="mutation.unconfirmed.value" @retry="mutation.retry" />
       <BaseButton v-if="mutation.stale.value" variant="secondary" @click="mutation.reloadBasis(view === 'new' ? source.load : detail.load)">Muat ulang sumber kasus</BaseButton>
@@ -212,7 +212,7 @@ function submit() {
               <option value="">Pilih tindakan</option><option v-for="choice in actions" :key="choice" :value="choice">{{ labels[choice] }}</option>
             </select>
           </label>
-          <label v-if="action === 'ASSIGN'" class="grid gap-1 font-semibold">ID akun Warehouse (kosong untuk diri sendiri)
+          <label v-if="action === 'ASSIGN'" class="grid gap-1 font-semibold">ID akun Gudang (kosong untuk diri sendiri)
             <input v-model="assignee" maxlength="36" class="min-h-9 rounded border border-siris-border px-2">
           </label>
           <label v-if="action === 'ASSIGN'" class="grid gap-1 font-semibold">Target tindak lanjut (WIB)
@@ -226,7 +226,7 @@ function submit() {
         <BaseButton type="submit" :loading="mutation.pending.value" :disabled="mutation.unconfirmed.value || mutation.stale.value">{{ allowCreate ? 'Buka kasus' : 'Simpan tindakan' }}</BaseButton>
       </form>
       <section v-if="record" class="space-y-2">
-        <h2 class="font-bold">Histori tindakan investigasi</h2>
+        <h2 class="font-bold">Riwayat tindakan pemeriksaan masalah</h2>
         <WorkflowTimeline :events="record.actions.map(entry => ({ id: String(entry.case_version), title: labels[entry.action as keyof typeof labels] ?? workflowStateLabel(entry.action),
           occurredAt: entry.occurred_at, actor: shortId('USR', entry.actor_id), detail: entry.reason }))" />
       </section>

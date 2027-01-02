@@ -178,13 +178,13 @@ describe('InboundHistoryPage', () => {
       ...provenance, event_id: 'COM2', event_ref: 'COM-02', event_type: 'CHANGE', promised_date: '2026-11-13',
     }]);
     const wrapper = await openHistory();
-    expect(wrapper.text()).toContain('Tanggal kebutuhan10 Nov 2026');
+    expect(wrapper.text()).toContain('Batas waktu barang dibutuhkan10 Nov 2026');
     expect(wrapper.text()).toContain('Janji awal11 Nov 2026');
-    expect(wrapper.text()).toContain('Janji efektif13 Nov 2026');
-    expect(wrapper.text()).toContain('Perubahan janji');
-    expect(wrapper.text()).toContain('OPEN · Masih terbuka');
-    expect(wrapper.text()).toContain('Penerimaan aktif40 KG');
-    expect(wrapper.text()).toContain('Sisa sebanding60 KG');
+    expect(wrapper.text()).toContain('Janji pengiriman yang berlaku13 Nov 2026');
+    expect(wrapper.text()).toContain('Perubahan janji pengiriman');
+    expect(wrapper.text()).toContain('Masih Berjalan');
+    expect(wrapper.text()).toContain('Penerimaan yang berlaku40 KG');
+    expect(wrapper.text()).toContain('Sisa jumlah pesanan60 KG');
     expect(wrapper.text()).toContain('Diterima sebagian');
     expect(wrapper.text()).not.toContain('SHORT');
     expect(wrapper.get('a').attributes('href')).toBe('/inbound/import-receiving');
@@ -200,9 +200,9 @@ describe('InboundHistoryPage', () => {
       quantity: { ...assessment.quantity, status: 'SHORT', observed_received_quantity: '10.000000', remaining_quantity: '90.000000' },
     });
     const wrapper = await openHistory();
-    expect(wrapper.text()).toContain('FINAL · Sudah ditutup');
-    expect(wrapper.text()).toContain('SHORT · Kurang');
-    expect(wrapper.text()).toContain('Penerimaan aktif10 KG');
+    expect(wrapper.text()).toContain('Sudah Ditutup');
+    expect(wrapper.text()).toContain('Jumlah Kurang');
+    expect(wrapper.text()).toContain('Penerimaan yang berlaku10 KG');
     expect(wrapper.text()).toContain('Kedatangan fisikBelum terverifikasi');
     expect(wrapper.find('a').exists()).toBe(false);
     const rows = wrapper.findAll('tbody tr');
@@ -225,7 +225,7 @@ describe('InboundHistoryPage', () => {
     await wrapper.get('select').setValue('IN-B');
     await flushPromises();
     expect(wrapper.text()).toContain('Detail pesanan PO-42-LINE-2');
-    expect(wrapper.text()).toContain('Janji efektifTidak tersedia');
+    expect(wrapper.text()).toContain('Janji pengiriman yang berlakuTidak tersedia');
     expect(wrapper.text()).not.toContain('40 KG');
   });
 
@@ -256,7 +256,7 @@ describe('InboundHistoryPage', () => {
   it('menyediakan keadaan kosong UJI tanpa aksi mutasi', async () => {
     mockHistory([]);
     const wrapper = await openHistory();
-    expect(wrapper.text()).toContain('Data UJI');
+    expect(wrapper.text()).toContain('Data simulasi');
     expect(wrapper.text()).toContain('Belum ada data pesanan masuk untuk tanggal ini');
     expect(wrapper.find('input[type="file"]').exists()).toBe(false);
     expect(wrapper.find('select').exists()).toBe(false);

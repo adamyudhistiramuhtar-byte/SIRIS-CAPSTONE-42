@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AssessmentNote from '../../components/patterns/AssessmentNote.vue';
+import { modeLabel } from '../../shared/display/navigation';
+import { metricLabel } from '../../shared/display/management';
 import { computed, inject, onMounted, ref } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import { apiClient } from '../../shared/api/client';
@@ -44,11 +47,11 @@ const results = computed(() => {
   if (!data.value) return [];
   const { metrics } = data.value;
   return [
-    { label: 'Tepat waktu terhadap kebutuhan', value: metrics.otd_r, physical: true },
-    { label: 'Tepat waktu terhadap janji efektif', value: metrics.otd_c, physical: true },
-    { label: 'Tingkat selisih jumlah penerimaan', value: metrics.quantity_mismatch_rate },
-    { label: 'Rata-rata waktu sejak rilis pesanan', value: metrics.s_lead, physical: true },
-    { label: 'Jumlah perubahan janji', value: metrics.s_change },
+    { label: metricLabel('OTD_R'), value: metrics.otd_r, physical: true },
+    { label: metricLabel('OTD_C'), value: metrics.otd_c, physical: true },
+    { label: metricLabel('QUANTITY_MISMATCH_RATE'), value: metrics.quantity_mismatch_rate },
+    { label: metricLabel('S_LEAD'), value: metrics.s_lead, physical: true },
+    { label: metricLabel('S_CHANGE'), value: metrics.s_change },
   ];
 });
 const canTrace = computed(() => canViewPage(sessionStore.state.role, 'UC-07', sessionStore.state.mode));
@@ -101,7 +104,7 @@ async function load(page: number) {
       if (!applied.as_of && result.data.as_of) applied.as_of = result.data.as_of;
     }
   } catch (cause) {
-    if (request.current()) error.value = businessReadError(cause, 'kinerja supplier');
+    if (request.current()) error.value = businessReadError(cause, 'kinerja pemasok');
   } finally {
     if (request.current()) loading.value = false;
   }
@@ -125,18 +128,18 @@ onMounted(() => { void apply(); });
     <RouterLink v-if="sessionStore.hasPermission('supplier.metrics.read') && (sessionStore.state.role === 'PURCHASING' || sessionStore.state.role === 'MANAGEMENT')"
       :to="{ path: sessionStore.state.role === 'MANAGEMENT' ? '/management/scorecards' : '/purchasing/scorecards',
         query: { warehouse_id: sessionStore.state.activeWarehouseId, from: applied.date_from, to: applied.date_to, as_of: applied.as_of, supplier_code: applied.supplier_code } }"
-      class="font-semibold text-siris-primary underline">Buka scorecard untuk periode dan pemasok ini</RouterLink>
+      class="font-semibold text-siris-primary underline">Buka penilaian kinerja untuk periode dan pemasok ini</RouterLink>
     <p
       data-testid="metrics-filter-status"
       class="text-sm text-siris-muted"
     >
-      Gudang aktif: {{ sessionStore.activeWarehouse.value?.name ?? 'Belum dipilih' }} · Mode {{ sessionStore.state.mode }}
+      Gudang aktif: {{ sessionStore.activeWarehouse.value?.name ?? 'Belum dipilih' }} · {{ modeLabel(sessionStore.state.mode) }}
     </p>
     <form
       class="flex flex-wrap items-end gap-3 text-sm"
       @submit.prevent="apply"
     >
-      <label class="grid gap-1">Kode supplier<input
+      <label class="grid gap-1">Kode pemasok<input
         v-model="filters.supplier"
         maxlength="128"
         class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
@@ -168,7 +171,7 @@ onMounted(() => { void apply(); });
       v-if="loading"
       role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
     >
-      Memuat metrik supplier…
+      Memuat indikator pemasok…
     </p>
     <p
       v-if="error"
@@ -179,29 +182,33 @@ onMounted(() => { void apply(); });
     </p>
     <template v-if="data">
       <p class="text-sm text-siris-muted">
-        {{ data.source_status === 'UJI_FIXTURE' ? 'Fixture sintetis UJI' : 'Metrik kandidat dari data UJI tersimpan' }} · Versi {{ data.rules_version ?? data.oracle_version ?? '—' }}
+        {{ data.source_status === 'UJI_FIXTURE' ? 'Data simulasi' : 'Hasil perhitungan data simulasi' }}
         <span v-if="data.as_of"> · Evaluasi {{ formatDate(data.as_of) }} WIB</span>
         <span v-if="data.filter?.date_from || data.filter?.date_to"> · Periode {{ formatDate(data.filter.date_from) }} s.d. {{ formatDate(data.filter.date_to ?? data.as_of) }}</span>
       </p>
+      <details class="text-sm text-siris-muted">
+        <summary class="cursor-pointer">Detail Teknis</summary>
+        Versi perhitungan {{ data.rules_version ?? data.oracle_version ?? '—' }}
+      </details>
       <section
         v-if="data.population"
         class="rounded-lg bg-siris-canvas p-4 text-sm"
       >
         <h2 class="font-semibold text-siris-ink">
-          Backlog menurut tanggal kebutuhan
+          Pesanan Belum Selesai
         </h2>
-        <p>{{ data.population.backlog.open_overdue_count }} inbound terbuka melewati kebutuhan · {{ data.population.backlog.open_count }} masih terbuka dari {{ data.population.backlog.due_cohort_count }} inbound dalam cohort tanggal kebutuhan.</p>
+        <p>{{ data.population.backlog.open_overdue_count }} pesanan terlambat · {{ data.population.backlog.open_count }} masih berjalan dari {{ data.population.backlog.due_cohort_count }} pesanan dengan batas kebutuhan pada periode ini.</p>
         <p
           v-if="data.population.completion.known_in_period_count"
           class="font-medium"
         >
-          {{ data.population.completion.known_in_period_count }} penerimaan final dengan bukti kedatangan fisik dalam periode ini.
+          {{ data.population.completion.known_in_period_count }} penerimaan yang ditutup memiliki bukti kedatangan fisik pada periode ini.
         </p>
         <p
           v-if="data.population.completion.period_unknown_count"
           class="mt-1 text-siris-muted"
         >
-          {{ data.population.completion.period_unknown_count }} penerimaan final belum memiliki bukti waktu kedatangan dan dikecualikan dari metrik waktu.
+          {{ data.population.completion.period_unknown_count }} penerimaan yang ditutup belum memiliki bukti kedatangan fisik. Indikator waktu tidak mencakup penerimaan tersebut.
         </p>
         <p
           v-if="data.population.source_coverage === 'UNKNOWN'"
@@ -229,7 +236,7 @@ onMounted(() => { void apply(); });
             {{ item.physical && data.physical_delivery_status === 'UNKNOWN' ? 'Data waktu pengiriman fisik belum terverifikasi.' : businessLabel(item.value.unavailable_reason) }}
           </p>
           <p class="text-sm">
-            {{ item.value.eligible_count ?? '—' }} memenuhi syarat · {{ item.value.excluded_count }} dikecualikan
+            {{ item.value.eligible_count ?? '—' }} data dihitung · {{ item.value.excluded_count }} tidak dihitung
           </p>
           <details class="text-sm">
             <summary class="cursor-pointer font-semibold text-siris-primary">
@@ -238,14 +245,14 @@ onMounted(() => { void apply(); });
             <dl class="mt-2 space-y-1 text-siris-muted">
               <div v-if="item.value.numerator != null && item.value.denominator != null">
                 <dt class="inline">
-                  Pembilang / penyebut
+                  Jumlah yang memenuhi kriteria / jumlah yang dinilai
                 </dt><dd class="inline">
                   {{ ratio(item.value) }}
                 </dd>
               </div>
               <div v-if="item.value.population_count != null">
                 <dt class="inline">
-                  Populasi evaluasi
+                  Jumlah data yang diperiksa
                 </dt><dd class="inline">
                   {{ item.value.population_count }}
                 </dd>
@@ -266,7 +273,7 @@ onMounted(() => { void apply(); });
               </div>
               <div v-if="item.value.time_basis">
                 <dt class="inline">
-                  Basis waktu
+                  Tanggal yang digunakan dalam penilaian
                 </dt><dd class="inline">
                   {{ businessLabel(item.value.time_basis) }}
                 </dd>
@@ -275,7 +282,7 @@ onMounted(() => { void apply(); });
                 <dt class="inline">
                   Versi aturan
                 </dt><dd class="inline">
-                  {{ item.value.rules_version }}
+                  <details><summary>Detail Teknis</summary>{{ item.value.rules_version }}</details>
                 </dd>
               </div>
             </dl>
@@ -295,7 +302,7 @@ onMounted(() => { void apply(); });
       </div>
       <section class="space-y-2">
         <h2 class="font-bold text-siris-ink">
-          Pemenuhan Jumlah per Pemasok, Material, dan Satuan
+          Pemenuhan Jumlah per Pemasok, Barang, dan Satuan
         </h2>
         <p
           v-if="!data.s_fill.length"
@@ -308,7 +315,7 @@ onMounted(() => { void apply(); });
           class="overflow-x-auto rounded-lg border border-siris-border"
         >
           <table class="w-full min-w-[39rem] text-left text-sm">
-            <caption class="sr-only">Persentase dan jumlah pemenuhan per pemasok, material, dan satuan</caption>
+            <caption class="sr-only">Persentase dan jumlah pemenuhan per pemasok, barang, dan satuan</caption>
             <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
                 <th
@@ -320,7 +327,7 @@ onMounted(() => { void apply(); });
                   scope="col"
                   class="p-3 font-semibold text-siris-ink"
                 >
-                  Material
+                  Barang
                 </th><th
                   scope="col"
                   class="p-3 font-semibold text-siris-ink"
@@ -363,7 +370,7 @@ onMounted(() => { void apply(); });
                   {{ fillRatio(fill) }}
                 </td>
                 <td class="p-3">
-                  {{ fill.eligible_count ?? '—' }} memenuhi syarat · {{ fill.excluded_count }} dikecualikan
+                  {{ fill.eligible_count ?? '—' }} data dihitung · {{ fill.excluded_count }} tidak dihitung
                   <details v-if="fill.exclusions.length">
                     <summary class="cursor-pointer">
                       Alasan
@@ -385,7 +392,7 @@ onMounted(() => { void apply(); });
         class="rounded-md border border-siris-border p-3 text-sm"
       >
         <summary class="cursor-pointer font-semibold text-siris-primary">
-          Referensi inbound pada halaman ini
+          Nomor pesanan masuk pada halaman ini
         </summary>
         <ul class="mt-2 divide-y divide-siris-border">
           <li
@@ -400,13 +407,13 @@ onMounted(() => { void apply(); });
             >
               {{ compactTechnicalRefs(fact.source_ref) }}
             </RouterLink>
-            <strong v-else>{{ compactTechnicalRefs(fact.source_ref) }}</strong> · {{ businessLabel(fact.lifecycle) }} · Janji efektif {{ fact.effective_commitment ? formatDate(fact.effective_commitment.promised_date) : 'Belum tersedia' }}
+            <strong v-else>{{ compactTechnicalRefs(fact.source_ref) }}</strong> · {{ businessLabel(fact.lifecycle) }} · Janji pengiriman yang berlaku {{ fact.effective_commitment ? formatDate(fact.effective_commitment.promised_date) : 'Belum tersedia' }}
           </li>
         </ul>
       </details>
       <nav
         v-if="data.pagination && totalPages > 1"
-        aria-label="Halaman rincian supplier"
+        aria-label="Halaman rincian pemasok"
         class="flex flex-wrap items-center gap-3 text-sm"
       >
         <button
@@ -431,14 +438,12 @@ onMounted(() => { void apply(); });
         v-if="data.open_decisions?.length"
         class="text-sm text-siris-muted"
       >
-        <summary class="cursor-pointer">
-          Keputusan yang masih terbuka
-        </summary><ul class="mt-2 list-inside list-disc">
+        <summary class="cursor-pointer">Detail Teknis</summary><ul class="mt-2 list-inside list-disc">
           <li
             v-for="decision in data.open_decisions"
             :key="decision"
           >
-            {{ decision }}
+            <AssessmentNote :note="decision" />
           </li>
         </ul>
       </details>

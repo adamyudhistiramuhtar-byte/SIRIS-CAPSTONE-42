@@ -118,7 +118,7 @@ function actorLabel(event: AdministrativeAuditDto) {
                 :aria-label="'Lihat rujukan lengkap ' + shortId('REF', event.correlation_id)">{{ shortId('REF', event.correlation_id) }}</summary>
               <div class="mt-2 space-y-1 break-all text-xs">
                 <p>Rujukan {{ event.correlation_id }}</p>
-                <p v-if="event.actor_id">Rujukan pelaku {{ event.actor_id }}</p>
+                <p v-if="event.actor_id">ID pengguna {{ event.actor_id }}</p>
                 <p v-if="event.context_safe?.account_id">Rujukan akun {{ event.context_safe.account_id }}</p>
                 <p v-if="event.context_safe?.access_version !== undefined">Versi akses {{ event.context_safe.access_version }}</p>
               </div>
