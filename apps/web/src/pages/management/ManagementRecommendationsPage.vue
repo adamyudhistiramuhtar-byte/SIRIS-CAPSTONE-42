@@ -31,7 +31,7 @@ const orderByTarget = ref(false);
 function reset() { state.value = ''; caseSearch.value = ''; assigneeFilter.value = ''; orderByTarget.value = false; }
 const list = useScopedCursorList<RecommendationRow, PaginatedData<RecommendationRow>>({
   path, filters: () => ({ state: state.value || undefined, assignee_id: assigneeFilter.value.trim() || undefined, source_case_id: caseSearch.value.trim() || undefined }),
-  reset, key: (row) => row.id, error: (cause) => businessReadError(cause, 'penugasan Management'),
+  reset, key: (row) => row.id, error: (cause) => businessReadError(cause, 'penugasan Manajemen'),
   canRead: () => allowed('dashboard.operational.read') && !id.value,
 });
 function targetTime(row: RecommendationRow) {
@@ -78,7 +78,7 @@ watch(() => route.fullPath, () => { applyRoute(); if (!id.value) void list.load(
 watch(detail.data, () => { reason.value = ''; evidenceIds.value = []; });
 const directory = useScopedCursorList<ManagedAccountDto, ScopedPage<ManagedAccountDto>>({
   path: '/management/accounts', filters: () => ({ limit: 30 }), reset: () => { assignee.value = ''; }, key: (row) => row.account_id,
-  error: (cause) => businessReadError(cause, 'akun Purchasing yang terlihat'),
+  error: (cause) => businessReadError(cause, 'akun Pembelian yang terlihat'),
   canRead: () => allowed('recommendation.assign') && sessionStore.hasPermission('account.manage', 'ADMINISTRATIVE') && draft.value,
 });
 watch(draft, (value) => { if (value) void directory.load(); });
@@ -100,13 +100,13 @@ function assign() {
   if (!allowed('recommendation.assign') || !source.value.trim() || !assignee.value.trim() || !instruction.value.trim() || mutation.stale.value) return;
   void mutation.submit({ path, body: { assignee_id: assignee.value.trim(), instruction: instruction.value.trim(), due_at: toWibInstant(due.value),
     ...(sourceKind.value === 'case' ? { source_case_id: source.value.trim() } : { source_metric_ref: source.value.trim() }) },
-    confirmation: 'Tugaskan tindak lanjut kepada akun Purchasing pada gudang aktif?' });
+    confirmation: 'Tugaskan tindak lanjut kepada akun Pembelian pada gudang aktif?' });
 }
 function review(action: 'VERIFY' | 'RETURN') {
   if (!detail.data.value || !mayReview.value || !reason.value.trim() || mutation.stale.value) return;
   void mutation.submit({ path: path + '/' + detail.data.value.id + '/actions',
     body: { action, expected_version: detail.data.value.version, reason: reason.value.trim() },
-    confirmation: action === 'VERIFY' ? 'Terima dan verifikasi hasil penugasan?' : 'Kembalikan hasil kepada Purchasing untuk perbaikan?' });
+    confirmation: action === 'VERIFY' ? 'Terima dan verifikasi hasil penugasan?' : 'Kembalikan hasil kepada Pembelian untuk perbaikan?' });
 }
 </script>
 <template>
@@ -117,9 +117,9 @@ function review(action: 'VERIFY' | 'RETURN') {
         <label class="grid gap-1">Status penugasan<select v-model="state" class="rounded border border-siris-border p-2">
           <option value="">Semua status</option><option v-for="code in states" :key="code" :value="code">{{ workflowStateLabel(code) }}</option></select></label>
         <label class="grid gap-1">ID kasus sumber<input v-model.trim="caseSearch" maxlength="36" class="rounded border border-siris-border p-2"></label>
-        <label class="grid gap-1">ID akun Purchasing<input v-model.trim="assigneeFilter" maxlength="36" class="rounded border border-siris-border p-2"></label>
+        <label class="grid gap-1">ID akun Pembelian<input v-model.trim="assigneeFilter" maxlength="36" class="rounded border border-siris-border p-2"></label>
         <BaseButton type="submit" :loading="list.loading.value">Terapkan filter</BaseButton>
-        <BaseButton variant="tertiary" @click="reset(); list.load()">Reset</BaseButton>
+        <BaseButton variant="tertiary" @click="reset(); list.load()">Atur ulang</BaseButton>
       </form>
       <BaseButton v-if="allowed('recommendation.assign')" variant="secondary" @click="draft = !draft">{{ draft ? 'Tutup formulir' : 'Siapkan penugasan' }}</BaseButton>
       <div class="flex flex-wrap gap-3">
@@ -127,18 +127,18 @@ function review(action: 'VERIFY' | 'RETURN') {
         <RouterLink to="/management/reports" class="text-siris-primary underline">Lihat temuan pada laporan pemasok tersimpan</RouterLink>
       </div>
       <form v-if="draft && allowed('recommendation.assign')" class="space-y-3 rounded-xl border border-siris-border p-4" @submit.prevent="assign">
-        <h2 class="font-bold">Penugasan Tindak Lanjut untuk Purchasing</h2>
+        <h2 class="font-bold">Penugasan Tindak Lanjut untuk Pembelian</h2>
         <fieldset :disabled="mutation.pending.value || mutation.unconfirmed.value" class="grid gap-3 sm:grid-cols-2">
           <label class="grid gap-1">Jenis sumber<select v-model="sourceKind" class="rounded border p-2" @change="source = ''">
-            <option value="case">Kasus pemasok atau kerusakan</option><option value="finding">Temuan KPI dari laporan tersimpan</option></select></label>
-          <label class="grid gap-1">{{ sourceKind === 'case' ? 'ID kasus' : 'ID temuan KPI' }}
+            <option value="case">Masalah pemasok atau kerusakan</option><option value="finding">Hasil di bawah target dari laporan tersimpan</option></select></label>
+          <label class="grid gap-1">{{ sourceKind === 'case' ? 'ID kasus' : 'ID hasil di bawah target' }}
             <input v-model.trim="source" required maxlength="36" class="rounded border p-2">
           </label>
-          <label v-if="sessionStore.hasPermission('account.manage', 'ADMINISTRATIVE') && buyers.length" class="grid gap-1">Akun Purchasing aktif yang dimuat
+          <label v-if="sessionStore.hasPermission('account.manage', 'ADMINISTRATIVE') && buyers.length" class="grid gap-1">Akun Pembelian aktif yang dimuat
             <select v-model="assignee" class="rounded border p-2"><option value="">Pilih akun</option>
               <option v-for="buyer in buyers" :key="buyer.account_id" :value="buyer.account_id">{{ buyer.display_name }} · {{ buyer.username }}</option></select>
           </label>
-          <label class="grid gap-1">ID akun Purchasing terpilih<input v-model.trim="assignee" required maxlength="36" class="rounded border p-2"></label>
+          <label class="grid gap-1">ID akun Pembelian terpilih<input v-model.trim="assignee" required maxlength="36" class="rounded border p-2"></label>
           <BaseButton v-if="directory.cursor.value" variant="tertiary" :loading="directory.loading.value" @click="directory.load(true)">Muat akun berikutnya</BaseButton>
           <label class="grid gap-1">Target selesai (WIB, opsional)<input v-model="due" type="datetime-local" class="rounded border p-2"></label>
           <label class="grid gap-1 sm:col-span-2">Instruksi dan hasil yang diharapkan
@@ -146,15 +146,15 @@ function review(action: 'VERIFY' | 'RETURN') {
           </label>
         </fieldset>
         <ContentState v-if="directory.error.value" state="error" :message="directory.error.value" />
-        <p class="text-sm text-siris-muted">Server memeriksa bahwa PIC adalah akun Purchasing di gudang aktif. Target waktu mendukung pemantauan tugas yang lewat target.</p>
+        <p class="text-sm text-siris-muted">Pilih penanggung jawab dari bagian Pembelian di gudang aktif dan tetapkan batas waktu.</p>
         <BaseButton type="submit" :loading="mutation.pending.value" :disabled="mutation.stale.value || mutation.unconfirmed.value">Buat penugasan</BaseButton>
       </form>
       <ContentState v-if="list.error.value" state="error" :message="list.error.value" retry-label="Muat ulang" @retry="list.load()" />
       <ContentState v-else-if="list.loading.value && !list.data.value" state="loading" message="Memuat penugasan tindak lanjut…" />
-      <TableSection v-if="list.data.value" title="Penugasan Supplier dan Hasil yang Perlu Diperiksa" :loading="list.loading.value" :has-next="!!list.cursor.value" @next="list.load(true)">
+      <TableSection v-if="list.data.value" title="Penugasan Pemasok dan Hasil yang Perlu Diperiksa" :loading="list.loading.value" :has-next="!!list.cursor.value" @next="list.load(true)">
         <template #filters><label class="flex items-center gap-2 text-sm"><input v-model="orderByTarget" type="checkbox">
           Urutkan tugas yang dimuat menurut keterlambatan dan tenggat terdekat</label></template>
-        <template #head><tr><th scope="col" class="p-3">Instruksi dan sumber</th><th scope="col" class="p-3">PIC Purchasing</th>
+        <template #head><tr><th scope="col" class="p-3">Instruksi dan sumber</th><th scope="col" class="p-3">Penanggung jawab Pembelian</th>
           <th scope="col" class="p-3">Status dan target</th><th scope="col" class="p-3">Pembaruan</th></tr></template>
         <tr v-for="row in rowsByAttention" :key="row.id">
           <th scope="row" class="p-3"><RouterLink :to="{ path: base + '/' + row.id, query: { warehouse_id: warehouse } }" class="text-siris-primary underline">{{ row.instruction }}</RouterLink>
@@ -168,24 +168,24 @@ function review(action: 'VERIFY' | 'RETURN') {
     </template>
     <template v-else>
       <RouterLink :to="{ path: base, query: { warehouse_id: warehouse } }" class="text-siris-primary underline">Kembali ke daftar penugasan</RouterLink>
-      <ContentState v-if="detail.loading.value" state="loading" message="Memuat hasil dan histori penugasan…" />
+      <ContentState v-if="detail.loading.value" state="loading" message="Memuat hasil dan riwayat penugasan…" />
       <ContentState v-if="detail.error.value" state="error" :message="detail.error.value" />
       <p v-if="saved" role="status">{{ saved }}</p>
       <template v-if="detail.data.value">
         <section class="space-y-2 rounded-xl border border-siris-border p-4">
           <h2 class="font-bold">{{ shortId('TGS', detail.data.value.id) }} · {{ workflowStateLabel(detail.data.value.state) }}</h2>
           <p>{{ detail.data.value.instruction }}</p>
-          <p>PIC {{ shortId('USR', detail.data.value.assigned_to) }} · pemberi tugas {{ shortId('USR', detail.data.value.assigned_by) }} ·
+          <p>Penanggung jawab {{ shortId('USR', detail.data.value.assigned_to) }} · pemberi tugas {{ shortId('USR', detail.data.value.assigned_by) }} ·
             target {{ detail.data.value.due_at ? formatDateTime(detail.data.value.due_at) : 'belum dijadwalkan' }}<span v-if="detail.data.value.overdue"> · Lewat target</span></p>
           <p v-if="assignment">Ditugaskan {{ formatDateTime(assignment.occurred_at) }}.</p>
           <p>Pembaruan {{ formatDateTime(detail.data.value.updated_at) }}.</p>
           <RouterLink v-if="detail.data.value.source_case_id" :to="{ path: '/management/cases/' + detail.data.value.source_case_id, query: { warehouse_id: warehouse } }"
             class="text-siris-primary underline">Buka kasus sumber</RouterLink>
-          <p v-else-if="detail.data.value.source_metric_ref">Temuan KPI {{ shortId('TEM', detail.data.value.source_metric_ref) }}</p>
+          <p v-else-if="detail.data.value.source_metric_ref">Hasil di bawah target {{ shortId('TEM', detail.data.value.source_metric_ref) }}</p>
           <RouterLink v-if="allowed('audit.operational.read')" :to="{ path: '/audit', query: { warehouse_id: warehouse, entity_type: 'RECOMMENDATION', entity_id: detail.data.value.id } }"
-            class="ml-3 text-siris-primary underline">Lihat audit penugasan</RouterLink>
+            class="ml-3 text-siris-primary underline">Lihat riwayat tugas</RouterLink>
         </section>
-        <TableSection title="Histori Pengerjaan dan Keputusan Penugasan" :has-next="detail.data.value.actions.length > visible" @next="visible += 25">
+        <TableSection title="Riwayat Pengerjaan dan Keputusan Penugasan" :has-next="detail.data.value.actions.length > visible" @next="visible += 25">
           <template #head><tr><th scope="col" class="p-3">Tindakan dan versi</th><th scope="col" class="p-3">Waktu dan pelaku</th><th scope="col" class="p-3">Catatan hasil dan bukti</th></tr></template>
           <tr v-for="entry in detail.data.value.actions.slice(0, visible)" :key="entry.version">
             <th scope="row" class="p-3">{{ RECOMMENDATION_ACTIONS[entry.action] }} · versi {{ entry.version }}</th>
@@ -197,7 +197,7 @@ function review(action: 'VERIFY' | 'RETURN') {
         <WorkflowEvidencePanel v-if="submission && independent && allowed('recommendation.verify')" :key="detail.data.value.id" v-model="evidenceIds"
           :target="{ recommendation_id: detail.data.value.id }" :editable="false" management />
         <section v-if="mayReview" class="space-y-3 rounded-xl border border-siris-border p-4">
-          <h2 class="font-bold">Keputusan atas Hasil Purchasing</h2>
+          <h2 class="font-bold">Keputusan atas Hasil Pembelian</h2>
           <label class="grid gap-1">Alasan keputusan atau perbaikan yang diperlukan<textarea v-model.trim="reason" maxlength="500" rows="3" class="rounded border p-2" /></label>
           <div class="flex flex-wrap gap-3">
             <BaseButton :loading="mutation.pending.value" :disabled="!reason || mutation.stale.value || mutation.unconfirmed.value" @click="review('VERIFY')">Verifikasi hasil</BaseButton>

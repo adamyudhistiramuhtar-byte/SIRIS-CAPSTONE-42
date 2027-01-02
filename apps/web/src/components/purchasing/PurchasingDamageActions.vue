@@ -35,8 +35,8 @@ const returnStep = computed<'REGISTER' | 'SENT' | 'CONFIRMED' | 'CLOSED' | null>
   return props.report.available_actions.return_close ? 'CLOSED' : null;
 });
 const returnActions = {
-  REGISTER: 'Catat referensi retur resmi', SENT: 'Catat pengiriman retur',
-  CONFIRMED: 'Catat konfirmasi penerimaan dari pemasok', CLOSED: 'Tutup retur terverifikasi',
+  REGISTER: 'Catat rujukan pengembalian resmi', SENT: 'Catat pengiriman ke pemasok',
+  CONFIRMED: 'Catat konfirmasi penerimaan dari pemasok', CLOSED: 'Tutup pengembalian terverifikasi',
 } as const;
 const optionLabels: Record<DispositionOption, string> = {
   RETURN: 'Pengembalian Barang', SEPARATE_STORAGE: 'Penyimpanan Terpisah',
@@ -45,8 +45,8 @@ const optionLabels: Record<DispositionOption, string> = {
 const returnHistory = computed(() => supplierCase.data.value?.actions.filter((entry) =>
   ['RETURN_TRACK', 'VERIFY_DAMAGE', 'EXECUTE_DISPOSITION'].includes(entry.action)) ?? []);
 const historyLabels: Record<string, string> = {
-  RETURN_TRACK: 'Pencatatan atau pembaruan retur', VERIFY_DAMAGE: 'Verifikasi fisik Warehouse',
-  EXECUTE_DISPOSITION: 'Pelaksanaan fisik Warehouse',
+  RETURN_TRACK: 'Pencatatan atau pembaruan pengembalian', VERIFY_DAMAGE: 'Verifikasi fisik Gudang',
+  EXECUTE_DISPOSITION: 'Pelaksanaan fisik Gudang',
 };
 const option = ref<DispositionOption | ''>('');
 const quantity = ref('');
@@ -67,7 +67,7 @@ watch(() => props.report.id, () => { resetForm(); visible.value = 25; });
 watch(() => [props.report.version, track.value?.version, props.returns], resetForm);
 const mutation = useScopedMutation<{ state: string; version: number }>('PURCHASING', (result) => {
   const status = props.returns ? RETURN_STATES[result.state] ?? workflowStateLabel(result.state)
-    : result.state === 'AWAITING_EXECUTION' ? 'Menunggu pelaksanaan fisik Warehouse' : workflowStateLabel(result.state);
+    : result.state === 'AWAITING_EXECUTION' ? 'Menunggu pelaksanaan fisik Gudang' : workflowStateLabel(result.state);
   emit('saved', 'Tindakan tersimpan. ' + status + ' · versi ' + result.version + '.');
   resetForm();
   void props.refresh();
@@ -80,12 +80,12 @@ function submit() {
   const common = { reason: reason.value.trim(), evidence_ids: [...evidenceIds.value] };
   if (mayDecide.value) {
     if (!option.value || !confirmation.value.trim() || !quantityInRange(quantity.value, props.report.damaged_quantity)) {
-      inputError.value = 'Pilih keputusan, isi referensi konfirmasi, dan masukkan jumlah positif dalam batas jumlah rusak.';
+      inputError.value = 'Pilih keputusan, isi rujukan konfirmasi, dan masukkan jumlah positif dalam batas jumlah rusak.';
       return;
     }
     void mutation.submit({ path: path + '/dispositions', body: { ...common, expected_version: props.report.version, option: option.value,
       quantity: quantity.value, uom: props.report.uom, supplier_confirmation_ref: confirmation.value.trim(), due_at: toWibInstant(dueDate.value) },
-      confirmation: 'Simpan keputusan ' + optionLabels[option.value] + '? Warehouse akan menindaklanjuti pelaksanaan fisik.' });
+      confirmation: 'Simpan keputusan ' + optionLabels[option.value] + '? Gudang akan menindaklanjuti pelaksanaan fisik.' });
     return;
   }
   const step = returnStep.value;
@@ -96,7 +96,7 @@ function submit() {
     void mutation.submit({ path: path + '/return', body: { ...common, expected_version: props.report.version,
       decision_version: decision.value.version, occurred_at: occurredAt, erp_reference: reference.value.trim(),
       quantity: decision.value.quantity, uom: decision.value.uom },
-      confirmation: 'Catat retur yang memiliki referensi resmi ini?' });
+      confirmation: 'Catat pengembalian yang memiliki rujukan resmi ini?' });
   } else if (track.value) {
     void mutation.submit({ path: path + '/return/' + track.value.id + '/actions', body: { ...common, state: step,
       expected_version: track.value.version, occurred_at: occurredAt }, confirmation: returnActions[step] + '?' });
@@ -108,12 +108,12 @@ function submit() {
   <section class="space-y-4">
     <ContentState v-if="supplierCase.loading.value" state="loading" message="Memuat penanggung jawab dan tindakan kasus…" />
     <ContentState v-else-if="supplierCase.error.value" state="error" :message="supplierCase.error.value" retry-label="Muat ulang kasus" @retry="supplierCase.load" />
-    <p v-if="returns && track?.state === 'CONFIRMED'" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">Menunggu pelaksanaan fisik dicatat oleh Warehouse.</p>
-    <p v-if="returns && track?.state === 'AWAITING_VERIFICATION'" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">Menunggu verifikasi fisik oleh Warehouse.</p>
-    <p v-if="returns && track?.state === 'CLOSED'" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">Retur sudah ditutup pada versi {{ track.version }}.</p>
+    <p v-if="returns && track?.state === 'CONFIRMED'" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">Menunggu pelaksanaan fisik dicatat oleh Gudang.</p>
+    <p v-if="returns && track?.state === 'AWAITING_VERIFICATION'" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">Menunggu verifikasi fisik oleh Gudang.</p>
+    <p v-if="returns && track?.state === 'CLOSED'" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">Pengembalian sudah ditutup pada versi {{ track.version }}.</p>
     <p v-if="returns && decision?.option !== 'RETURN'" class="text-siris-muted">Keputusan aktif belum menetapkan pengembalian barang.</p>
     <p v-if="!returns && decision && !mayDecide" class="text-siris-muted">
-      Keputusan aktif {{ DISPOSITIONS[decision.option] }} · versi {{ decision.version }}. Pantau pelaksanaan dan hasil verifikasi pada histori laporan.
+      Keputusan aktif {{ DISPOSITIONS[decision.option] }} · versi {{ decision.version }}. Pantau pelaksanaan dan hasil verifikasi pada riwayat laporan.
     </p>
     <p v-if="supplierCase.data.value?.assignee_id" class="text-sm">
       Penanggung jawab {{ shortId('USR', supplierCase.data.value.assignee_id) }} · target {{ formatDateTime(supplierCase.data.value.due_at) }}.
@@ -123,7 +123,7 @@ function submit() {
       <WorkflowEvidencePanel :key="report.case_id" v-model="evidenceIds" :target="{ case_id: report.case_id }"
         :receipt-id="report.receipt_id" :editable="mayDecide || !!returnStep" :disabled="mutation.pending.value || mutation.unconfirmed.value || mutation.stale.value" />
       <form v-if="mayDecide || returnStep" class="space-y-3 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6" @submit.prevent="submit">
-        <h2 class="text-lg font-semibold text-siris-ink">{{ returnStep ? returnActions[returnStep] : decision ? 'Revisi keputusan disposisi' : 'Catat keputusan disposisi' }}</h2>
+        <h2 class="text-lg font-semibold text-siris-ink">{{ returnStep ? returnActions[returnStep] : decision ? 'Revisi keputusan penanganan barang' : 'Catat keputusan penanganan barang' }}</h2>
         <fieldset :disabled="mutation.pending.value || mutation.unconfirmed.value" class="grid gap-3 sm:grid-cols-2">
           <template v-if="mayDecide">
             <label class="grid gap-1 text-sm text-siris-ink">Keputusan
@@ -135,7 +135,7 @@ function submit() {
             <label class="grid gap-1 text-sm text-siris-ink">Jumlah keputusan ({{ report.uom }})
               <input v-model.trim="quantity" required inputmode="decimal" maxlength="21" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
             </label>
-            <label class="grid gap-1 text-sm text-siris-ink">Referensi konfirmasi pemasok
+            <label class="grid gap-1 text-sm text-siris-ink">Nomor atau bukti konfirmasi pemasok
               <input v-model.trim="confirmation" required maxlength="128" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
             </label>
             <label class="grid gap-1 text-sm text-siris-ink">Target tindak lanjut (WIB, opsional)
@@ -143,15 +143,15 @@ function submit() {
             </label>
           </template>
           <template v-else>
-            <label v-if="returnStep === 'REGISTER'" class="grid gap-1 text-sm text-siris-ink">Referensi resmi retur di ERP
+            <label v-if="returnStep === 'REGISTER'" class="grid gap-1 text-sm text-siris-ink">Nomor dokumen pengembalian di Erasoft
               <input v-model.trim="reference" required maxlength="128" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
             </label>
             <label class="grid gap-1 text-sm text-siris-ink">{{ returnStep === 'SENT' ? 'Waktu pengiriman' : returnStep === 'CONFIRMED' ? 'Waktu konfirmasi pemasok' : 'Waktu pencatatan tindakan' }} (WIB)
               <input v-model="date" required type="datetime-local" step="1" class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary">
             </label>
-            <p>Jumlah retur sesuai keputusan versi {{ decision?.version }} · {{ formatQuantity(decision?.quantity, decision?.uom) }}</p>
+            <p>Jumlah pengembalian sesuai keputusan versi {{ decision?.version }} · {{ formatQuantity(decision?.quantity, decision?.uom) }}</p>
           </template>
-          <label class="grid gap-1 text-sm text-siris-ink sm:col-span-2">Alasan dan catatan {{ returns ? 'retur' : 'keputusan' }}
+          <label class="grid gap-1 text-sm text-siris-ink sm:col-span-2">Alasan dan catatan {{ returns ? 'pengembalian' : 'keputusan' }}
             <textarea v-model.trim="reason" required maxlength="500" rows="3" class="w-full rounded-md border border-siris-border bg-siris-card px-3 py-2 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary" />
           </label>
         </fieldset>
@@ -162,7 +162,7 @@ function submit() {
       </form>
     </template>
 
-    <TableSection v-if="returns && decision?.option === 'RETURN' && supplierCase.data.value" title="Histori Tindakan Kasus Terkait Retur"
+    <TableSection v-if="returns && decision?.option === 'RETURN' && supplierCase.data.value" title="Riwayat Tindakan Kasus Terkait Pengembalian"
       :has-next="returnHistory.length > visible" @next="visible += 25">
       <template #head><tr><th scope="col" class="p-3">Tindakan dan versi kasus</th><th scope="col" class="p-3">Waktu dan pelaku</th>
         <th scope="col" class="p-3">Alasan dan bukti</th></tr></template>
@@ -171,9 +171,9 @@ function submit() {
         <td class="p-3">{{ formatDateTime(entry.occurred_at) }} · {{ shortId('USR', entry.actor_id) }}</td>
         <td class="p-3">{{ entry.reason ?? 'Belum tersedia' }}<span v-for="id in entry.evidence_ids" :key="id" class="block">{{ shortId('EV', id) }}</span></td>
       </tr>
-      <tr v-if="!returnHistory.length"><td colspan="3" class="p-3 text-siris-muted">Belum ada tindakan retur atau verifikasi yang diproyeksikan pada kasus ini.</td></tr>
+      <tr v-if="!returnHistory.length"><td colspan="3" class="p-3 text-siris-muted">Belum ada tindakan pengembalian atau verifikasi yang ditampilkan pada kasus ini.</td></tr>
     </TableSection>
-    <p v-if="returns && track" class="text-sm text-siris-muted">Tanggal kirim dan waktu konfirmasi per tahap belum diproyeksikan. Riwayat di atas menunjukkan waktu tindakan yang tersedia dari kasus.</p>
+    <p v-if="returns && track" class="text-sm text-siris-muted">Tanggal kirim dan waktu konfirmasi per tahap belum tersedia. Riwayat di atas menunjukkan waktu tindakan yang tersedia dari kasus.</p>
     <MutationFeedback :error="mutation.error.value" :stale="mutation.stale.value" :pending="mutation.pending.value"
       :unconfirmed="mutation.unconfirmed.value" @retry="mutation.retry" />
     <BaseButton variant="secondary" :disabled="mutation.pending.value || mutation.unconfirmed.value"

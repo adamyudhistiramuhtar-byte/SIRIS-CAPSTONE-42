@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { issueMessage } from '../../shared/display/messages';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type { CorrectionDetailDto, CorrectionSummaryDto, ReviewCorrectionRequest } from '@siris/contracts';
@@ -73,7 +74,7 @@ function cancel() {
 <template>
   <section class="space-y-4">
     <RouterLink :to="base" class="font-semibold text-siris-primary underline">Kembali ke riwayat koreksi</RouterLink>
-    <ContentState v-if="!inScope" state="forbidden" message="Referensi berasal dari gudang lain. Pilih gudang yang sesuai." />
+    <ContentState v-if="!inScope" state="forbidden" message="Rujukan berasal dari gudang lain. Pilih gudang yang sesuai." />
     <ContentState v-else-if="loading" state="loading" message="Memuat versi dan keputusan koreksi…" />
     <ContentState v-else-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load" />
     <template v-if="data">
@@ -82,22 +83,22 @@ function cancel() {
         <dl class="grid gap-3 sm:grid-cols-2">
           <div><dt class="text-siris-muted">Sumber dan baris</dt><dd>{{ data.source_reference }} · {{ shortId('BAT', data.source_batch_id) }}<span v-if="data.source_row_id"> · {{ shortId('ROW', data.source_row_id) }}</span></dd></div>
           <div><dt class="text-siris-muted">Sumber pengganti</dt><dd>{{ data.replacement_source_reference }} · {{ shortId('BAT', data.replacement_batch_id) }}</dd></div>
-          <div><dt class="text-siris-muted">Versi permintaan / revisi sumber</dt><dd>{{ data.version }} / {{ data.revision }}</dd></div>
+          <div><dt class="text-siris-muted">Versi permintaan / versi data</dt><dd>{{ data.version }} / {{ data.revision }}</dd></div>
           <div><dt class="text-siris-muted">Diajukan</dt><dd>{{ formatDateTime(data.created_at) }}</dd></div>
           <div v-if="review"><dt class="text-siris-muted">Pengaju</dt><dd>{{ shortId('USR', data.requested_by) }}</dd></div>
-          <div v-if="review && original"><dt class="text-siris-muted">Pesanan, material dan pemasok</dt>
+          <div v-if="review && original"><dt class="text-siris-muted">Pesanan, barang dan pemasok</dt>
             <dd>{{ original.source_ref ?? original.inbound_source_ref ?? 'Pesanan belum tersedia' }} · {{ original.material_code ?? 'Kode barang belum tersedia' }} ·
               {{ original.supplier_code ?? 'Pemasok belum tersedia' }}</dd></div>
           <div><dt class="text-siris-muted">Alasan pengajuan</dt><dd>{{ data.reason }}</dd></div>
-          <div><dt class="text-siris-muted">Referensi bukti sumber pengganti</dt><dd>{{ data.evidence_reference ?? 'Tidak berlaku untuk penggantian draf' }}</dd></div>
-          <div v-if="data.reviewed_at"><dt class="text-siris-muted">Keputusan Management</dt><dd>{{ formatDateTime(data.reviewed_at) }} · {{ shortId('USR', data.reviewed_by) }} · {{ data.review_reason }}</dd></div>
+          <div><dt class="text-siris-muted">Rujukan bukti sumber pengganti</dt><dd>{{ data.evidence_reference ?? 'Tidak berlaku untuk penggantian draf' }}</dd></div>
+          <div v-if="data.reviewed_at"><dt class="text-siris-muted">Keputusan Manajemen</dt><dd>{{ formatDateTime(data.reviewed_at) }} · {{ shortId('USR', data.reviewed_by) }} · {{ data.review_reason }}</dd></div>
           <div v-if="data.cancelled_at"><dt class="text-siris-muted">Pembatalan</dt><dd>{{ formatDateTime(data.cancelled_at) }} · {{ data.cancellation_reason }}</dd></div>
           <div><dt class="text-siris-muted">Waktu efektif</dt><dd>{{ formatDateTime(data.effective_at) }}</dd></div>
           <div><dt class="text-siris-muted">Perhitungan ulang</dt><dd>{{ recomputeLabel(data.recompute_status) }}<span v-if="data.recompute_failure_code"> · {{ businessLabel(data.recompute_failure_code) }}</span></dd></div>
         </dl>
         <div class="flex flex-wrap gap-3">
           <BaseButton variant="secondary" :disabled="mutation.pending.value || mutation.unconfirmed.value" @click="mutation.reloadBasis(load)">Muat ulang status</BaseButton>
-          <RouterLink v-if="sessionStore.hasPermission('audit.operational.read')" :to="{ path: '/audit', query: { batch_id: data.source_batch_id, warehouse_id: warehouse } }" class="self-center text-siris-primary underline">Telusuri batch asli</RouterLink>
+          <RouterLink v-if="sessionStore.hasPermission('audit.operational.read')" :to="{ path: '/audit', query: { batch_id: data.source_batch_id, warehouse_id: warehouse } }" class="self-center text-siris-primary underline">Telusuri unggahan asli</RouterLink>
         </div>
       </section>
       <ContentState v-if="data.recompute_status === 'PENDING' || data.recompute_status === 'FAILED'" state="stale"
@@ -110,17 +111,20 @@ function cancel() {
       </RouterLink>
       <ChangeComparison :title="review ? 'Data Sebelum Koreksi dan Usulan Perubahan' : 'Perbandingan Nilai Sumber yang Tersimpan'" :changes="changes.slice(0, visible)" />
       <BaseButton v-if="changes.length > visible" variant="secondary" @click="visible += 100">Tampilkan perubahan berikutnya</BaseButton>
-      <TableSection v-if="data.preview_issues.length" title="Catatan Validasi Sumber Pengganti">
+      <TableSection v-if="data.preview_issues.length" title="Catatan Pemeriksaan data Sumber Pengganti">
         <template #head><tr><th scope="col" class="p-3">Baris</th><th scope="col" class="p-3">Catatan</th></tr></template>
         <tr v-for="issue in data.preview_issues.slice(0, visible)" :key="issue.id">
-          <td class="p-3">{{ issue.row_numbers.join(', ') || 'Tingkat berkas' }}</td><td class="p-3">{{ issue.message }}</td>
+          <td class="p-3">{{ issue.row_numbers.join(', ') || 'Tingkat berkas' }}</td><td class="p-3">{{ issueMessage(issue.status === 'UOM_MISMATCH' ? issue.status : issue.code, issue.status) }}
+              <details class="mt-1 text-xs"><summary class="cursor-pointer">Detail Teknis</summary>
+                {{ issue.code }} · {{ issue.field }} · {{ issue.message }} {{ issue.resolution }}
+              </details></td>
         </tr>
       </TableSection>
       <BaseButton v-if="data.preview_issues.length > visible" variant="secondary" @click="visible += 100">Tampilkan catatan berikutnya</BaseButton>
       <section v-if="mayReview" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4">
         <h2 class="font-bold">Keputusan Verifikasi Independen</h2>
-        <p v-if="!data.actions.approve.allowed" class="text-siris-muted">Persetujuan belum tersedia. Periksa status dan masa berlaku preview, atau kembalikan melalui penolakan beralasan.</p>
-        <p class="text-sm">Preview berlaku hingga {{ formatDateTime(data.preview_expires_at) }}. Persetujuan memeriksa ulang basis dan mencatat versi efektif bila lolos.</p>
+        <p v-if="!data.actions.approve.allowed" class="text-siris-muted">Persetujuan belum tersedia. Periksa status dan masa berlaku pratinjau, atau kembalikan melalui penolakan beralasan.</p>
+        <p class="text-sm">Pratinjau berlaku hingga {{ formatDateTime(data.preview_expires_at) }}. Persetujuan memeriksa ulang dasar dan mencatat versi efektif bila lolos.</p>
         <label v-if="data.actions.approve.allowed && data.preview_warning_count" class="flex gap-2">
           <input v-model="reviewedWarnings" type="checkbox" :disabled="mutation.pending.value || mutation.unconfirmed.value">
           Saya telah memeriksa {{ data.preview_warning_count }} peringatan dari sumber pengganti.

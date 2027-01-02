@@ -90,8 +90,8 @@ describe('Beranda', () => {
     sessionStore.setRole('WAREHOUSE');
     const wrapper = mountHome();
     await flushPromises();
-    expect(wrapper.text()).toContain('Penerimaan final dengan penyimpangan2');
-    expect(wrapper.text()).toContain('Snapshot belum tersedia');
+    expect(wrapper.text()).toContain('Pesanan ditutup dengan masalah penerimaan2');
+    expect(wrapper.text()).toContain('Data stok sistem belum tersedia');
     expect(wrapper.text()).not.toContain('0%');
     expect(wrapper.findAll('a').find((link) => link.text() === 'Tinjau pemantauan penerimaan')?.attributes('href')).toContain('as_of=2026-12-12');
     wrapper.unmount();
@@ -115,7 +115,7 @@ describe('Beranda', () => {
     expect(previous?.aborted).toBe(true);
     expect(get).toHaveBeenCalledWith('/dashboard', expect.objectContaining({ params: expect.objectContaining({ warehouse_id: other.id }) }));
     expect(wrapper.text()).toContain('Pesanan pada periode ini0');
-    expect(wrapper.text()).not.toContain('Penerimaan final dengan penyimpangan2');
+    expect(wrapper.text()).not.toContain('Pesanan ditutup dengan masalah penerimaan2');
     wrapper.unmount();
   });
 });

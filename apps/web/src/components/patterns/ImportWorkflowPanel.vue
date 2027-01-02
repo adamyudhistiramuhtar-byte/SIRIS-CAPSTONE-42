@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { fieldLabel, fieldValue, importKinds } from '../../shared/display/imports';
+import { apiMessage, issueMessage, recoveryMessage } from '../../shared/display/messages';
+import { toWibInstant } from '../../shared/display/warehouse';
+import { modeLabel } from '../../shared/display/navigation';
 import { computed, onMounted, onScopeDispose, ref, toRaw, watch } from 'vue';
 import deliveryExamples from '../../../../../database/fixtures/uji/delivery.team-uji.json';
 import { useRoute } from 'vue-router';
@@ -127,22 +131,27 @@ const periods = ref<StockPeriod[]>([]);
 const nextPeriod = ref<string | null>(null);
 const periodsLoading = ref(false);
 const periodsError = ref('');
+const effectiveAt = computed(() => {
+  const instant = toWibInstant(inputs.value.at.trim());
+  if (!instant || !Number.isFinite(Date.parse(instant))) return null;
+  return new Date(instant).toISOString().replace('.000Z', 'Z');
+});
 const tabularMetadataError = computed(() => {
   if (!tabular.value) return '';
   const { sourceReference, cutoffId, scenario, population, at, revision, supersedesRevision, stockRevision, plannedMaterials } = inputs.value;
-  if (!sourceReference.trim()) return 'Isi referensi sumber.';
+  if (!sourceReference.trim()) return 'Isi nomor atau rujukan berkas asal.';
   if (!inventoryKind.value) return '';
   if (!cutoffId) return 'Pilih periode stok.';
   const basisFields = [scenario, population, at, revision, ...(props.kind === 'COUNT' ? [stockRevision] : [])];
   if (!basisFields.some((value) => value.trim()) && !plannedMaterials.trim() && !supersedesRevision.trim()) return '';
-  if (!basisFields.every((value) => value.trim())) return 'Lengkapi semua kolom deklarasi basis pembandingan.';
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(at.trim())) return 'Gunakan UTC untuk waktu efektif, misalnya 2026-12-12T07:00:00Z.';
+  if (!basisFields.every((value) => value.trim())) return 'Lengkapi pengaturan pencocokan stok agar kedua berkas dapat dibandingkan.';
+  if (!effectiveAt.value) return 'Isi tanggal dan jam data berlaku dalam WIB.';
   return '';
 });
 const sourceMetadata = computed<FixtureMetadata | null>(() => {
   if (!tabular.value) return fixtureMetadata.value;
   if (!file.value || tabularMetadataError.value) return null;
-  const { sourceReference, cutoffId, scenario, population, at, revision, supersedesRevision, stockRevision, plannedMaterials } = inputs.value;
+  const { sourceReference, cutoffId, scenario, population, revision, supersedesRevision, stockRevision, plannedMaterials } = inputs.value;
   const planned = [...new Set(plannedMaterials.split(/[,\n]/).map((code) => code.trim()).filter(Boolean))];
   return {
     source_name: file.value.name,
@@ -151,7 +160,7 @@ const sourceMetadata = computed<FixtureMetadata | null>(() => {
     ...(inventoryKind.value ? { cutoff_id: cutoffId.trim() } : {}),
     ...(inventoryKind.value && scenario.trim() ? { inventory_basis: {
       type: 'UJI_ALIGNED_ON_HAND', scenario_ref: scenario.trim(), population_ref: population.trim(),
-      effective_at: at.trim(), revision: revision.trim(),
+      effective_at: effectiveAt.value!, revision: revision.trim(),
       ...(supersedesRevision.trim() ? { supersedes_revision: supersedesRevision.trim() } : {}),
       ...(props.kind === 'COUNT' ? { stock_revision: stockRevision.trim(), ...(planned.length ? { planned_material_codes: planned } : {}) } : {}),
     } } : {}),
@@ -163,22 +172,22 @@ let recoveryKey = '';
 const issueLimit = ref(30);
 
 function previewStateLabel(state: string | null): string {
-  if (state === 'VALID') return 'Valid';
+  if (state === 'VALID') return 'Data lolos pemeriksaan';
   if (state === 'INVALID') return 'Perlu diperbaiki';
-  return 'Belum divalidasi';
+  return 'Belum diperiksa';
 }
 
 function readinessLabel(value: string | null): string {
   if (!value) return '—';
   if (value === 'SOURCE REQUIRED' || value === 'SOURCE_REQUIRED') return 'Sumber data belum tersedia';
   if (value === 'RECORDED') return 'Tercatat';
-  return value;
+  return 'Belum diketahui';
 }
 
 function issueSeverityLabel(severity: string): string {
-  if (severity === 'ERROR') return 'Error';
+  if (severity === 'ERROR') return 'Kesalahan';
   if (severity === 'WARNING') return 'Peringatan';
-  return severity;
+  return 'Catatan pemeriksaan';
 }
 const ucForKind: Record<ImportKind, 'UC-01' | 'UC-02' | 'UC-03' | 'UC-09' | 'UC-10'> = {
   EXPECTED: 'UC-01',
@@ -355,15 +364,15 @@ function resetResult() {
 
 async function parseFixtureFile(file: File): Promise<FixtureMetadata> {
   const parsed: unknown = JSON.parse(await file.text());
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Bentuk fixture tidak valid.');
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Susunan berkas contoh tidak sesuai. Periksa panduan format berkas.');
   const metadata = (parsed as { metadata?: unknown }).metadata;
-  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('Metadata fixture tidak tersedia.');
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('Informasi berkas contoh belum lengkap.');
   const candidate = metadata as FixtureMetadata;
   if (candidate.kind !== props.kind || candidate.mode !== 'UJI' || candidate.contract_version !== 'proposed-0.1' || !candidate.source_name || !candidate.source_reference) {
-    throw new Error(`Pilih fixture ${props.kind} UJI proposed-0.1 yang didukung.`);
+    throw new Error(`Pilih berkas simulasi untuk ${importKinds[props.kind]} sesuai panduan format berkas.`);
   }
   if (['STOCK', 'COUNT'].includes(props.kind) && !candidate.cutoff_id) {
-    throw new Error('Fixture STOCK/COUNT harus mencantumkan cutoff UJI sesuai kontrak.');
+    throw new Error('Cantumkan waktu acuan stok pada berkas stok sistem dan hasil hitung fisik.');
   }
   return candidate;
 }
@@ -385,24 +394,17 @@ function onFileSelected(selectedFile: File | null) {
     .catch((error: unknown) => {
       if (file.value !== selectedFile) return;
       file.value = null;
-      const message = error instanceof Error ? error.message : 'Fixture JSON tidak dapat dibaca.';
+      const message = error instanceof SyntaxError ? 'Susunan JSON tidak sesuai. Periksa kembali isi berkas.'
+        : error instanceof Error && error.name === 'Error' ? error.message : 'Berkas contoh JSON tidak dapat dibaca.';
       errorMessage.value = message;
       fileError.value = message;
     });
 }
 
 function requestError(error: unknown): string {
-  if (error instanceof ApiClientError) {
-    if (error.outcome === 'unknown') return 'Hasil operasi belum diketahui. Periksa status sebelum meneruskan proses.';
-    if (error.statusCode === 401) return 'Sesi berakhir. Masuk kembali sebelum melanjutkan.';
-    if (error.statusCode === 403) return 'Akses ditolak untuk peran atau gudang pada sesi ini.';
-    if (error.statusCode === 404) return 'Batch tidak ditemukan atau bukan milik sesi ini.';
-    if (error.code === 'BATCH_STATE_INVALID') return 'Batch tidak dapat diproses pada status saat ini.';
-    if (['PREVIEW_STALE', 'PREVIEW_CHANGED', 'PREVIEW_EXPIRED'].includes(error.code)) return 'Preview berubah atau kedaluwarsa. Jalankan validasi ulang jika batch masih tersedia.';
-    return `${compactTechnicalRefs(error.message)} (kode ${error.code})`;
-  }
-  return 'Permintaan gagal. Periksa koneksi ke backend UJI.';
+  return apiMessage(error);
 }
+
 
 async function stageFixture() {
   if (!correctionScopeMatches.value) return;
@@ -448,10 +450,10 @@ async function stageFixture() {
   } catch (error) {
     if (!request.current()) return;
     errorMessage.value = error instanceof ApiClientError && error.statusCode === 409 && error.code === 'IDEMPOTENCY_CONFLICT'
-      ? 'Idempotency conflict: key ini sudah dipakai untuk payload berbeda pada upaya upload yang sama.'
+      ? 'Permintaan berbeda dari proses sebelumnya. Periksa data sebelum mencoba kembali.'
       : requestError(error);
     unknownPreparation.value = error instanceof ApiClientError && error.outcome === 'unknown';
-    if (unknownPreparation.value) errorMessage.value = 'Hasil staging belum diketahui. Coba ulang unggahan yang sama untuk memakai kunci permintaan sebelumnya.';
+    if (unknownPreparation.value) errorMessage.value = 'Hasil unggahan belum diketahui. Periksa riwayat sebelum mengulangi unggahan yang sama.';
     pushToast({ variant: 'error', title: 'Unggahan gagal', message: errorMessage.value });
   } finally {
     if (request.current()) {
@@ -463,7 +465,7 @@ async function stageFixture() {
 
 function storePreview(result: PersistedPreview, expectedBatch: string) {
   if (result.batch_id !== expectedBatch || !Array.isArray(result.normalized_rows) || !Array.isArray(result.issues)) {
-    throw new Error('Preview tidak sesuai dengan batch yang dipilih.');
+    throw new Error('Pratinjau tidak sesuai dengan unggahan yang dipilih.');
   }
   preview.value = result;
   issueLimit.value = 30;
@@ -471,7 +473,7 @@ function storePreview(result: PersistedPreview, expectedBatch: string) {
   recoveryKey = '';
   batch.value = batch.value ? { ...batch.value, status: result.status === 'VALID' ? 'PREVIEW_READY' : 'INVALID' } : null;
   if (!result.preview_revision_id || !result.warning_set_hash) {
-    errorMessage.value = 'Preview berasal dari kontrak lama. Jalankan validasi ulang sebelum commit.';
+    errorMessage.value = 'Format data telah berubah. Periksa ulang sebelum menyimpan.';
   }
 }
 
@@ -494,7 +496,7 @@ async function validateAndReadPreview() {
     const response = await apiClient.get<PersistedPreview>(`${path}/preview`, options);
     if (!request.current()) return;
     storePreview(response.data, batchId);
-    if (!errorMessage.value) successMessage.value = 'Hasil preview dibaca kembali dari penyimpanan PostgreSQL UJI.';
+    if (!errorMessage.value) successMessage.value = 'Hasil pemeriksaan berhasil dimuat kembali.';
   } catch (error) {
     if (request.current()) errorMessage.value = requestError(error);
   } finally {
@@ -520,7 +522,7 @@ async function openStagedBatch(item: ImportHistoryItem) {
     source_reference: item.source_reference,
     row_count: item.row_count,
   };
-  successMessage.value = `Melanjutkan batch ${shortId('BAT', item.batch_id)} (${item.row_count} baris).`;
+  successMessage.value = `Melanjutkan unggahan ${shortId('BAT', item.batch_id)} (${item.row_count} baris).`;
   if (!item.preview_state) return;
   const request = scoped.start('mutation');
   isLoading.value = true;
@@ -532,7 +534,7 @@ async function openStagedBatch(item: ImportHistoryItem) {
     );
     if (!request.current()) return;
     storePreview(response.data, item.batch_id);
-    if (!errorMessage.value) successMessage.value = `Preview tersimpan batch ${shortId('BAT', item.batch_id)} dibaca kembali.`;
+    if (!errorMessage.value) successMessage.value = `Hasil pemeriksaan data unggahan ${shortId('BAT', item.batch_id)} dibaca kembali.`;
   } catch (error) {
     if (request.current()) errorMessage.value = requestError(error);
   } finally {
@@ -555,21 +557,21 @@ async function commitBatch() {
   successMessage.value = '';
   try {
     if (currentPreview.warning_count > 0 && !(await askForConfirmation({
-      title: 'Simpan data UJI?',
-      message: `Pratinjau memiliki ${currentPreview.warning_count} peringatan. Simpan data dari berkas UJI ${shortId('BAT', currentBatch.batch_id)}?`,
-      confirmLabel: 'Commit batch',
+      title: 'Simpan data simulasi?',
+      message: `Pratinjau memiliki ${currentPreview.warning_count} peringatan. Simpan data dari berkas simulasi ${shortId('BAT', currentBatch.batch_id)}?`,
+      confirmLabel: 'Simpan Unggahan',
       cancelLabel: 'Periksa lagi',
     }))) return;
     if (!request.current() || preview.value !== currentPreview) return;
     if (!unknownCommit.value && Date.parse(currentPreview.preview_expires_at) <= Date.now()) {
       preview.value = null;
-      errorMessage.value = 'Preview kedaluwarsa. Jalankan validasi ulang.';
+      errorMessage.value = 'Pratinjau kedaluwarsa. Jalankan periksa ulang.';
       return;
     }
     if (commitSubmission?.revision !== revision) {
       const key = generateIdempotencyKey();
       if (!key) {
-        errorMessage.value = 'Kunci permintaan aman tidak tersedia.';
+        errorMessage.value = 'Gunakan koneksi aman, lalu muat ulang halaman untuk melanjutkan.';
         return;
       }
       commitSubmission = { revision, key };
@@ -585,8 +587,8 @@ async function commitBatch() {
     if (!request.current()) return;
     unknownCommit.value = false;
     batch.value = { ...currentBatch, status: response.data.state };
-    successMessage.value = `Data UJI tersimpan · ${response.data.committed_count} baris · ${shortId('BAT', response.data.batch_id)}.`;
-    pushToast({ variant: 'success', title: 'Data impor tersimpan', message: `${response.data.committed_count} baris tersimpan di UJI.` });
+    successMessage.value = `Data simulasi tersimpan · ${response.data.committed_count} baris · ${shortId('BAT', response.data.batch_id)}.`;
+    pushToast({ variant: 'success', title: 'Data berhasil disimpan', message: `${response.data.committed_count} baris tersimpan di simulasi.` });
     void loadHistory();
   } catch (error) {
     if (!request.current()) return;
@@ -596,7 +598,7 @@ async function commitBatch() {
       commitSubmission = null;
     }
     errorMessage.value = error instanceof ApiClientError && error.outcome === 'unknown'
-      ? 'Hasil commit belum diketahui. Jika mencoba lagi, permintaan ini akan menggunakan kunci yang sama.'
+      ? 'Hasil penyimpanan belum diketahui. Periksa status sebelum mencoba kembali.'
       : requestError(error);
   } finally {
     if (request.current()) {
@@ -616,9 +618,9 @@ async function cancelBatch() {
   successMessage.value = '';
   try {
     const approved = await askForConfirmation({
-      title: 'Batalkan batch UJI?',
-      message: `Batch UJI ${shortId('BAT', currentBatch.batch_id)} akan dibatalkan. Preview batch ini tidak dapat digunakan lagi.`,
-      confirmLabel: 'Batalkan batch',
+      title: 'Batalkan unggahan simulasi?',
+      message: `Unggahan simulasi ${shortId('BAT', currentBatch.batch_id)} akan dibatalkan. Pratinjau unggahan ini tidak dapat digunakan lagi.`,
+      confirmLabel: 'Batalkan unggahan',
       cancelLabel: 'Pertahankan',
       variant: 'danger',
     });
@@ -631,8 +633,8 @@ async function cancelBatch() {
     if (!request.current()) return;
     batch.value = { ...currentBatch, status: response.data.state };
     preview.value = null;
-    successMessage.value = 'Batch UJI dibatalkan. Staging tidak dapat divalidasi atau dibaca sebagai preview.';
-    pushToast({ variant: 'warning', title: 'Batch UJI dibatalkan', message: 'Staging tidak dapat divalidasi atau dibaca sebagai preview.' });
+    successMessage.value = 'Unggahan simulasi dibatalkan. Penyimpanan sementara tidak dapat diperiksa atau dibaca sebagai pratinjau.';
+    pushToast({ variant: 'warning', title: 'Unggahan simulasi dibatalkan', message: 'Penyimpanan sementara tidak dapat diperiksa atau dibaca sebagai pratinjau.' });
     void loadHistory();
   } catch (error) {
     if (request.current()) errorMessage.value = requestError(error);
@@ -663,8 +665,8 @@ async function checkRecovery() {
       preview.value = null;
       unknownCommit.value = false;
       successMessage.value = data.outcome === 'COMMITTED'
-        ? 'Pemeriksaan status mengonfirmasi bahwa batch tercatat COMMITTED.'
-        : 'Pemeriksaan status mengonfirmasi bahwa batch sudah dibatalkan.';
+        ? 'Data sudah tersimpan.'
+        : 'Unggahan sudah dibatalkan.';
       void loadHistory();
     } else if (data.allowed_actions.includes('REVALIDATE') && !unknownCommit.value) {
       preview.value = null;
@@ -687,7 +689,7 @@ async function revalidate() {
   try {
     if (!recoveryKey) recoveryKey = generateIdempotencyKey();
     if (!recoveryKey) {
-      errorMessage.value = 'Kunci permintaan aman tidak tersedia.';
+      errorMessage.value = 'Gunakan koneksi aman, lalu muat ulang halaman untuk melanjutkan.';
       return;
     }
     const { data } = await apiClient.post<{ performed: boolean; preview?: PersistedPreview; reason: string }>(
@@ -699,8 +701,8 @@ async function revalidate() {
     if (data.performed && data.preview) {
       commitSubmission = null;
       storePreview(data.preview, batchId);
-      if (!errorMessage.value) successMessage.value = 'Preview baru tersedia. Tinjau hasil dan konfirmasi peringatannya sebelum commit.';
-    } else errorMessage.value = data.reason;
+      if (!errorMessage.value) successMessage.value = 'Pratinjau baru tersedia. Tinjau hasil dan konfirmasi peringatannya sebelum menyimpan.';
+    } else errorMessage.value = recoveryMessage(recovery.value?.outcome ?? 'UNKNOWN', recovery.value?.allowed_actions ?? []);
   } catch (error) {
     if (request.current()) errorMessage.value = requestError(error);
   } finally {
@@ -734,31 +736,26 @@ async function loadHistory() {
   }
 }
 
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return 'Tidak tersedia';
-  return compactTechnicalRefs(typeof value === 'object' ? JSON.stringify(value) : String(value));
-}
-
 const kindCopy: Record<ImportKind, { title: string; description: string }> = {
   EXPECTED: {
-    title: 'Unggah referensi pesanan masuk',
-    description: 'Berkas EXPECTED berisi referensi pesanan masuk dari Erasoft untuk dipakai sebagai dasar penerimaan.',
+    title: 'Unggah Rencana Pesanan',
+    description: 'Unggah pesanan dari Erasoft sebagai acuan untuk memeriksa penerimaan barang.',
   },
   COMMITMENT: {
-    title: 'Unggah jadwal kedatangan supplier',
-    description: 'Gunakan INITIAL untuk janji pertama dan CHANGE untuk perubahan jadwal pemasok.',
+    title: 'Unggah Jadwal Pemasok',
+    description: 'Catat janji pertama pemasok dan setiap perubahan jadwal pengiriman.',
   },
   RECEIVING: {
-    title: 'Unggah penerimaan barang',
-    description: 'Berkas RECEIVING berisi data penerimaan barang fisik dari gudang.',
+    title: 'Unggah Penerimaan Barang',
+    description: 'Catat jumlah barang yang tiba dan waktu penerimaan di gudang.',
   },
   STOCK: {
-    title: 'Unggah saldo stok',
-    description: 'Berkas STOCK berisi snapshot saldo akhir stok (QTY AKHIR) gudang pada cutoff yang sama.',
+    title: 'Unggah Data Stok Sistem',
+    description: 'Gunakan saldo akhir dari sistem untuk satu waktu acuan stok.',
   },
   COUNT: {
-    title: 'Unggah hasil stok opname',
-    description: 'Berkas COUNT berisi hasil stok opname fisik gudang pada cutoff yang sama.',
+    title: 'Unggah Hasil Hitung Fisik',
+    description: 'Gunakan hasil hitung fisik dengan waktu acuan yang sama seperti data stok sistem.',
   },
 };
 const exampleDownload = computed(() => {
@@ -784,7 +781,7 @@ useAutoRefresh(() => loadHistory());
     :aria-busy="isLoading"
   >
     <p v-if="correctionImport" role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">
-      {{ correctionScopeMatches ? 'Mode pengganti koreksi. Validasi berkas, lalu kembali ke pengajuan koreksi.' : 'Pengajuan ini berasal dari gudang lain. Pilih gudang asal sebelum melanjutkan.' }}
+      {{ correctionScopeMatches ? 'Periksa berkas pengganti, lalu kembali ke pengajuan koreksi.' : 'Pengajuan ini berasal dari gudang lain. Pilih gudang asal sebelum melanjutkan.' }}
     </p>
     <template v-if="correctionScopeMatches">
     <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
@@ -799,7 +796,7 @@ useAutoRefresh(() => loadHistory());
 
       <div v-if="exampleDownload && !correctionImport && !batch" class="flex flex-wrap items-center gap-2 text-sm">
         <a :href="exampleDownload" :download="`uji-${props.kind.toLowerCase()}.csv`" class="font-semibold text-siris-primary underline">
-          Unduh contoh CSV UJI
+          Unduh contoh CSV simulasi
         </a>
         <span class="text-siris-muted">Urutan simulasi 1–4 Februari 2026 · Pesanan → Jadwal → Penerimaan</span>
       </div>
@@ -808,34 +805,35 @@ useAutoRefresh(() => loadHistory());
         :model-value="file"
         label="Berkas sumber"
         accept=".json,.csv,.xlsx"
-        format-note="CSV UTF-8, lembar pertama XLSX, atau JSON UJI."
+        format-note="CSV UTF-8, lembar pertama XLSX, atau JSON simulasi."
         :error="fileError"
         :disabled="isLoading || unknownPreparation || unknownCommit"
         @update:model-value="onFileSelected"
       />
 
       <p class="text-sm text-siris-muted">
-        {{ props.kind }} · {{ warehouse?.name ?? 'Gudang belum dipilih' }} · Mode UJI
+        {{ importKinds[props.kind] }} · {{ warehouse?.name ?? 'Gudang belum dipilih' }} · Data simulasi
       </p>
       <details class="rounded-md border border-siris-border p-3 text-sm">
         <summary class="cursor-pointer font-semibold">
-          Kolom wajib CSV dan XLSX
+          Panduan Format Berkas
         </summary>
         <p class="mt-2 break-words">
-          {{ requiredColumns[props.kind] }}
+          Kolom wajib CSV dan XLSX · {{ requiredColumns[props.kind] }}
         </p>
         <p v-if="['EXPECTED', 'COMMITMENT', 'RECEIVING'].includes(props.kind)">
-          Simpan tanggal sebagai teks YYYY-MM-DD. Waktu event memakai ISO 8601 dengan zona waktu, misalnya 2026-10-21T11:00:00+07:00.
+          Simpan tanggal sebagai teks YYYY-MM-DD. Waktu kejadian memakai ISO 8601 dengan zona waktu, misalnya 2026-10-21T11:00:00+07:00.
         </p>
+        <p v-if="props.kind === 'COMMITMENT'">Gunakan INITIAL untuk janji pertama dan CHANGE untuk perubahan jadwal.</p>
         <p v-if="props.kind === 'RECEIVING'">
           Isi physical_delivery_ref dengan referensi bukti jika received_at mencatat kedatangan fisik terakhir.
-          Gunakan hanya pada penerimaan final dengan jumlah positif. Kosongkan untuk penutupan administratif.
+          Gunakan hanya saat pesanan ditutup dengan jumlah positif. Kosongkan jika hanya mencatat penutupan pesanan tanpa kedatangan fisik.
         </p>
         <p v-if="props.kind === 'STOCK'">
           QTY TERSEDIA opsional dan dicatat terpisah dari saldo sistem.
         </p>
         <p v-if="props.kind === 'COUNT'">
-          Kosongkan physical_quantity jika material belum dihitung. Nol berarti sudah dihitung.
+          Kosongkan physical_quantity jika barang belum dihitung. Nol berarti sudah dihitung.
         </p>
       </details>
       <fieldset
@@ -844,10 +842,10 @@ useAutoRefresh(() => loadHistory());
         class="grid gap-3 rounded-md border border-siris-border p-3 text-sm sm:grid-cols-2"
       >
         <legend class="px-1 font-semibold">
-          Metadata sumber
+          Informasi berkas
         </legend>
         <label class="grid gap-1">
-          Referensi sumber (wajib)
+          Nomor atau rujukan berkas asal (wajib)
           <input
             v-model="inputs.sourceReference"
             maxlength="128"
@@ -908,30 +906,30 @@ useAutoRefresh(() => loadHistory());
             Pengaturan pencocokan stok
           </summary>
           <p class="my-2 text-siris-muted">
-            Isi bagian ini jika saldo stok dan hasil opname akan dibandingkan.
+            Isi bagian ini jika saldo stok dan hasil hitung fisik akan dibandingkan.
           </p>
           <div class="grid gap-3 sm:grid-cols-2">
-            <label class="grid gap-1">Referensi skenario<input
+            <label class="grid gap-1">Kode kelompok pembandingan<input
               v-model="inputs.scenario"
               maxlength="128"
               class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
-            <label class="grid gap-1">Referensi populasi<input
+            <label class="grid gap-1">Kode daftar barang yang dihitung<input
               v-model="inputs.population"
               maxlength="128"
               class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
-            <label class="grid gap-1">Waktu efektif UTC<input
+            <label class="grid gap-1">Tanggal dan Jam Data Berlaku (WIB)<input
               v-model="inputs.at"
-              placeholder="2026-12-12T07:00:00Z"
+              type="datetime-local" step="1"
               class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
-            <label class="grid gap-1">Revisi sumber<input
+            <label class="grid gap-1">Versi data<input
               v-model="inputs.revision"
               maxlength="128"
               class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             ></label>
-            <label v-if="warehouseCorrection" class="grid gap-1">Revisi lama yang digantikan (untuk koreksi)<input
+            <label v-if="warehouseCorrection" class="grid gap-1">Versi data sebelumnya (untuk koreksi)<input
               v-model="inputs.supersedesRevision"
               maxlength="128"
               class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
@@ -939,7 +937,7 @@ useAutoRefresh(() => loadHistory());
             <label
               v-if="props.kind === 'COUNT'"
               class="grid gap-1"
-            >Revisi saldo stok<input
+            >Versi data stok sistem<input
               v-model="inputs.stockRevision"
               maxlength="128"
               class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
@@ -948,7 +946,7 @@ useAutoRefresh(() => loadHistory());
               v-if="props.kind === 'COUNT'"
               class="grid gap-1 sm:col-span-2"
             >
-              Kode material dalam populasi hitung (opsional, pisahkan dengan koma atau baris baru)
+              Kode barang dalam daftar barang yang dihitung (opsional, pisahkan dengan koma atau baris baru)
               <textarea
                 v-model="inputs.plannedMaterials"
                 rows="2"
@@ -1003,21 +1001,17 @@ useAutoRefresh(() => loadHistory());
         </div>
         <div>
           <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
-            Referensi sumber
+            Nomor atau rujukan berkas asal
           </dt>
           <dd class="mt-1 font-medium text-siris-ink">
             {{ compactTechnicalRefs(sourceMetadata.source_reference ?? '') }}
           </dd>
         </div>
-        <div>
-          <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
-            Kontrak
-          </dt>
-          <dd class="mt-1 font-medium text-siris-ink">
-            {{ sourceMetadata.contract_version }}
-          </dd>
-        </div>
       </dl>
+      <details v-if="sourceMetadata" class="break-all text-sm text-siris-muted">
+        <summary class="cursor-pointer">Detail Teknis</summary>
+        Versi format data {{ sourceMetadata.contract_version }}
+      </details>
     </section>
 
     <section
@@ -1028,7 +1022,7 @@ useAutoRefresh(() => loadHistory());
         v-if="unknownCommit"
         role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-warning bg-siris-warning-bg px-4 py-3 text-sm text-siris-ink"
       >
-        Hasil commit belum diketahui. Periksa status sebelum mengganti batch atau memvalidasi ulang.
+        Periksa status penyimpanan sebelum mengganti atau memeriksa ulang unggahan.
       </p>
       <button
         type="button"
@@ -1036,13 +1030,13 @@ useAutoRefresh(() => loadHistory());
         :disabled="isLoading"
         @click="checkRecovery"
       >
-        Periksa status batch
+        Periksa status unggahan
       </button>
       <p
         v-if="recovery"
         role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
       >
-        {{ recovery.reason }}
+        {{ recoveryMessage(recovery.outcome, recovery.allowed_actions) }}
       </p>
       <button
         v-if="recovery?.allowed_actions.includes('REVALIDATE') && !unknownCommit"
@@ -1051,7 +1045,7 @@ useAutoRefresh(() => loadHistory());
         :disabled="isLoading"
         @click="revalidate"
       >
-        Validasi ulang melalui pemulihan
+        Periksa ulang unggahan
       </button>
     </section>
 
@@ -1081,7 +1075,7 @@ useAutoRefresh(() => loadHistory());
       role="alert"
       class="rounded-md border border-siris-border border-l-4 border-l-siris-warning bg-siris-warning-bg px-4 py-3 text-sm text-siris-ink"
     >
-      Periksa riwayat atau coba ulang unggah yang sama. Berkas, metadata, dan kuncinya tetap dipertahankan.
+      Periksa riwayat atau ulangi unggahan yang sama. Berkas dan informasi unggahan tetap tersedia.
     </div>
 
     <section
@@ -1091,7 +1085,7 @@ useAutoRefresh(() => loadHistory());
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p class="text-xs text-siris-muted">
-            Batch aktif
+            Unggahan yang Sedang Diproses
           </p>
           <div class="mt-2 flex flex-wrap items-center gap-2">
             <span class="font-mono text-sm font-semibold text-siris-ink">{{ shortId('BAT', batch.batch_id) }}</span>
@@ -1101,7 +1095,7 @@ useAutoRefresh(() => loadHistory());
             v-if="batch.source_reference"
             class="mt-1 text-xs text-siris-muted"
           >
-            Referensi {{ compactTechnicalRefs(batch.source_reference) }}
+            Rujukan {{ compactTechnicalRefs(batch.source_reference) }}
           </p>
           <p class="mt-1 text-xs text-siris-muted">
             {{ batch.row_count }} baris
@@ -1122,7 +1116,7 @@ useAutoRefresh(() => loadHistory());
               class="h-4 w-4 animate-spin"
               aria-hidden="true"
             />
-            <span v-if="busyAction === 'validate'">Memvalidasi…</span><span v-else-if="busyAction === 'read'">Membaca preview…</span><span v-else>Periksa data</span>
+            <span v-if="busyAction === 'validate'">Memeriksa data…</span><span v-else-if="busyAction === 'read'">Membaca pratinjau…</span><span v-else>Periksa data</span>
           </button>
           <button
             type="button"
@@ -1130,7 +1124,7 @@ useAutoRefresh(() => loadHistory());
             :disabled="isLoading || unknownCommit"
             @click="resetImport"
           >
-            Impor batch baru
+            Unggah Data Baru
           </button>
         </div>
         <button
@@ -1150,7 +1144,7 @@ useAutoRefresh(() => loadHistory());
             class="h-4 w-4"
             aria-hidden="true"
           />
-          {{ busyAction === 'cancel' ? 'Membatalkan…' : 'Batalkan batch UJI' }}
+          {{ busyAction === 'cancel' ? 'Membatalkan…' : 'Batalkan unggahan simulasi' }}
         </button>
       </div>
     </section>
@@ -1159,10 +1153,10 @@ useAutoRefresh(() => loadHistory());
       <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-semibold text-siris-ink">
-            Riwayat batch impor UJI
+            Riwayat Unggahan
           </h2>
           <p class="mt-1 text-sm text-siris-muted">
-            Batch yang dibuat oleh akun ini untuk jenis impor dan gudang aktif. Ini bukan riwayat domain inbound atau stok.
+            Unggahan saya untuk jenis data dan gudang yang dipilih.
           </p>
         </div>
         <button
@@ -1171,7 +1165,7 @@ useAutoRefresh(() => loadHistory());
           :disabled="historyLoading"
           @click="loadHistory"
         >
-          {{ historyLoading ? 'Memuat…' : 'Muat riwayat batch' }}
+          {{ historyLoading ? 'Memuat…' : 'Muat riwayat unggahan' }}
         </button>
       </header>
       <div
@@ -1189,14 +1183,14 @@ useAutoRefresh(() => loadHistory());
         <LoaderCircle
           class="h-4 w-4 animate-spin"
           aria-hidden="true"
-        /> Memuat riwayat dari PostgreSQL UJI…
+        /> Memuat riwayat unggahan…
       </div>
       <div
         v-else-if="historyLoaded && historyItems.length === 0"
         role="status"
         class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
       >
-        Belum ada batch impor untuk filter ini.
+        Belum ada unggahan untuk filter ini.
       </div>
       <div
         v-else-if="historyItems.length"
@@ -1204,7 +1198,7 @@ useAutoRefresh(() => loadHistory());
       >
         <table class="min-w-full text-left text-sm">
           <caption class="sr-only">
-            Riwayat batch impor tersimpan
+            Riwayat Unggahan
           </caption>
           <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
@@ -1218,7 +1212,7 @@ useAutoRefresh(() => loadHistory());
                 scope="col"
                 class="px-4 py-3 font-semibold"
               >
-                Referensi UJI
+                Rujukan simulasi
               </th>
               <th
                 scope="col"
@@ -1230,25 +1224,25 @@ useAutoRefresh(() => loadHistory());
                 scope="col"
                 class="px-4 py-3 font-semibold"
               >
-                Status batch
+                Status unggahan
               </th>
               <th
                 scope="col"
                 class="px-4 py-3 font-semibold"
               >
-                Validasi
+                Pemeriksaan data
               </th>
               <th
                 scope="col"
                 class="px-4 py-3 font-semibold"
               >
-                ID batch
+                Nomor unggahan
               </th>
               <th
                 scope="col"
                 class="px-4 py-3 text-right font-semibold"
               >
-                Aksi
+                Tindakan
               </th>
             </tr>
           </thead>
@@ -1286,7 +1280,7 @@ useAutoRefresh(() => loadHistory());
                   :disabled="isLoading || !['STAGED', 'PREVIEW_READY', 'INVALID'].includes(item.status)"
                   @click="openStagedBatch(item)"
                 >
-                  {{ item.preview_state ? 'Buka preview' : 'Lanjutkan' }}
+                  {{ item.preview_state ? 'Lihat hasil pemeriksaan' : 'Lanjutkan' }}
                 </button>
                 <RouterLink v-if="(warehouseCorrection || purchasingCorrection) && !correctionImport && item.status !== 'CANCELLED'"
                   :to="correctionLink(item.batch_id, undefined, item.status === 'COMMITTED')" class="ml-2 text-sm font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Tinjau untuk koreksi</RouterLink>
@@ -1305,7 +1299,7 @@ useAutoRefresh(() => loadHistory());
       <header class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 class="text-lg font-semibold text-siris-ink">
-            Preview tersimpan
+            Hasil Pemeriksaan Data
           </h2>
           <p class="mt-1 text-sm text-siris-muted">
             {{ preview.preview_revision_id ? 'Hasil pemeriksaan tersimpan.' : 'Hasil pemeriksaan belum tersedia.' }}
@@ -1325,7 +1319,7 @@ useAutoRefresh(() => loadHistory());
         </div>
         <div class="rounded-md bg-siris-canvas p-4 text-sm">
           <div class="text-xs text-siris-muted">
-            Error
+            Kesalahan
           </div>
           <strong
             class="mt-1 block text-2xl font-semibold"
@@ -1334,7 +1328,7 @@ useAutoRefresh(() => loadHistory());
         </div>
         <div class="rounded-md bg-siris-canvas p-4 text-sm">
           <div class="text-xs text-siris-muted">
-            Warning
+            Peringatan
           </div>
           <strong
             class="mt-1 block text-2xl font-semibold"
@@ -1353,13 +1347,13 @@ useAutoRefresh(() => loadHistory());
           <TriangleAlert
             class="mt-0.5 h-4 w-4 shrink-0"
             aria-hidden="true"
-          />Revisi referensi: {{ readinessLabel(preview.reference_revision_status) }}.
+          />Revisi rujukan: {{ readinessLabel(preview.reference_revision_status) }}.
         </p>
         <p class="flex items-start gap-2 rounded-md border border-siris-border border-l-4 border-l-siris-warning bg-siris-warning-bg px-4 py-3 text-sm text-siris-ink">
           <CircleHelp
             class="mt-0.5 h-4 w-4 shrink-0"
             aria-hidden="true"
-          />Audit event: {{ readinessLabel(preview.audit_event_status) }}.
+          />Catatan aktivitas: {{ readinessLabel(preview.audit_event_status) }}.
         </p>
       </div>
       <p
@@ -1367,13 +1361,13 @@ useAutoRefresh(() => loadHistory());
         role="status"
         class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
       >
-        Perbaiki baris sumber yang ditandai di bawah, lalu unggah batch baru. Selesaikan semua kesalahan sebelum menyimpan.
+        Terdapat {{ preview.error_count }} kesalahan. Perbaiki baris yang ditandai, lalu unggah kembali berkas sebelum menyimpan.
       </p>
       <p
         v-if="preview.duplicate_of_batch_id"
         class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
       >
-        Duplikat batch {{ shortId('BAT', preview.duplicate_of_batch_id) }}.
+        Duplikat unggahan {{ shortId('BAT', preview.duplicate_of_batch_id) }}.
       </p>
       <details
         v-if="preview.warning_groups?.length"
@@ -1387,7 +1381,8 @@ useAutoRefresh(() => loadHistory());
             v-for="group in preview.warning_groups"
             :key="`${group.code}-${group.component}-${group.field}`"
           >
-            {{ group.code }} · {{ group.count }} peringatan<span v-if="group.field"> pada {{ group.field }}</span>
+            {{ group.count }} peringatan<span v-if="group.field"> pada {{ fieldLabel(group.field) }}</span>
+            · {{ issueMessage(group.code, 'WARNING') }}
           </li>
         </ul>
       </details>
@@ -1397,7 +1392,7 @@ useAutoRefresh(() => loadHistory());
       >
         <table class="min-w-full text-left text-sm">
           <caption class="sr-only">
-            Daftar error dan warning validasi
+            Kesalahan dan Peringatan
           </caption>
           <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
@@ -1417,7 +1412,7 @@ useAutoRefresh(() => loadHistory());
                 scope="col"
                 class="px-4 py-3 font-semibold"
               >
-                Kode
+                Kolom Data
               </th>
               <th
                 scope="col"
@@ -1440,10 +1435,14 @@ useAutoRefresh(() => loadHistory());
                 {{ (issue.affectedRowNumbers ?? issue.rowNumbers ?? issue.row_numbers ?? []).join(', ') || '—' }}
               </td>
               <td class="px-4 py-3 font-mono text-xs text-siris-ink">
-                {{ issue.code }}
+                {{ issue.field ? fieldLabel(issue.field) : 'Seluruh baris' }}
               </td>
               <td class="px-4 py-3 text-siris-ink">
-                {{ issue.message }}
+                {{ issueMessage(issue.code, issue.severity) }}
+                <details class="mt-1 break-words text-xs">
+                  <summary class="cursor-pointer">Detail Teknis</summary>
+                  {{ issue.code }} · {{ issue.field }} · {{ issue.message }}
+                </details>
               </td>
             </tr>
           </tbody>
@@ -1453,7 +1452,7 @@ useAutoRefresh(() => loadHistory());
         v-else
         class="rounded-md border border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
-        Tidak ada diagnostic pada preview ini.
+        Tidak ada masalah yang ditemukan.
       </p>
       <button
         v-if="orderedIssues.length > issueLimit"
@@ -1467,23 +1466,23 @@ useAutoRefresh(() => loadHistory());
         v-if="inventoryKind"
         class="grid gap-3 rounded-lg bg-siris-canvas p-4 text-sm sm:grid-cols-3"
       >
-        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Gudang dan mode</dt><dd class="mt-1 font-medium text-siris-ink">{{ warehouse?.name ?? 'Tidak tersedia' }} · {{ preview.mode }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Gudang dan jenis data</dt><dd class="mt-1 font-medium text-siris-ink">{{ warehouse?.name ?? 'Tidak tersedia' }} · {{ modeLabel(preview.mode) }}</dd></div>
         <div>
-          <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Batch sumber</dt>
+          <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Unggahan asal</dt>
           <dd class="mt-1 font-medium text-siris-ink" :title="preview.batch_id">
             {{ shortId('BAT', preview.batch_id) }}
           </dd>
         </div>
         <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Periode stok</dt><dd class="mt-1 font-medium text-siris-ink">{{ chosenPeriod ? formatStockPeriod(chosenPeriod.cutoff_date, chosenPeriod.cutoff_time) : 'Mengikuti berkas sumber' }}</dd></div>
-        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Revisi sumber</dt><dd class="mt-1 font-medium text-siris-ink">{{ reviewedInventoryBasis?.revision ?? 'Tidak tersedia pada layar ini' }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Versi data</dt><dd class="mt-1 font-medium text-siris-ink">{{ reviewedInventoryBasis?.revision ?? 'Tidak tersedia pada layar ini' }}</dd></div>
         <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Waktu efektif sumber</dt><dd class="mt-1 font-medium text-siris-ink">{{ reviewedInventoryBasis?.effective_at ? formatDateTime(String(reviewedInventoryBasis.effective_at)) : 'Tidak tersedia' }}</dd></div>
-        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Populasi dan basis</dt><dd class="mt-1 font-medium text-siris-ink">{{ reviewedInventoryBasis?.population_ref ?? 'Belum terverifikasi' }}</dd></div>
+        <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Cakupan data dan dasar</dt><dd class="mt-1 font-medium text-siris-ink">{{ reviewedInventoryBasis?.population_ref ?? 'Belum terverifikasi' }}</dd></div>
       </dl>
       <p
         v-if="inventoryKind"
         class="text-sm text-siris-muted"
       >
-        Kelayakan basis ditetapkan saat rekonsiliasi; tanggal cutoff saja tidak menetapkannya.
+        Saat stok dibandingkan, sistem juga memeriksa daftar barang dan versi data.
       </p>
       <div
         v-if="props.kind === 'COUNT' && preview.normalized_rows.length"
@@ -1499,7 +1498,7 @@ useAutoRefresh(() => loadHistory());
                 scope="col"
                 class="p-3 font-semibold"
               >
-                Material
+                Barang
               </th><th
                 scope="col"
                 class="p-3 font-semibold"
@@ -1533,7 +1532,7 @@ useAutoRefresh(() => loadHistory());
           </tbody>
         </table>
         <p class="text-sm text-siris-muted">
-          Material tanpa baris sumber belum memiliki observasi yang dapat disimpulkan dari file ini.
+          Barang yang tidak tercantum dalam berkas ini belum dapat dinilai.
         </p>
       </div>
       <StockBalancePreview
@@ -1542,15 +1541,20 @@ useAutoRefresh(() => loadHistory());
         :cutoff="stockPreviewCutoff"
         mode="UJI"
         :row-count="preview.row_count"
-        title="Preview saldo stok tersimpan"
+        title="Pratinjau data stok tersimpan"
       />
+      <details v-if="preview.normalized_rows.length && !inventoryKind" class="text-sm text-siris-muted">
+        <summary class="cursor-pointer">Detail Teknis</summary>
+        <p>Kolom berkas · {{ normalizedColumns.join(', ') }}</p>
+        <p>Nomor unggahan {{ preview.batch_id }}</p>
+      </details>
       <div
         v-if="preview.normalized_rows.length && !inventoryKind"
         class="overflow-x-auto rounded-lg border border-siris-border"
       >
         <table class="min-w-full text-left text-sm">
           <caption class="sr-only">
-            Baris data ternormalisasi
+            Data Setelah Pemeriksaan
           </caption>
           <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
@@ -1566,7 +1570,7 @@ useAutoRefresh(() => loadHistory());
                 scope="col"
                 class="px-4 py-3 font-semibold"
               >
-                {{ key }}
+                {{ fieldLabel(key) }}
               </th>
             </tr>
           </thead>
@@ -1584,7 +1588,7 @@ useAutoRefresh(() => loadHistory());
                 :key="key"
                 class="px-4 py-3 text-siris-ink"
               >
-                {{ formatValue(row.normalized[key]) }}
+                {{ fieldValue(key, row.normalized[key]) }}
               </td>
             </tr>
           </tbody>
@@ -1592,10 +1596,10 @@ useAutoRefresh(() => loadHistory());
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-siris-border pt-4">
         <p v-if="!correctionImport && batch?.status !== 'COMMITTED'" class="max-w-xl text-sm text-siris-muted">
-          {{ canCommit ? 'Periksa hasil validasi sebelum menyimpan data.' : 'Penyimpanan tersedia setelah pratinjau memenuhi syarat.' }}
+          {{ canCommit ? 'Tinjau hasil sebelum menyimpan.' : 'Penyimpanan tersedia setelah pratinjau memenuhi syarat.' }}
         </p>
         <RouterLink v-if="correctionImport && correctionScopeMatches && batch && batch.status !== 'COMMITTED' && batch.status !== 'CANCELLED'"
-          :to="correctionLink(undefined, batch.batch_id)" class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Tinjau batch ini di Koreksi Data</RouterLink>
+          :to="correctionLink(undefined, batch.batch_id)" class="font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Tinjau unggahan ini di Koreksi Data</RouterLink>
         <RouterLink
           v-if="batch?.status === 'COMMITTED' && historySourceRef && sessionStore.hasPermission('inbound.read')"
           :to="{ name: 'inbound-history', query: { source_ref: historySourceRef, warehouse_id: session.activeWarehouseId } }"
@@ -1605,7 +1609,7 @@ useAutoRefresh(() => loadHistory());
         </RouterLink>
         <RouterLink v-if="batch?.status === 'COMMITTED' && inventoryKind && sessionStore.hasPermission('reconciliation.write')"
           :to="{ path: '/inventory/reconcile', query: { warehouse_id: session.activeWarehouseId } }"
-          class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka rekonsiliasi stok</RouterLink>
+          class="font-semibold text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary">Buka perbandingan stok</RouterLink>
         <!-- Aksi akhir bergaya Positive (hijau), membedakannya dari aksi Emphasized lain -->
         <button
           v-if="canCommit"
@@ -1624,7 +1628,7 @@ useAutoRefresh(() => loadHistory());
             class="h-4 w-4"
             aria-hidden="true"
           />
-          {{ unknownCommit ? 'Ulangi penyimpanan yang sama' : 'Simpan data UJI' }}
+          {{ unknownCommit ? 'Ulangi penyimpanan yang sama' : 'Simpan data simulasi' }}
         </button>
       </div>
     </section>

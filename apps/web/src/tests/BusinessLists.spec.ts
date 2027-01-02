@@ -82,7 +82,7 @@ describe('Daftar operasional', () => {
     }));
     const wrapper = mount(WorkOrdersPage);
     await flushPromises();
-    expect(wrapper.get('[role=alert]').text()).toContain('ACTUAL belum tersedia');
+    expect(wrapper.get('[role=alert]').text()).toContain('Sumber data belum tersedia.');
     expect(wrapper.text()).not.toContain('Belum ada kebutuhan material untuk gudang');
   });
 });

@@ -72,9 +72,9 @@ describe('InventoryMetricsPage', () => {
     const rows = wrapper.findAll('table')[0].findAll('tbody tr');
     expect(rows[0].findAll('td').map((cell) => cell.text())).toEqual(['0 KG', '10 KG', '5 KG', '5 KG', '2 dari 2']);
     expect(rows[1].findAll('td').map((cell) => cell.text())).toEqual(['−5 PCS', '5 PCS', '0 PCS', '5 PCS', '1 dari 1']);
-    expect(wrapper.text()).toContain('tanpa populasi hitung yang dideklarasikan');
-    expect(wrapper.text()).toContain('Run historis');
-    expect(wrapper.text()).toContain('Belum ada observasi sebanding lintas cutoff');
+    expect(wrapper.text()).toContain('tanpa daftar barang yang dijadwalkan untuk dihitung');
+    expect(wrapper.text()).toContain('Hasil perbandingan sebelumnya');
+    expect(wrapper.text()).toContain('Penilaian memerlukan data yang dapat dibandingkan dari sedikitnya dua waktu acuan.');
   });
 
   it('menampilkan sumber yang tidak tersedia tanpa data pengganti', async () => {
@@ -83,7 +83,7 @@ describe('InventoryMetricsPage', () => {
     }));
     const wrapper = mount(InventoryMetricsPage, { global: { stubs: ['RouterLink'] } });
     await flushPromises();
-    expect(wrapper.get('[role="alert"]').text()).toContain('Sumber metrik persediaan ACTUAL belum tersedia.');
+    expect(wrapper.get('[role="alert"]').text()).toContain('Sumber data belum tersedia.');
     expect(wrapper.text()).not.toContain('0%');
     expect(wrapper.find('tbody').exists()).toBe(false);
   });

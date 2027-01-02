@@ -30,7 +30,7 @@ describe('AuditEventsPage', () => {
     expect(get).toHaveBeenCalledWith('/audit/events', expect.objectContaining({
       params: expect.objectContaining({ warehouse_id: warehouseId, limit: 50, mode: 'UJI' }), responseFormat: 'envelope',
     }));
-    expect(wrapper.get('tbody').text()).toContain('Simpan staging impor');
+    expect(wrapper.get('tbody').text()).toContain('Simpan penyimpanan sementara');
     expect(wrapper.get('tbody').text()).toContain('Jumlah baris: 2');
     expect(wrapper.text()).not.toContain('raw');
   });
@@ -55,7 +55,7 @@ describe('AuditEventsPage', () => {
     expect(get).toHaveBeenLastCalledWith('/audit/events', expect.objectContaining({
       params: expect.objectContaining({ action: 'IMPORT_STAGED' }), responseFormat: 'envelope',
     }));
-    expect(wrapper.get('tbody').text()).toContain('Staging impor (format lama)');
+    expect(wrapper.get('tbody').text()).toContain('Penyimpanan sementara (format lama)');
   });
 
   it('mengirim filter ID batch yang didukung kontrak audit', async () => {
@@ -67,7 +67,7 @@ describe('AuditEventsPage', () => {
     const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { events: [], has_more: false, next_cursor: null } } as never);
     const wrapper = mount(AuditEventsPage, { global: { provide: { [routeLocationKey]: START_LOCATION }, stubs: ['RouterLink'] } });
     await flushPromises();
-    await wrapper.get('input[placeholder="UUID batch (opsional)"]').setValue(batch);
+    await wrapper.get('input[placeholder="Nomor lengkap unggahan (opsional)"]').setValue(batch);
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(get).toHaveBeenLastCalledWith('/audit/events', expect.objectContaining({
@@ -83,7 +83,7 @@ describe('AuditEventsPage', () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { events: [], has_more: false, next_cursor: null } } as never);
     const wrapper = mount(AuditEventsPage, { global: { provide: { [routeLocationKey]: START_LOCATION }, stubs: ['RouterLink'] } });
     await flushPromises();
-    expect(wrapper.text()).toContain('Belum ada aktivitas sistem UJI untuk filter dan gudang ini.');
+    expect(wrapper.text()).toContain('Belum ada aktivitas sistem simulasi untuk filter dan gudang ini.');
   });
   it('applies WIB and entity filters and traces both source batches without displaying private metadata', async () => {
     sessionStore.setAccount({
@@ -124,12 +124,12 @@ describe('AuditEventsPage', () => {
     expect(get).toHaveBeenLastCalledWith('/audit/lineage', expect.objectContaining({
       params: expect.objectContaining({ warehouse_id: warehouseId, run_id: runId, from: '2026-12-12' }),
     }));
-    expect(wrapper.text()).toContain('Batch STOCK BAT-000002');
-    expect(wrapper.text()).toContain('Batch COUNT BAT-000003');
-    expect(wrapper.text()).toContain('Revisi sumber sebelumnya');
+    expect(wrapper.text()).toContain('Unggahan data stok sistem BAT-000002');
+    expect(wrapper.text()).toContain('Unggahan hasil hitung fisik BAT-000003');
+    expect(wrapper.text()).toContain('Versi data sebelumnya');
     expect(wrapper.text()).toContain('Permintaan diulang');
     expect(wrapper.text()).not.toContain('must-not-display');
-    await wrapper.findAll('button').find((button) => button.text().includes('Batch STOCK'))!.trigger('click');
+    await wrapper.findAll('button').find((button) => button.text().includes('Unggahan data stok sistem'))!.trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Hubungan historis belum diketahui');
     expect(wrapper.text()).not.toContain('must-not-display');
@@ -151,7 +151,7 @@ describe('AuditEventsPage', () => {
     await flushPromises();
     await wrapper.get('tbody button').trigger('click');
     await flushPromises();
-    expect(wrapper.get('[role=alert]').text()).toBe('Referensi tidak ditemukan pada gudang aktif.');
+    expect(wrapper.get('[role=alert]').text()).toBe('Data atau halaman tidak ditemukan.');
     expect(wrapper.text()).not.toContain('individu private');
   });
 

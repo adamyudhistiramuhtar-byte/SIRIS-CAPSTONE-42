@@ -127,9 +127,13 @@ onMounted(() => { heading.value?.focus(); void load(); });
         v-if="data.batch"
         class="text-sm"
       >
-        Batch {{ data.batch.kind }} · {{ data.batch.source_reference ?? 'Referensi belum diketahui' }} · Kontrak {{ data.batch.contract_version ?? 'belum diketahui' }}
+        Unggahan {{ businessLabel(data.batch.kind) }} · {{ data.batch.source_reference ?? 'Rujukan belum diketahui' }}
         <span v-if="data.source_provenance === 'UNKNOWN'"> · Asal berkas belum diketahui.</span>
       </p>
+      <details v-if="data.batch" class="break-all text-sm">
+        <summary class="cursor-pointer">Detail Teknis</summary>
+        Versi format data {{ data.batch.contract_version ?? 'belum diketahui' }} · {{ data.batch.kind }}
+      </details>
       <ul
         v-if="runs.length"
         class="space-y-3 text-sm"
@@ -147,7 +151,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
             Buka {{ shortId('RUN', run.run_id) }}
           </RouterLink>
           <strong v-else>{{ shortId('RUN', run.run_id) }}</strong>
-          <p>Aturan {{ run.rule_version }} · {{ businessLabel(run.source_revision_status) }}</p>
+          <p>{{ businessLabel(run.source_revision_status) }}</p><details><summary>Detail Teknis</summary>Versi metode perhitungan {{ run.rule_version }}</details>
           <div class="flex flex-wrap gap-3">
             <button
               type="button"
@@ -155,7 +159,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
               :title="run.stock_batch_id"
               @click="emit('inspect', { key: 'batch_id', id: run.stock_batch_id })"
             >
-              Batch STOCK {{ shortId('BAT', run.stock_batch_id) }}
+              Unggahan data stok sistem {{ shortId('BAT', run.stock_batch_id) }}
             </button>
             <button
               type="button"
@@ -163,14 +167,14 @@ onMounted(() => { heading.value?.focus(); void load(); });
               :title="run.count_batch_id"
               @click="emit('inspect', { key: 'batch_id', id: run.count_batch_id })"
             >
-              Batch COUNT {{ shortId('BAT', run.count_batch_id) }}
+              Unggahan hasil hitung fisik {{ shortId('BAT', run.count_batch_id) }}
             </button>
           </div>
           <p
             v-if="run.stock_revision || run.count_revision"
             class="text-siris-muted"
           >
-            Revisi STOCK {{ run.stock_revision ?? 'belum diketahui' }} · COUNT {{ run.count_revision ?? 'belum diketahui' }}
+            Revisi data stok sistem {{ run.stock_revision ?? 'belum diketahui' }} · hasil hitung fisik {{ run.count_revision ?? 'belum diketahui' }}
           </p>
         </li>
       </ul>
@@ -178,7 +182,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
         v-if="data.runs_has_more"
         class="text-sm text-siris-muted"
       >
-        API membatasi daftar run terkait. Buka riwayat rekonsiliasi untuk run lainnya.
+        Buka riwayat perbandingan stok untuk melihat hasil lainnya.
       </p>
       <ul
         v-if="evidence.length && canEvidence"
@@ -199,7 +203,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
           <span
             v-if="item.stock_batch_id"
             :title="item.stock_batch_id"
-          > · Batch STOCK {{ shortId('BAT', item.stock_batch_id) }}</span>
+          > · Unggahan data stok sistem {{ shortId('BAT', item.stock_batch_id) }}</span>
           <span
             v-if="item.source_row_id"
             :title="item.source_row_id"
@@ -218,7 +222,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
       >
         <table class="w-full min-w-[30rem] text-left text-sm">
           <caption class="sr-only">
-            Hubungan baris sumber dan data domain
+            Hubungan baris asal dan data tersimpan
           </caption>
           <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
@@ -262,15 +266,15 @@ onMounted(() => { heading.value?.focus(); void load(); });
                       {{ record.event_ref ? compactTechnicalRefs(record.event_ref) : shortId('REC', record.id) }}
                     </RouterLink>
                     <span v-else>{{ record.event_ref ? compactTechnicalRefs(record.event_ref) : shortId('REC', record.id) }}</span>
-                    · {{ record.type }}<span v-if="record.is_closing"> · Penutupan</span><span
+                    · {{ businessLabel(record.type.toUpperCase()) }}<span v-if="record.is_closing"> · Penutupan</span><span
                       v-if="record.supersedes_id"
                       :title="record.supersedes_id"
                     > · Koreksi atas {{ shortId('REC', record.supersedes_id) }}</span>
                   </li>
                 </ul>
                 <template v-if="data.run">
-                  <span :title="row.stock_source_row_id ?? undefined">STOCK {{ row.stock_source_row_id ? shortId('ROW', row.stock_source_row_id) : 'belum diketahui' }}</span>
-                  · <span :title="row.count_source_row_id ?? undefined">COUNT {{ row.count_source_row_id ? shortId('ROW', row.count_source_row_id) : 'belum diketahui' }}</span>
+                  <span :title="row.stock_source_row_id ?? undefined">Data stok sistem {{ row.stock_source_row_id ? shortId('ROW', row.stock_source_row_id) : 'belum diketahui' }}</span>
+                  · <span :title="row.count_source_row_id ?? undefined">Hasil hitung stok fisik {{ row.count_source_row_id ? shortId('ROW', row.count_source_row_id) : 'belum diketahui' }}</span>
                 </template>
                 <template v-else-if="row.association_status === 'UNKNOWN'">
                   Hubungan historis belum diketahui.
@@ -311,7 +315,7 @@ onMounted(() => { heading.value?.focus(); void load(); });
           v-if="data.events_has_more"
           class="mt-1 text-siris-muted"
         >
-          Gunakan filter entitas pada daftar audit untuk aktivitas lainnya.
+          Gunakan filter jenis data pada daftar riwayat aktivitas untuk aktivitas lainnya.
         </p>
       </details>
     </template>

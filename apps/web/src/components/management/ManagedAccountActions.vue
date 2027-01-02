@@ -122,12 +122,12 @@ const grantOptions = computed(() => DELEGATED_PERMISSIONS.filter((permission) =>
     sessionStore.hasPermission(permission, 'ADMINISTRATIVE');
 }));
 const labels: Record<DelegatedPermission, string> = {
-  'account.manage': 'Kelola akun', 'account.reset': 'Reset kata sandi', 'scope.manage': 'Ubah akses gudang',
+  'account.manage': 'Kelola akun', 'account.reset': 'Atur ulang kata sandi', 'scope.manage': 'Ubah akses gudang',
   'permission.manage': 'Kelola izin akun', 'audit.admin.read': 'Lihat riwayat perubahan', 'revision.approve': 'Verifikasi koreksi data',
   'damage.verify': 'Periksa barang rusak', 'damage.oversight.read': 'Pantau kasus barang rusak',
   'supplier.case.verify_physical': 'Periksa fisik barang dari pemasok',
-  'supplier.case.verify_evaluation': 'Tinjau penyelesaian kasus pemasok', 'recommendation.assign': 'Buat penugasan',
-  'recommendation.verify': 'Tinjau hasil penugasan', 'kpi.config.propose': 'Usulkan kebijakan KPI', 'kpi.config.approve': 'Putuskan usulan KPI',
+  'supplier.case.verify_evaluation': 'Tinjau penyelesaian masalah pemasok', 'recommendation.assign': 'Buat penugasan',
+  'recommendation.verify': 'Tinjau hasil penugasan', 'kpi.config.propose': 'Usulkan aturan penilaian', 'kpi.config.approve': 'Putuskan usulan indikator kinerja',
 };
 function changeGrant(permission: DelegatedPermission) {
   const basis = grants.data.value;
@@ -235,7 +235,7 @@ async function copyReference() {
     </details>
     <details v-if="mayReset && account" class="rounded-lg border border-siris-border p-3"
       @toggle="resetOpened ||= ($event.target as HTMLDetailsElement).open">
-      <summary class="cursor-pointer font-semibold">Reset kata sandi</summary>
+      <summary class="cursor-pointer font-semibold">Atur ulang kata sandi</summary>
       <CredentialResetPanel v-if="resetOpened" ref="resetPanel" class="mt-3" :account-id="account.account_id" :disabled="locked" @changed="refreshAfterReset" />
     </details>
     <details v-if="account" class="text-sm">

@@ -46,12 +46,7 @@ export const USER_ROLES: readonly UserRole[] = [
   'MANAGEMENT',
 ] as const;
 
-export const ROLE_LABELS: Record<UserRole, string> = {
-  PURCHASING: 'Purchasing',
-  WAREHOUSE: 'Warehouse',
-  PRODUCTION: 'Production',
-  MANAGEMENT: 'Management',
-};
+export { ROLE_LABELS } from '../display/navigation';
 
 /** Halaman yang diizinkan per role (§6.1 dan §10.2). */
 export const PAGE_ACCESS: Record<UserRole, readonly PageUcId[]> = {

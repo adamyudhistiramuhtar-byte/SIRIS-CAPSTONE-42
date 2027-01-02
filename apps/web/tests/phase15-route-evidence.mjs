@@ -160,6 +160,9 @@ try {
       result.heading = await heading.innerText();
       const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
       assert.ok(dimensions[0] <= dimensions[1] + 1, `Page overflow ${dimensions.join('/')}`);
+      const operationalText = await page.locator('main').allInnerTexts();
+      const technicalCode = /\b(?:OTD[-_]R|OTD[-_]C|I[-_](?:COVER|REPEAT|VAR|EXACT)|S[-_](?:LEAD|FILL|CHANGE)|QUANTITY_MISMATCH_RATE|DEFECT_RATE|SUPERSEDED_SOURCE|NOT_COMPARABLE|OUTSIDE_LIFECYCLE|NO_COMPLETE_PAIR|IDEMPOTENCY_CONFLICT|PREVIEW_STALE|FR-50|OD-06|SRC-09|CF-06|expected_quantity|UC-\d{2})\b/;
+      assert.doesNotMatch(operationalText.join('\n'), technicalCode);
       assert.equal(clientErrors, 0, 'Unhandled frontend exceptions');
       const unexpected = action ? [] : responses.filter(({ status }) => status >= 500 || [400, 401, 403].includes(status));
       assert.deepEqual(unexpected.filter(({ path, status }) => !(route === '/login' && !role && path.endsWith('/auth/session') && status === 401))
@@ -226,7 +229,7 @@ try {
         if (role === 'PRODUCTION') {
           assert.ok(dashboardStatus.work_orders);
           assert.equal(dashboardStatus.supplier, undefined);
-          await page.getByRole('heading', { name: 'Referensi material work order', exact: true }).waitFor();
+          await page.getByRole('heading', { name: 'Data Kebutuhan Bahan Produksi', exact: true }).waitFor();
         } else {
           const displayed = page.locator('dt').filter({ hasText: /^Pesanan pada periode ini$/ }).locator('xpath=following-sibling::dd');
           assert.equal(await displayed.innerText(), String(dashboardStatus.inbound.source_count));

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { noticeAdvice } from '../../shared/display/notifications';
 import { computed, ref } from 'vue';
 import { canViewPage } from '../../shared/access/access-matrix';
 import { useScopedCursorList } from '../../shared/composables/useScopedCursorList';
@@ -21,7 +22,7 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
   path: '/inbound/notifications',
   filters: () => ({ as_of: asOf.value || undefined, category: category.value || undefined, severity: severity.value || undefined }),
   reset: () => { asOf.value = ''; category.value = ''; severity.value = ''; },
-  key: (item) => item.notification_id, error: (cause) => businessReadError(cause, 'pemberitahuan inbound'),
+  key: (item) => item.notification_id, error: (cause) => businessReadError(cause, 'pemberitahuan pesanan masuk'),
   pinDate: (response) => response.as_of,
 });
 </script>
@@ -47,16 +48,16 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
           v-model="category"
           class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         >
-          <option value="">Semua kategori</option><option value="open_overdue">Terbuka melewati kebutuhan</option>
+          <option value="">Semua kategori</option><option value="open_overdue">Belum selesai dan terlambat</option>
           <option value="delivery_delay">Keterlambatan menurut penutupan</option><option value="quantity_mismatch">Selisih jumlah penerimaan</option>
         </select>
       </label>
-      <label class="grid gap-1">Status inbound
+      <label class="grid gap-1">Status pesanan
         <select
           v-model="severity"
           class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         >
-          <option value="">Semua status</option><option value="OPEN">Terbuka</option><option value="FINAL">Ditutup</option>
+          <option value="">Semua status</option><option value="OPEN">Masih berjalan</option><option value="FINAL">Ditutup</option>
         </select>
       </label>
       <button
@@ -102,9 +103,9 @@ const { data, error, loading, cursor, load } = useScopedCursorList<NoticeItem, N
           <h2 class="font-semibold text-siris-ink">
             {{ item.category === 'delivery_delay' ? 'Keterlambatan menurut penutupan' : categoryLabel(item.category) }}
           </h2>
-          <p>{{ item.message }}</p>
+          <p>{{ noticeAdvice(item.category) }}</p>
           <p class="text-siris-muted">
-            {{ businessLabel(item.lifecycle ?? item.severity) }} · {{ item.supplier_name ?? item.supplier_code ?? 'Supplier belum tersedia' }} · Kebutuhan {{ formatDate(item.requested_date) }} · Janji efektif {{ formatDate(item.promised_date) }}
+            {{ businessLabel(item.lifecycle ?? item.severity) }} · {{ item.supplier_name ?? item.supplier_code ?? 'Pemasok belum tersedia' }} · Kebutuhan {{ formatDate(item.requested_date) }} · Janji pengiriman yang berlaku {{ formatDate(item.promised_date) }}
           </p>
           <p
             v-if="item.quantity?.status === 'NOT_COMPARABLE'"

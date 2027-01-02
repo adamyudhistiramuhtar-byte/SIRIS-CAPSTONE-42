@@ -34,13 +34,13 @@ const link = (path: string, code: string) => ({
 
 <template>
   <section class="space-y-4">
-    <p class="text-sm text-siris-muted">Identitas berasal dari pesanan masuk UJI yang dimuat untuk gudang aktif. Direktori master lengkap dan kontak pemasok belum tersedia melalui kontrak API.</p>
+    <p class="text-sm text-siris-muted">Daftar ini berasal dari pesanan gudang aktif. Informasi kontak belum tersedia.</p>
     <form class="flex flex-wrap items-end gap-3" @submit.prevent="load()">
       <label class="grid gap-1 font-semibold">Kode pemasok
         <input v-model="supplier" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
       </label>
       <BaseButton type="submit" :loading="loading">Cari</BaseButton>
-      <BaseButton variant="tertiary" :disabled="loading" @click="supplier = ''; load()">Reset</BaseButton>
+      <BaseButton variant="tertiary" :disabled="loading" @click="supplier = ''; load()">Atur ulang</BaseButton>
     </form>
     <ContentState v-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load()" />
     <ContentState v-else-if="loading && !data" state="loading" message="Memuat identitas pemasok dari pesanan masuk…" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AssessmentNote from '../../components/patterns/AssessmentNote.vue';
 import { computed, inject, ref } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import { canViewPage } from '../../shared/access/access-matrix';
@@ -42,7 +43,7 @@ const finding = ref('');
 const { data, error, loading, cursor, load } = useScopedCursorList<ExceptionItem, ExceptionResponse>({
   path: '/inbound/exceptions', filters: () => ({ as_of: asOf.value || undefined }),
   reset: () => { asOf.value = ''; keyword.value = ''; finding.value = ''; },
-  key: (item) => item.inbound_id, error: (cause) => businessReadError(cause, 'evaluasi inbound'),
+  key: (item) => item.inbound_id, error: (cause) => businessReadError(cause, 'evaluasi pesanan masuk'),
   pinDate: (response) => response.as_of,
 });
 const canTrace = computed(() => canViewPage(sessionStore.state.role, 'UC-07', sessionStore.state.mode));
@@ -84,7 +85,7 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
       v-if="loading"
       role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
     >
-      Memuat evaluasi inbound…
+      Memuat evaluasi pesanan masuk…
     </p>
     <p
       v-if="error"
@@ -99,33 +100,33 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
           Temuan per {{ formatDate(data.as_of) }} WIB
         </h2>
         <p class="text-sm text-siris-muted">
-          Satu inbound dapat muncul di lebih dari satu kategori. Temuan waktu final memakai penutupan administratif.
+          Satu pesanan dapat muncul di beberapa kategori. Keterlambatan di sini dihitung dari tanggal penutupan pesanan.
         </p>
       </div>
       <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-sm text-siris-muted">Inbound unik dengan exception</dt><dd class="text-2xl font-semibold tabular-nums">
+          <dt class="text-sm text-siris-muted">Jumlah pesanan bermasalah</dt><dd class="text-2xl font-semibold tabular-nums">
             {{ data.summary.operational_exception_count ?? '—' }}
           </dd>
         </div>
         <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-sm text-siris-muted">Terbuka melewati kebutuhan</dt><dd class="text-2xl font-semibold tabular-nums">
+          <dt class="text-sm text-siris-muted">Belum selesai dan terlambat</dt><dd class="text-2xl font-semibold tabular-nums">
             {{ data.summary.open_overdue.length }}
           </dd>
         </div>
         <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-sm text-siris-muted">Keterlambatan terhadap tenggat</dt><dd class="text-2xl font-semibold tabular-nums">
+          <dt class="text-sm text-siris-muted">Keterlambatan pengiriman</dt><dd class="text-2xl font-semibold tabular-nums">
             {{ data.summary.delivery_delay.length }}
           </dd>
         </div>
         <div class="rounded-lg bg-siris-canvas p-4">
-          <dt class="text-sm text-siris-muted">Selisih jumlah final</dt><dd class="text-2xl font-semibold tabular-nums">
+          <dt class="text-sm text-siris-muted">Selisih jumlah saat pesanan ditutup</dt><dd class="text-2xl font-semibold tabular-nums">
             {{ data.summary.quantity_mismatch.length }}
           </dd>
         </div>
       </dl>
       <p class="text-sm text-siris-muted">
-        {{ data.summary.total }} inbound dievaluasi · Kualitas data {{ data.summary.data_quality_inbound_count ?? '—' }} · Jumlah tidak sebanding {{ data.summary.not_comparable_count ?? '—' }}
+        {{ data.summary.total }} pesanan masuk dievaluasi · Kualitas data {{ data.summary.data_quality_inbound_count ?? '—' }} · Jumlah tidak sebanding {{ data.summary.not_comparable_count ?? '—' }}
       </p>
       <div class="flex flex-wrap gap-3 text-sm">
         <label class="grid gap-1">Cari pada halaman yang dimuat
@@ -139,8 +140,8 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
             v-model="finding"
             class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
           >
-            <option value="">Semua</option><option value="overdue">Terbuka melewati kebutuhan</option>
-            <option value="final">Exception final</option><option value="quality">Kualitas data</option>
+            <option value="">Semua</option><option value="overdue">Belum selesai dan terlambat</option>
+            <option value="final">Masalah pada penerimaan yang ditutup</option><option value="quality">Kualitas data</option>
           </select>
         </label>
       </div>
@@ -149,7 +150,7 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
         role="status"
         class="text-sm text-siris-muted"
       >
-        {{ data.items.length ? 'Tidak ada hasil pada halaman yang dimuat.' : 'Belum ada inbound untuk tanggal evaluasi ini.' }}
+        {{ data.items.length ? 'Tidak ada hasil pada halaman yang dimuat.' : 'Belum ada pesanan masuk untuk tanggal evaluasi ini.' }}
       </p>
       <div
         v-else
@@ -157,7 +158,7 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
       >
         <table class="w-full min-w-[46rem] text-left text-sm">
           <caption class="sr-only">
-            Evaluasi pesanan masuk per inbound
+            Daftar masalah pesanan masuk
           </caption>
           <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
@@ -165,7 +166,7 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
                 scope="col"
                 class="p-3 font-semibold text-siris-ink"
               >
-                Inbound dan supplier
+                Pesanan masuk dan pemasok
               </th><th
                 scope="col"
                 class="p-3 font-semibold text-siris-ink"
@@ -175,7 +176,7 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
                 scope="col"
                 class="p-3 font-semibold text-siris-ink"
               >
-                Penerimaan teramati
+                Penerimaan tercatat
               </th><th
                 scope="col"
                 class="p-3 font-semibold text-siris-ink"
@@ -199,7 +200,7 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
                   {{ item.source_ref ? compactTechnicalRefs(item.source_ref) : shortId('INB', item.inbound_id) }}
                 </RouterLink>
                 <strong v-else>{{ item.source_ref ? compactTechnicalRefs(item.source_ref) : shortId('INB', item.inbound_id) }}</strong>
-                <p>{{ item.supplier_name ?? item.supplier_code ?? 'Supplier belum tersedia' }}</p>
+                <p>{{ item.supplier_name ?? item.supplier_code ?? 'Pemasok belum tersedia' }}</p>
                 <RouterLink v-if="sessionStore.hasPermission('inbound.read')"
                   :to="{ path: '/inbound/orders/' + item.inbound_id, query: { warehouse_id: sessionStore.state.activeWarehouseId, as_of: data.as_of } }"
                   class="text-sm text-siris-primary underline">Buka penerimaan dan kasus terkait</RouterLink>
@@ -208,11 +209,11 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
                   class="text-xs text-siris-muted"
                   :title="item.assessment.material_id"
                 >
-                  Material {{ shortId('MAT', item.assessment.material_id) }}
+                  Barang {{ shortId('MAT', item.assessment.material_id) }}
                 </p>
               </td>
               <td class="p-3">
-                Kebutuhan {{ formatDate(item.requested_date) }}<br>Janji efektif {{ formatDate(item.promised_date) }}
+                Kebutuhan {{ formatDate(item.requested_date) }}<br>Janji pengiriman yang berlaku {{ formatDate(item.promised_date) }}
               </td>
               <td class="p-3">
                 {{ formatQuantity(item.total_received, item.uom) }} / {{ formatQuantity(item.expected_quantity, item.uom) }}<br>
@@ -224,13 +225,13 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
                 </p>
                 <ul class="space-y-1">
                   <li v-if="item.open_overdue">
-                    Terbuka melewati tanggal kebutuhan
+                    Terbuka melewati batas waktu barang dibutuhkan
                   </li>
                   <li
                     v-for="exception in item.final_exceptions"
                     :key="exception"
                   >
-                    {{ exception === 'delivery delay' ? 'Terlambat menurut penutupan administratif' : exceptionLabel(exception) }}
+                    {{ exception === 'delivery delay' ? 'Terlambat menurut penutupan pesanan' : exceptionLabel(exception) }}
                   </li>
                   <li
                     v-if="item.assessment?.time.status === 'UNKNOWN'"
@@ -264,20 +265,18 @@ const displayed = computed(() => (data.value?.items ?? []).filter((item) => {
         :disabled="loading"
         @click="load(true)"
       >
-        Muat inbound berikutnya
+        Tampilkan pesanan lainnya
       </button>
       <details
         v-if="data.open_decisions?.length"
         class="text-sm text-siris-muted"
       >
-        <summary class="cursor-pointer">
-          Batas evaluasi
-        </summary><ul class="mt-2 list-inside list-disc">
+        <summary class="cursor-pointer">Detail Teknis</summary><ul class="mt-2 list-inside list-disc">
           <li
             v-for="decision in data.open_decisions"
             :key="decision"
           >
-            {{ decision }}
+            <AssessmentNote :note="decision" />
           </li>
         </ul>
       </details>

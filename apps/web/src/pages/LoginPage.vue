@@ -17,7 +17,7 @@ const errorMessage = ref(
   route.query.reason === 'session-expired'
     ? 'Sesi Anda berakhir. Silakan masuk kembali untuk melanjutkan.'
     : sessionRestoreUnavailable.value
-      ? 'Sesi belum dapat diperiksa. Silakan masuk kembali saat server tersedia.'
+      ? 'Sesi belum dapat diperiksa. Silakan masuk kembali saat sistem tersedia.'
       : '',
 );
 const isLoading = ref(false);
@@ -40,7 +40,7 @@ async function handleSubmit() {
     );
     password.value = '';
     const result = sessionStore.applyAuthResponse(response.data);
-    if (!result.ok) throw new Error('Konteks akun UJI tidak valid.');
+    if (!result.ok) throw new Error('Konteks akun simulasi tidak valid.');
     await sessionStore.ensurePermissions();
     if (!sessionStore.state.accountId) {
       errorMessage.value = 'Sesi masuk tidak dapat dikonfirmasi. Silakan masuk kembali.';
@@ -54,10 +54,10 @@ async function handleSubmit() {
       sessionStore.clearAccount();
       errorMessage.value = 'Nama pengguna atau kata sandi tidak sesuai.';
     } else {
-      errorMessage.value = 'Login gagal. Periksa koneksi server dan konfigurasi UJI.';
+      errorMessage.value = 'Belum berhasil masuk. Periksa koneksi dan coba lagi.';
       if (error instanceof ApiClientError) {
         if (error.code === 'INVALID_LOGIN_REQUEST') errorMessage.value = 'Periksa nama pengguna dan kata sandi yang diisi.';
-        if (error.statusCode === 503) errorMessage.value = 'Autentikasi UJI belum diaktifkan atau belum siap pada server.';
+        if (error.statusCode === 503) errorMessage.value = 'Akses simulasi belum tersedia. Hubungi pengelola.';
         if (error.statusCode === 403) errorMessage.value = 'Permintaan masuk ditolak. Buka SIRIS dari alamat aplikasi yang diizinkan.';
       }
     }
@@ -75,7 +75,7 @@ async function handleSubmit() {
         SIRIS
       </h1>
       <p class="mt-1 text-base font-semibold text-siris-ink">
-        Sistem Informasi Rekonsiliasi &amp; Inbound
+        Sistem Informasi Perbandingan stok &amp; Pesanan masuk
       </p>
       <p class="mt-0.5 text-sm text-siris-muted">
         PT Harina Chemicals Industry - Capstone 42
@@ -89,7 +89,7 @@ async function handleSubmit() {
           Masuk
         </h2>
         <p class="mt-1 mb-5 text-sm text-siris-muted">
-          Gunakan akun UJI Anda untuk melanjutkan.
+          Gunakan akun simulasi Anda untuk melanjutkan.
         </p>
 
         <!-- Message Strip (Error) -->
@@ -188,7 +188,7 @@ async function handleSubmit() {
 
         <div class="mt-6 pt-4 border-t border-siris-border text-center">
           <p class="text-sm text-siris-muted">
-            Akses UJI menggunakan sesi server. Hubungi pengelola UJI untuk memperoleh akun.
+            Hubungi pengelola jika Anda belum memiliki akun.
           </p>
         </div>
       </div>

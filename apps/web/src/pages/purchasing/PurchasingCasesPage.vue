@@ -50,7 +50,7 @@ const { data, loading, cursor, error, load } = useScopedCursorList<CaseContext, 
   },
   reset,
   key: (item) => item.id,
-  error: (cause) => businessReadError(cause, 'kasus pemasok'),
+  error: (cause) => businessReadError(cause, 'masalah pemasok'),
   canRead: () => sessionStore.state.role === 'PURCHASING' && sessionStore.hasPermission('case.read'),
 });
 function applyFilters() {
@@ -62,7 +62,7 @@ const caseLink = (item: SupplierCaseRow) => ({ path: '/purchasing/supplier-cases
 
 <template>
   <section class="space-y-4">
-    <RouterLink to="/inbound/orders" class="font-semibold text-siris-primary underline">Temukan penyimpangan final dari pesanan masuk</RouterLink>
+    <RouterLink to="/inbound/orders" class="font-semibold text-siris-primary underline">Cari masalah penerimaan pada pesanan yang sudah ditutup</RouterLink>
     <BusinessDateFilters v-model:from="from" v-model:to="to" label="Tanggal kejadian kasus (WIB)" :loading="loading"
       @apply="applyFilters" @reset="reset(); load()">
       <label class="grid gap-1 font-semibold">Jenis kasus
@@ -77,7 +77,7 @@ const caseLink = (item: SupplierCaseRow) => ({ path: '/purchasing/supplier-cases
           <option v-for="code in CASE_STATES" :key="code" :value="code">{{ workflowStateLabel(code) }}</option>
         </select>
       </label>
-      <label class="grid gap-1 font-semibold">Referensi inbound
+      <label class="grid gap-1 font-semibold">Nomor pesanan masuk
         <input v-model="source" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
       </label>
       <label v-if="sessionStore.hasPermission('inbound.read')" class="grid gap-1 font-semibold">Kode pemasok
@@ -86,17 +86,17 @@ const caseLink = (item: SupplierCaseRow) => ({ path: '/purchasing/supplier-cases
       <label v-if="sessionStore.hasPermission('inbound.read')" class="grid gap-1 font-semibold">Kode barang
         <input v-model="material" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
       </label>
-      <label v-if="sessionStore.hasPermission('inbound.read')" class="grid gap-1 font-semibold">Referensi PO
+      <label v-if="sessionStore.hasPermission('inbound.read')" class="grid gap-1 font-semibold">Nomor PO
         <input v-model="po" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
       </label>
       <label class="flex min-h-9 items-center gap-2"><input v-model="assigned" type="checkbox"> Ditugaskan kepada saya</label>
     </BusinessDateFilters>
     <p class="text-sm text-siris-muted">Filter pemasok, barang, dan PO dicocokkan dengan pesanan sumber pada setiap halaman kasus yang dimuat.</p>
     <ContentState v-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load()" />
-    <ContentState v-else-if="loading && !data" state="loading" message="Memuat kasus pemasok…" />
-    <TableSection v-if="data" title="Antrean Kasus Pemasok" :loading="loading" :has-next="!!cursor" @next="load(true)">
+    <ContentState v-else-if="loading && !data" state="loading" message="Memuat masalah pemasok…" />
+    <TableSection v-if="data" title="Antrean Masalah Pemasok" :loading="loading" :has-next="!!cursor" @next="load(true)">
       <template #head><tr>
-        <th scope="col" class="p-3">Referensi kasus dan jenis</th><th scope="col" class="p-3">Pesanan, barang dan pemasok</th><th scope="col" class="p-3">Penanggung jawab</th>
+        <th scope="col" class="p-3">Rujukan kasus dan jenis</th><th scope="col" class="p-3">Pesanan, barang dan pemasok</th><th scope="col" class="p-3">Penanggung jawab</th>
         <th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Target tindak lanjut</th><th scope="col" class="p-3">Terakhir diperbarui</th>
       </tr></template>
       <tr v-for="item in data.items" :key="item.id">

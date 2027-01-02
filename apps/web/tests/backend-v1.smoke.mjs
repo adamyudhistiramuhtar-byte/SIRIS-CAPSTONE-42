@@ -205,18 +205,18 @@ try {
     }
     await page.locator('input[type=file]').setInputFiles(upload);
     if (format !== 'json') {
-      await page.getByLabel('Referensi sumber (wajib)').fill(fixture.metadata.source_reference);
+      await page.getByLabel('Nomor atau rujukan berkas asal (wajib)').fill(fixture.metadata.source_reference);
       if (kind === 'stock' || kind === 'count') {
         const periodInput = page.getByLabel('Periode stok', { exact: true });
         await periodInput.selectOption(cutoffId);
         assert.match(await periodInput.locator('option:checked').innerText(), /Des 2026 · .* WIB/);
         assert.ok(!(await periodInput.innerText()).includes(cutoffId));
         await page.getByText('Pengaturan pencocokan stok', { exact: true }).click();
-        await page.getByLabel('Referensi skenario').fill(importBasis.scenario_ref);
-        await page.getByLabel('Referensi populasi').fill(importBasis.population_ref);
-        await page.getByLabel('Waktu efektif UTC').fill(importBasis.effective_at);
-        await page.getByLabel('Revisi sumber', { exact: true }).fill(`${kind}-1`);
-        if (kind === 'count') await page.getByLabel('Revisi saldo stok').fill(importBasis.revision);
+        await page.getByLabel('Kode kelompok pembandingan').fill(importBasis.scenario_ref);
+        await page.getByLabel('Kode daftar barang yang dihitung').fill(importBasis.population_ref);
+        await page.getByLabel('Tanggal dan Jam Data Berlaku (WIB)').fill('2026-12-12T14:00');
+        await page.getByLabel('Versi data', { exact: true }).fill(`${kind}-1`);
+        if (kind === 'count') await page.getByLabel('Versi data stok sistem').fill(importBasis.revision);
       }
     }
     const role = ['expected', 'commitment'].includes(kind) ? 'PURCHASING' : 'WAREHOUSE';
@@ -232,6 +232,13 @@ try {
     }
     assert.equal(stagedResponse.status(), 201, await snippet(stagedResponse));
     const { batch_id: batchId } = (await stagedResponse.json()).data;
+    if (['stock', 'count'].includes(kind) && format !== 'json') {
+      const stored = await db.query(
+        "SELECT metadata->'inventory_basis'->>'effective_at' AS effective_at FROM import_batches WHERE id = $1",
+        [batchId],
+      );
+      assert.equal(stored.rows[0].effective_at, importBasis.effective_at.replace('Z', '.000000Z'), 'Waktu acuan WIB tersimpan sebagai UTC');
+    }
     const read = waitApi(`/imports/${batchId}/preview`);
     await button('Periksa data').click();
     const previewResponse = await measure(`preview-${kind}`, read);
@@ -240,27 +247,27 @@ try {
     assert.equal(preview.status, invalid ? 'INVALID' : 'VALID');
     assert.ok(preview.preview_revision_id);
     if (inspect) await inspect(preview);
-    if (captureDirectory) await page.getByText('Preview tersimpan', { exact: true }).first().waitFor();
+    if (captureDirectory) await page.getByText('Hasil Pemeriksaan Data', { exact: true }).first().waitFor();
     await captureSmoke(page, role, importPlan[kind], kind, invalid ? 'invalid' : preview.warning_count ? 'warning' : 'valid', warehouseId);
     if (invalid) {
       assert.ok(preview.error_count > 0);
-      assert.equal(await button('Simpan data UJI').count() === 0 || await button('Simpan data UJI').isDisabled(), true);
+      assert.equal(await button('Simpan data simulasi').count() === 0 || await button('Simpan data simulasi').isDisabled(), true);
       return { batchId, preview };
     }
     if (checkAcknowledgment) {
       assert.ok(preview.warning_count > 100);
-      await button('Simpan data UJI').click();
+      await button('Simpan data simulasi').click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Periksa lagi', exact: true }).waitFor();
       assert.ok(await dialog.evaluate((element) => element.contains(document.activeElement)));
       await captureSmoke(page, role, 'S-66', kind, 'warning-confirmation', warehouseId);
       await page.keyboard.press('Tab');
-      assert.equal(await dialog.getByRole('button', { name: 'Commit batch', exact: true })
+      assert.equal(await dialog.getByRole('button', { name: 'Simpan Unggahan', exact: true })
         .evaluate((element) => element === document.activeElement), true);
       await page.keyboard.press('Shift+Tab');
       await dialog.getByRole('button', { name: 'Periksa lagi', exact: true }).press('Enter');
       await dialog.waitFor({ state: 'hidden' });
-      await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Simpan data UJI');
+      await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Simpan data simulasi');
       const missing = await page.evaluate(async ({ batchId, fingerprint }) => {
         const csrf = decodeURIComponent(document.cookie.match(/(?:^|; *)siris_csrf=([^;]+)/)?.[1] ?? '');
         const response = await fetch(`/api/v1/imports/${batchId}/commit`, { method: 'POST',
@@ -273,8 +280,8 @@ try {
 
     async function sendCommit() {
       const committed = waitApi(`/imports/${batchId}/commit`, 'POST');
-      await button(loseCommitResponse ? 'Ulangi penyimpanan yang sama' : 'Simpan data UJI').click();
-      if (preview.warning_count > 0) await page.getByRole('dialog').getByRole('button', { name: 'Commit batch', exact: true }).click();
+      await button(loseCommitResponse ? 'Ulangi penyimpanan yang sama' : 'Simpan data simulasi').click();
+      if (preview.warning_count > 0) await page.getByRole('dialog').getByRole('button', { name: 'Simpan Unggahan', exact: true }).click();
       return measure(`commit-${kind}`, committed);
     }
     if (staleCutoff) {
@@ -284,17 +291,17 @@ try {
       assert.equal(await snippet(stale), 'PREVIEW_STALE');
       await captureSmoke(page, role, 'S-72', kind, 'stale', warehouseId);
       const status = waitApi(`/imports/${batchId}/recovery`);
-      await button('Periksa status batch').click();
+      await button('Periksa status unggahan').click();
       assert.equal((await status).status(), 200);
       const recovery = waitApi(`/imports/${batchId}/recovery`, 'POST');
-      await button('Validasi ulang melalui pemulihan').click();
+      await button('Periksa ulang unggahan').click();
       const response = await recovery;
       assert.equal(response.status(), 200, await snippet(response));
       const { data: repaired } = await response.json();
       assert.equal(repaired.performed, true);
       assert.notEqual(repaired.preview.preview_revision_id, preview.preview_revision_id);
       preview = repaired.preview;
-      await page.getByText(/Preview baru tersedia/).waitFor();
+      await page.getByText(/Pratinjau baru tersedia/).waitFor();
     }
     let interruptedKey;
     if (loseCommitResponse) {
@@ -306,8 +313,8 @@ try {
         received({ status: response.status(), key: route.request().headers()['idempotency-key'] });
         await route.abort();
       }, { times: 1 });
-      await button('Simpan data UJI').click();
-      if (preview.warning_count > 0) await page.getByRole('dialog').getByRole('button', { name: 'Commit batch', exact: true }).click();
+      await button('Simpan data simulasi').click();
+      if (preview.warning_count > 0) await page.getByRole('dialog').getByRole('button', { name: 'Simpan Unggahan', exact: true }).click();
       const original = await Promise.race([intercepted, pause(8000, null, { ref: false })]);
       assert.ok(original, 'Commit reached the live API before response interruption');
       assert.equal(original.status, 200);
@@ -326,7 +333,7 @@ try {
     if (preview.warning_count > 0) assert.equal(request.warning_set_hash, preview.warning_set_hash);
     const persisted = await db.query('SELECT status,kind,row_count FROM import_batches WHERE id=$1 AND warehouse_id=$2', [batchId, warehouseId]);
     assert.deepEqual(persisted.rows, [{ status: 'COMMITTED', kind: kind.toUpperCase(), row_count: fixture.rows.length }]);
-    await page.getByText(/Data UJI tersimpan/).first().waitFor();
+    await page.getByText(/Data simulasi tersimpan/).first().waitFor();
     await captureSmoke(page, role, importPlan[kind], kind, 'committed', warehouseId);
     return { batchId, preview, request, key: commitResponse.request().headers()['idempotency-key'] };
   }
@@ -402,17 +409,17 @@ try {
     first, { ...first, inbound_source_ref: 'UJI-IN-002', event_ref: 'P11-PARTIAL-40', received_quantity: '40.000000', uom: 'L' },
   ]) });
   await openWarehousePage('/inbound/history?source_ref=UJI-IN-002');
-  await page.getByText('OPEN · Masih terbuka', { exact: true }).waitFor();
+  await page.getByText('Masih Berjalan', { exact: true }).waitFor();
   await page.getByText('Diterima sebagian', { exact: true }).waitFor();
   await page.getByText('40 L', { exact: true }).first().waitFor();
   await page.getByText('60 L', { exact: true }).waitFor();
-  assert.equal(await page.getByText('SHORT · Kurang', { exact: true }).count(), 0);
+  assert.equal(await page.getByText('Jumlah Kurang', { exact: true }).count(), 0);
   await importSource('receiving', receivingPath, { modify: receiptRows('P11-CORRECTION', [
     { ...first, event_ref: 'UJI-RCV-008-TO-010', received_quantity: '10.000000', supersedes_event_ref: first.event_ref,
       correction_event_at: '2026-11-12T09:00:00+07:00' },
   ]) });
   await openWarehousePage('/inbound/history?source_ref=UJI-IN-001');
-  await page.getByText('OPEN · Masih terbuka', { exact: true }).waitFor();
+  await page.getByText('Masih Berjalan', { exact: true }).waitFor();
   await page.getByText('10 KG', { exact: true }).first().waitFor();
   const closing = { ...first, event_ref: 'P11-CLOSE', received_at: '2026-11-14T10:00:00+07:00',
     is_closing: true, closing_reference: 'P11-CLOSE-01', received_quantity: '0.000000' };
@@ -421,7 +428,7 @@ try {
     { ...first, event_ref: 'P11-REJECT-POST-FINAL', received_at: '2026-11-15T09:00:00+07:00' },
   ]), invalid: true });
   await openWarehousePage('/inbound/history?source_ref=UJI-IN-001');
-  await page.getByText('SHORT · Kurang', { exact: true }).waitFor();
+  await page.getByText('Jumlah Kurang', { exact: true }).waitFor();
   await page.getByText('10 KG', { exact: true }).first().waitFor();
   await page.getByText('Menggantikan UJI-RCV-001', { exact: true }).waitFor();
   await page.getByText('Belum terverifikasi', { exact: true }).waitFor();
@@ -448,7 +455,7 @@ try {
     async inspect(preview) {
       assert.equal(preview.normalized_rows[0].normalized.system_quantity, '10.000000');
       assert.equal(preview.normalized_rows[0].normalized.available_quantity, '7.000000');
-      await page.getByText('Kuantitas tersedia (QTY TERSEDIA)', { exact: true }).waitFor();
+      await page.getByText('Stok tersedia', { exact: true }).waitFor();
     },
   });
   const csvStock = await importSource('stock', stockPath, {
@@ -482,18 +489,18 @@ try {
   });
 
   await openWarehousePage('/inventory/reconcile');
-  await button('Muat snapshot dan sesi hitung').click();
+  await button('Muat data stok sistem dan sesi hitung').click();
   const previewRead = waitApi('/inventory/reconciliation');
-  await button('Muat pratinjau rekonsiliasi').click();
+  await button('Muat pratinjau perbandingan stok').click();
   const { data: pair } = await (await measure('reconciliation-preview', previewRead)).json();
   assert.equal(pair.can_commit, true);
   assert.equal(pair.fallback, true);
   assert.equal(pair.cutoff_id, cutoff);
-  await page.getByText(/Pratinjau menggunakan cutoff sebelumnya/).waitFor();
+  await page.getByText(/Pratinjau menggunakan waktu acuan stok sebelumnya/).waitFor();
   await captureSmoke(page, 'WAREHOUSE', 'S-15', 'reconciliation', 'preview');
-  await page.getByText(/Pratinjau menggunakan cutoff sebelumnya/).waitFor();
+  await page.getByText(/Pratinjau menggunakan waktu acuan stok sebelumnya/).waitFor();
   const saved = waitApi('/inventory/reconciliations', 'POST');
-  await button('Jalankan dan simpan rekonsiliasi').evaluate((element) => { element.click(); element.click(); });
+  await button('Jalankan dan simpan perbandingan stok').evaluate((element) => { element.click(); element.click(); });
   await page.getByRole('dialog').getByRole('button', { name: 'Simpan hasil', exact: true }).click();
   const saveResponse = await measure('reconciliation-save', saved);
   assert.equal(saveResponse.status(), 201, await snippet(saveResponse));
@@ -508,10 +515,10 @@ try {
     [pair.stock_snapshot_id, pair.count_session_id]);
   assert.equal(savedCount.rows[0].count, 1);
   const history = waitApi(`/inventory/reconciliations/${savedRun.run_id}`);
-  await page.getByRole('link', { name: 'Buka run tersimpan' }).click();
+  await page.getByRole('link', { name: 'Buka hasil perbandingan tersimpan' }).click();
   assert.equal((await history).status(), 200);
-  await page.getByRole('heading', { name: /Rincian run/ }).waitFor();
-  await page.getByText('Hasil historis dengan revisi UJI yang tercatat.', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: /Rincian hasil perbandingan/ }).waitFor();
+  await page.getByText('Hasil historis dengan revisi simulasi yang tercatat.', { exact: true }).waitFor();
   await captureSmoke(page, 'WAREHOUSE', 'S-16', 'reconciliation', 'persisted');
 
   await openWarehousePage('/inventory/evidence');
@@ -524,7 +531,7 @@ try {
   const { data: evidence } = await uploadResponse.json();
   assert.equal(uploadResponse.status(), 202);
   assert.equal(evidence.status, 'PENDING_FINALIZE');
-  await page.getByText('Menunggu finalisasi', { exact: true }).first().waitFor();
+  await page.getByText('Bukti sedang diproses', { exact: true }).first().waitFor();
   assert.equal(await button('Unduh bukti').count(), 0);
   await captureSmoke(page, 'WAREHOUSE', 'S-14', 'evidence', 'pending');
   const prematureDownload = await browserApi(`/evidence/${evidence.evidence_id}/content`);
@@ -568,9 +575,9 @@ try {
   assert.equal(dbFinalCount.rows[0].total, 1);
   assert.equal(distinctCount, 2);
   await openWarehousePage('/inbound/exceptions');
-  await page.getByText('Terlambat menurut penutupan administratif', { exact: true }).waitFor();
+  await page.getByText('Terlambat menurut penutupan pesanan', { exact: true }).waitFor();
   await page.getByRole('link', { name: 'UJI-IN-001', exact: true }).click();
-  await page.getByText('SHORT · Kurang', { exact: true }).waitFor();
+  await page.getByText('Jumlah Kurang', { exact: true }).waitFor();
   assert.ok(new URL(page.url()).searchParams.has('as_of'));
 
   await openWarehousePage('/inbound/notices');
@@ -584,7 +591,7 @@ try {
   const noticeResult = await measure('notification-filter', filteredNotices);
   assert.equal(new URL(noticeResult.url()).searchParams.get('category'), 'delivery_delay');
   await page.getByRole('link', { name: 'Riwayat UJI-IN-001' }).click();
-  await page.getByText('SHORT · Kurang', { exact: true }).waitFor();
+  await page.getByText('Jumlah Kurang', { exact: true }).waitFor();
 
   await openWarehousePage('/inventory/metrics');
   const varianceTable = page.getByRole('table', { name: 'Ringkasan selisih stok berdasarkan satuan' });
@@ -596,25 +603,25 @@ try {
     `SELECT rl.variance::text FROM reconciliation_lines rl JOIN stock_lines sl ON sl.id=rl.stock_line_id
      WHERE rl.run_id=$1 AND sl.uom='KG' ORDER BY rl.variance`, [savedRun.run_id]);
   assert.deepEqual(persistedVariance.rows.map(({ variance }) => variance), ['-5.000000', '5.000000']);
-  await page.getByText(/cutoff tanpa populasi hitung yang dideklarasikan/).waitFor();
-  await page.getByRole('link', { name: 'Lihat run', exact: true }).first().click();
-  await page.getByRole('heading', { name: /Rincian run/ }).waitFor();
+  await page.getByText(/waktu acuan stok tanpa daftar barang yang dijadwalkan untuk dihitung/).waitFor();
+  await page.getByRole('link', { name: 'Lihat hasil perbandingan', exact: true }).first().click();
+  await page.getByRole('heading', { name: /Rincian hasil perbandingan/ }).waitFor();
 
   await openWarehousePage('/audit');
-  await page.getByPlaceholder('UUID batch (opsional)').fill(expected.batchId);
+  await page.getByPlaceholder('Nomor lengkap unggahan (opsional)').fill(expected.batchId);
   const batchAudit = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.pathname === '/api/v1/audit/events' && url.searchParams.get('batch_id') === expected.batchId;
   });
   await button('Muat ulang').click();
   assert.equal((await batchAudit).status(), 200);
-  await page.getByRole('button', { name: /^Batch BAT-/ }).first().click();
-  await page.getByText(/Batch EXPECTED/).waitFor();
+  await page.getByRole('button', { name: /^Unggahan BAT-/ }).first().click();
+  await page.getByText(/Unggahan Rencana pesanan/).waitFor();
   await page.getByRole('link', { name: 'UJI-IN-001', exact: true }).waitFor();
   await button('Tutup penelusuran').click();
-  await page.getByPlaceholder('UUID batch (opsional)').fill('');
-  await page.getByLabel('Jenis entitas').selectOption('RUN');
-  await page.getByLabel('ID entitas').fill(savedRun.run_id);
+  await page.getByPlaceholder('Nomor lengkap unggahan (opsional)').fill('');
+  await page.getByLabel('Jenis data').selectOption('RUN');
+  await page.getByLabel('Nomor identitas data').fill(savedRun.run_id);
   const auditList = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.pathname === '/api/v1/audit/events' && url.searchParams.get('entity_id') === savedRun.run_id;
@@ -622,10 +629,10 @@ try {
   await button('Muat ulang').click();
   assert.equal((await auditList).status(), 200);
   const lineage = waitApi('/audit/lineage');
-  await page.getByRole('button', { name: /^Run RUN-/ }).first().click();
+  await page.getByRole('button', { name: /^Hasil perbandingan RUN-/ }).first().click();
   assert.equal((await measure('run-lineage', lineage)).status(), 200);
-  await page.getByRole('button', { name: /^Batch STOCK BAT-/ }).waitFor();
-  await page.getByRole('button', { name: /^Batch COUNT BAT-/ }).waitFor();
+  await page.getByRole('button', { name: /^Unggahan data stok sistem BAT-/ }).waitFor();
+  await page.getByRole('button', { name: /^Unggahan hasil hitung fisik BAT-/ }).waitFor();
   await page.getByRole('link', { name: /^Bukti EV-/ }).click();
   await page.getByRole('button', { name: 'Unduh bukti', exact: true }).waitFor();
 
@@ -673,11 +680,11 @@ try {
   assert.deepEqual(affected.final_exceptions, ['delivery delay']);
   await page.getByRole('heading', { name: /Temuan per/ }).waitFor();
   if (!await incomparable.count()) {
-    const next = button('Muat inbound berikutnya');
+    const next = button('Tampilkan pesanan lainnya');
     await next.click();
   }
   await incomparable.getByText('Jumlah tidak dapat dibandingkan', { exact: true }).waitFor();
-  await incomparable.getByText('Terlambat menurut penutupan administratif', { exact: true }).waitFor();
+  await incomparable.getByText('Terlambat menurut penutupan pesanan', { exact: true }).waitFor();
 
   await importSource('stock', stockPath, {
     format: 'json',
@@ -689,7 +696,7 @@ try {
     },
   });
   await openWarehousePage(`/inventory/history?run_id=${savedRun.run_id}&warehouse_id=${warehouse}`);
-  await page.getByText(/SUPERSEDED_SOURCE/).waitFor();
+  await page.getByText(/Hasil sebelumnya. Data asal telah digantikan oleh koreksi/).waitFor();
   const historical = await browserApi(`/inventory/reconciliations/${savedRun.run_id}`);
   assert.equal(historical.data.source_revision_status, 'SUPERSEDED_SOURCE');
   assert.deepEqual(historical.data.lines.filter((row) => row.stock_uom === 'KG').map(({ variance }) => variance).sort(),
@@ -703,9 +710,9 @@ try {
   await loginAs('PURCHASING', '/inbound/metrics');
   await page.getByTestId('warehouse-switcher-mobile').selectOption(warehouse);
   await page.getByText('Data waktu pengiriman fisik belum terverifikasi.', { exact: true }).first().waitFor();
-  const metricCard = page.getByRole('article').filter({ hasText: 'Tepat waktu terhadap kebutuhan' });
+  const metricCard = page.getByRole('article').filter({ hasText: 'Tepat Waktu sesuai Kebutuhan' });
   await metricCard.locator('p').filter({ hasText: /^Belum tersedia$/ }).waitFor();
-  await page.getByRole('heading', { name: 'Backlog menurut tanggal kebutuhan' }).waitFor();
+  await page.getByRole('heading', { name: 'Pesanan Belum Selesai' }).waitFor();
   await go('/materials/work-orders');
   await page.getByTestId('warehouse-switcher-mobile').selectOption(warehouse);
   const nextDemand = page.getByRole('button', { name: 'Muat lainnya', exact: true });
@@ -716,8 +723,8 @@ try {
   await nextDemand.click();
   assert.equal((await demandPage).status(), 200);
   await page.getByRole('rowheader', { name: 'WO-P11-051', exact: true }).waitFor();
-  await page.getByLabel('Referensi work order').fill('WO-P10-001');
-  await page.getByLabel('Kode material').fill('UJI-MAT-01');
+  await page.getByLabel('Nomor Perintah Kerja').fill('WO-P10-001');
+  await page.getByLabel('Kode barang').fill('UJI-MAT-01');
   const demandRead = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.pathname === '/api/v1/materials/work-orders' && url.searchParams.get('work_order_ref') === 'WO-P10-001';
@@ -732,7 +739,7 @@ try {
     await page.setViewportSize({ width, height: 880 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, `overflow at ${width}px`);
   }
-  const contrast = await page.getByLabel('Referensi work order').evaluate((input) => {
+  const contrast = await page.getByLabel('Nomor Perintah Kerja').evaluate((input) => {
     const label = input.labels[0];
     if (!label) return null;
     function rgb(value) {
@@ -776,7 +783,7 @@ try {
   page.setDefaultTimeout(10_000);
   await loginAs('MANAGEMENT', '/inventory/metrics');
   await selectWarehouse();
-  await page.getByText('Run historis', { exact: true }).first().waitFor();
+  await page.getByText('Hasil perbandingan sebelumnya', { exact: true }).first().waitFor();
   await openWarehousePage('/audit');
   const audit = await browserApi(`/audit/events?warehouse_id=${warehouse}&mode=UJI`);
   assert.equal(audit.status, 200);

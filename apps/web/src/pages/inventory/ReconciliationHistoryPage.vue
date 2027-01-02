@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiMessage } from '../../shared/display/messages';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -113,19 +114,19 @@ const summary = computed(() => ({
 function messageFor(cause: unknown): string {
   if (cause instanceof ApiClientError) {
     if (cause.code === 'INVALID_CURSOR') return 'Posisi halaman kedaluwarsa. Muat ulang untuk mulai dari awal.';
-    if (cause.statusCode === 404) return 'Run tidak ditemukan pada gudang aktif.';
-    if (cause.statusCode === 403) return 'Akses riwayat rekonsiliasi ditolak untuk role atau gudang sesi ini.';
-    if (cause.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk memuat riwayat rekonsiliasi.';
-    return `${cause.message} (kode ${cause.code})`;
+    if (cause.statusCode === 404) return 'Hasil perbandingan tidak ditemukan pada gudang aktif.';
+    if (cause.statusCode === 403) return 'Akses riwayat perbandingan stok ditolak untuk peran atau gudang sesi ini.';
+    if (cause.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk memuat riwayat perbandingan stok.';
+    return apiMessage(cause);
   }
-  return 'Riwayat rekonsiliasi tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
+  return 'Riwayat perbandingan stok tidak dapat dimuat. Periksa koneksi dan coba kembali.';
 }
 
 const sourceLabels: Record<string, string> = {
-  SUPERSEDED_SOURCE: 'SUPERSEDED_SOURCE · Hasil historis dari revisi sumber sebelumnya.',
-  CUTOFF_CHANGED: 'Konteks cutoff telah berubah sejak run disimpan.',
-  PINNED_UJI_REVISIONS: 'Hasil historis dengan revisi UJI yang tercatat.',
-  LEGACY_UNVERIFIED: 'Revisi sumber run lama belum terverifikasi.',
+  SUPERSEDED_SOURCE: 'Hasil sebelumnya. Data asal telah digantikan oleh koreksi.',
+  CUTOFF_CHANGED: 'Konteks waktu acuan stok telah berubah sejak hasil perbandingan disimpan.',
+  PINNED_UJI_REVISIONS: 'Hasil historis dengan revisi simulasi yang tercatat.',
+  LEGACY_UNVERIFIED: 'Versi data hasil perbandingan lama belum terverifikasi.',
 };
 function statusClass(status: string): string {
   if (status === 'MATCHED') return 'border-siris-success bg-siris-success-bg text-siris-success';
@@ -259,7 +260,7 @@ async function openDetail(runId: string, append = false) {
     const result = response.data;
     if (result.warehouse_id !== warehouseId.value || result.run_id !== runId) {
       selected.value = null;
-      detailError.value = 'Run tidak ditemukan pada gudang aktif.';
+      detailError.value = 'Hasil perbandingan tidak ditemukan pada gudang aktif.';
       return;
     }
     selected.value = append && current ? { ...result, lines: [...current.lines, ...result.lines] } : result;
@@ -355,7 +356,7 @@ onMounted(() => {
       <dl class="grid gap-3 text-sm sm:grid-cols-3">
         <div class="rounded-md bg-siris-canvas p-4">
           <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
-            Run ditampilkan
+            Hasil perbandingan ditampilkan
           </dt>
           <dd class="mt-1 text-2xl font-semibold tabular-nums">
             {{ summary.total }}
@@ -363,7 +364,7 @@ onMounted(() => {
         </div>
         <div class="rounded-md bg-siris-canvas p-4">
           <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
-            Run dengan selisih
+            Hasil perbandingan dengan selisih
           </dt>
           <dd class="mt-1 text-2xl font-semibold tabular-nums">
             {{ summary.discrepancy }}
@@ -371,7 +372,7 @@ onMounted(() => {
         </div>
         <div class="rounded-md bg-siris-canvas p-4">
           <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
-            Run seluruhnya sesuai
+            Hasil perbandingan seluruhnya sesuai
           </dt>
           <dd class="mt-1 text-2xl font-semibold tabular-nums">
             {{ summary.matched }}
@@ -387,7 +388,7 @@ onMounted(() => {
           class="mx-auto mb-2 h-6 w-6 text-siris-muted"
           aria-hidden="true"
         />
-        Belum ada riwayat rekonsiliasi pada gudang ini.
+        Belum ada riwayat perbandingan stok pada gudang ini.
       </div>
 
       <div
@@ -396,7 +397,7 @@ onMounted(() => {
       >
         <table class="min-w-full text-left text-sm">
           <caption class="sr-only">
-            Riwayat rekonsiliasi stok UJI
+            Riwayat perbandingan stok simulasi
           </caption>
           <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
@@ -404,13 +405,13 @@ onMounted(() => {
                 scope="col"
                 class="px-3 py-3 font-semibold"
               >
-                No. run
+                No. hasil perbandingan
               </th>
               <th
                 scope="col"
                 class="px-3 py-3 font-semibold"
               >
-                Cutoff dan waktu simpan
+                Waktu acuan stok dan waktu simpan
               </th>
               <th
                 scope="col"
@@ -422,7 +423,7 @@ onMounted(() => {
                 scope="col"
                 class="px-3 py-3 font-semibold text-right"
               >
-                Material
+                Barang
               </th>
               <th
                 scope="col"
@@ -446,7 +447,7 @@ onMounted(() => {
                 scope="col"
                 class="px-3 py-3 font-semibold"
               >
-                Aksi
+                Tindakan
               </th>
             </tr>
           </thead>
@@ -463,7 +464,7 @@ onMounted(() => {
                 {{ shortId('RUN', run.id) }}
               </td>
               <td class="px-3 py-3">
-                {{ run.cutoff_date ?? 'Cutoff tidak diketahui' }} {{ run.cutoff_time }}
+                {{ run.cutoff_date ?? 'Waktu acuan stok tidak diketahui' }} {{ run.cutoff_time }}
                 <div class="text-xs text-siris-muted">
                   {{ formatDateTime(run.created_at) }}
                 </div>
@@ -539,7 +540,7 @@ onMounted(() => {
         v-if="detailLoadingId"
         role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
       >
-        Memuat baris run…
+        Memuat baris hasil perbandingan…
       </p>
       <div
         v-if="detailError"
@@ -559,11 +560,11 @@ onMounted(() => {
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 class="text-base font-semibold text-siris-ink">
-              Rincian run {{ shortId('RUN', selected.run_id) }}
+              Rincian hasil perbandingan {{ shortId('RUN', selected.run_id) }}
             </h3>
             <p class="mt-0.5 text-xs text-siris-muted">
-              {{ formatDateTime(selected.created_at) }} · Snapshot {{ shortId('SNP', selected.stock_snapshot_id) }} ·
-              Sesi hitung {{ shortId('SES', selected.count_session_id) }} · Versi aturan {{ selected.rule_version }}
+              {{ formatDateTime(selected.created_at) }} · Data stok sistem {{ shortId('SNP', selected.stock_snapshot_id) }} ·
+              Sesi hitung {{ shortId('SES', selected.count_session_id) }} · Versi metode perhitungan {{ selected.rule_version }}
             </p>
           </div>
           <button
@@ -576,9 +577,9 @@ onMounted(() => {
         </div>
 
         <dl class="grid gap-3 text-sm sm:grid-cols-3">
-          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Cutoff run</dt><dd class="font-medium">{{ selected.cutoff_date ?? 'Tidak diketahui' }} {{ selected.cutoff_time }}</dd></div>
+          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Waktu acuan perbandingan</dt><dd class="font-medium">{{ selected.cutoff_date ?? 'Tidak diketahui' }} {{ selected.cutoff_time }}</dd></div>
           <div>
-            <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Batch STOCK</dt><dd
+            <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Unggahan data stok sistem</dt><dd
               class="break-all font-medium"
               :title="selected.stock_batch_id"
             >
@@ -586,7 +587,7 @@ onMounted(() => {
             </dd>
           </div>
           <div>
-            <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Batch COUNT</dt><dd
+            <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Unggahan hasil hitung fisik</dt><dd
               class="break-all font-medium"
               :title="selected.count_batch_id"
             >
@@ -608,13 +609,13 @@ onMounted(() => {
           v-if="selected.source_revision_status"
           class="text-sm text-siris-muted"
         >
-          {{ sourceLabels[selected.source_revision_status] ?? selected.source_revision_status }}
+          {{ sourceLabels[selected.source_revision_status] ?? 'Riwayat versi belum tersedia' }}
         </p>
         <p
           v-if="selected.ordering_status === 'AMBIGUOUS_ORDER'"
           class="text-sm text-siris-muted"
         >
-          Urutan commit historis belum terverifikasi.
+          Urutan penyimpanan historis belum terverifikasi.
         </p>
         <form class="flex flex-wrap items-end gap-3" @submit.prevent="openDetail(selected.run_id)">
           <label class="grid gap-1 text-sm">Status baris
@@ -635,7 +636,7 @@ onMounted(() => {
             :disabled="Boolean(detailLoadingId)"
             @click="openDetail(selected.run_id, true)"
           >
-            Muat baris run berikutnya
+            Tampilkan barang lainnya
           </button>
           <button
             v-else-if="detailError"
@@ -650,7 +651,7 @@ onMounted(() => {
           v-if="selected.lines.length === 0"
           class="rounded-md border border-dashed border-siris-border bg-siris-card p-4 text-sm text-siris-muted"
         >
-          Tidak ada baris material yang cocok pada hasil ini.
+          Tidak ada baris barang yang cocok pada hasil ini.
         </div>
         <div
           v-else
@@ -658,7 +659,7 @@ onMounted(() => {
         >
           <table class="min-w-full text-left text-sm">
             <caption class="sr-only">
-              Rincian baris rekonsiliasi per material
+              Rincian baris perbandingan stok per barang
             </caption>
             <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
@@ -666,13 +667,13 @@ onMounted(() => {
                   scope="col"
                   class="px-3 py-3 font-semibold"
                 >
-                  Kode material
+                  Kode barang
                 </th>
                 <th
                   scope="col"
                   class="px-3 py-3 font-semibold"
                 >
-                  Nama material
+                  Nama barang
                 </th>
                 <th
                   scope="col"
@@ -721,10 +722,10 @@ onMounted(() => {
                 </td>
                 <td v-if="canReadCase || canReadEvidence" class="space-y-1 px-3 py-3">
                   <RouterLink v-if="canReadCase && line.case_id" :to="{ path: casePath + '/' + line.case_id, query: { warehouse_id: warehouseId } }"
-                    class="block text-siris-primary underline">Lihat investigasi</RouterLink>
+                    class="block text-siris-primary underline">Lihat pemeriksaan masalah</RouterLink>
                   <RouterLink v-else-if="canInvestigate && line.status === 'DISCREPANCY' && selected.created_by === sessionStore.state.accountId"
                     :to="{ path: '/inventory/discrepancy-cases/new', query: { run_id: selected.run_id, line_id: line.line_id, material_code: line.material_code, warehouse_id: warehouseId } }"
-                    class="block text-siris-primary underline">Buka investigasi</RouterLink>
+                    class="block text-siris-primary underline">Buka pemeriksaan masalah</RouterLink>
                   <button v-if="canReadEvidence && (line.stock_line_id || line.count_line_id)" type="button" class="text-siris-primary underline"
                     @click="selectedEvidence = selectedEvidence?.line_id === line.line_id ? null : line">{{ selectedEvidence?.line_id === line.line_id ? 'Tutup bukti' : 'Buka bukti' }}</button>
                 </td>
