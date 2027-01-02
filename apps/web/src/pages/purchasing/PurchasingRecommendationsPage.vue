@@ -17,7 +17,7 @@ const { data, loading, error, cursor, load } = useScopedCursorList<Recommendatio
   filters: () => ({ state: state.value || undefined }),
   reset: () => { state.value = ''; },
   key: (item) => item.id,
-  error: (cause) => businessReadError(cause, 'penugasan Management'),
+  error: (cause) => businessReadError(cause, 'penugasan Manajemen'),
   canRead: () => sessionStore.state.role === 'PURCHASING' && sessionStore.hasPermission('recommendation.respond'),
 });
 </script>
@@ -31,11 +31,11 @@ const { data, loading, error, cursor, load } = useScopedCursorList<Recommendatio
         </select>
       </label>
       <BaseButton type="submit" :loading="loading">Terapkan filter</BaseButton>
-      <BaseButton variant="tertiary" :disabled="loading" @click="state = ''; load()">Reset</BaseButton>
+      <BaseButton variant="tertiary" :disabled="loading" @click="state = ''; load()">Atur ulang</BaseButton>
     </form>
     <ContentState v-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load()" />
-    <ContentState v-else-if="loading && !data" state="loading" message="Memuat penugasan Management…" />
-    <TableSection v-if="data" title="Penugasan Management untuk Saya" :loading="loading" :has-next="!!cursor" @next="load(true)">
+    <ContentState v-else-if="loading && !data" state="loading" message="Memuat penugasan Manajemen…" />
+    <TableSection v-if="data" title="Penugasan Manajemen untuk Saya" :loading="loading" :has-next="!!cursor" @next="load(true)">
       <template #head><tr><th scope="col" class="p-3">Penugasan dan instruksi</th><th scope="col" class="p-3">Pemberi tugas</th>
         <th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Target (WIB)</th><th scope="col" class="p-3">Terakhir diperbarui</th></tr></template>
       <tr v-for="item in data.items" :key="item.id">

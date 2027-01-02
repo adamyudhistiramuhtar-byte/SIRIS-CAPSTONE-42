@@ -47,7 +47,7 @@ describe('SupplierMetricsPage', () => {
       params: expect.objectContaining({ warehouse_id: warehouseId }), responseFormat: 'envelope',
     }));
     expect(wrapper.text()).toContain('75%');
-    expect(wrapper.text()).toContain('Tepat waktu terhadap kebutuhan');
+    expect(wrapper.text()).toContain('Tepat Waktu sesuai Kebutuhan');
     expect(wrapper.text()).toContain('UJI-SUP-A');
     expect(wrapper.text()).toContain('OD-06');
     expect(wrapper.text()).toContain('Gudang aktif:');
@@ -76,10 +76,10 @@ describe('SupplierMetricsPage', () => {
     const cards = wrapper.findAll('article');
     expect(cards[0].text()).toContain('Data waktu pengiriman fisik belum terverifikasi');
     expect(cards[0].text()).not.toContain('0%');
-    expect(cards[1].text()).toContain('2 memenuhi syarat');
+    expect(cards[1].text()).toContain('2 data dihitung');
     expect(cards[1].text()).toContain('2 / 2');
-    expect(cards[1].text()).toContain('Janji supplier belum tersedia');
-    expect(wrapper.text()).toContain('8 inbound terbuka melewati kebutuhan');
+    expect(cards[1].text()).toContain('Janji pemasok belum tersedia');
+    expect(wrapper.text()).toContain('8 pesanan terlambat');
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
     expect(wrapper.text()).toContain('9.007.199.254.740.993,000001 KG');
     expect(wrapper.text()).toContain('9.007.199.254.740.993,000001 PCS');
@@ -101,7 +101,7 @@ describe('SupplierMetricsPage', () => {
     expect(get).toHaveBeenLastCalledWith('/inbound/metrics', expect.objectContaining({
       params: expect.objectContaining({ date_from: '2027-01-01', page: 1 }),
     }));
-    expect(wrapper.get('[role=alert]').text()).toContain('Periode evaluasi supplier tidak valid');
+    expect(wrapper.get('[role=alert]').text()).toContain('Periksa periode penilaian dan filter yang dipilih.');
     expect(wrapper.find('article').exists()).toBe(false);
   });
 

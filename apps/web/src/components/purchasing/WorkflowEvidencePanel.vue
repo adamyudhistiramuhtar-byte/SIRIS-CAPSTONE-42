@@ -42,7 +42,7 @@ function matches(row: WorkflowEvidenceDto) {
 const list = useScopedCursorList<WorkflowEvidenceDto, WorkflowEvidencePageDto>({
   path, filters: () => ({ ...props.target }), key: (row) => row.evidence_id, canRead: () => canRead.value,
   reset: () => { recent.value = null; file.value = null; selected.value = []; },
-  error: (cause) => businessReadError(cause, 'bukti privat workflow'),
+  error: (cause) => businessReadError(cause, 'bukti penanganan dengan akses terbatas'),
 });
 const rows = computed(() => {
   const loaded = (list.data.value?.items ?? []).filter(matches);
@@ -100,7 +100,7 @@ async function retrieve(row: WorkflowEvidenceDto, download: boolean) {
       }
     }
   } catch (cause) {
-    if (request.current()) detailError.value = businessReadError(cause, 'bukti privat workflow');
+    if (request.current()) detailError.value = businessReadError(cause, 'bukti penanganan dengan akses terbatas');
   } finally {
     if (request.current()) busyId.value = '';
   }
@@ -127,14 +127,14 @@ function toggle(row: WorkflowEvidenceDto) {
       format-note="PDF, JPEG atau PNG hingga 5 MiB." :disabled="busy">
       <template #action>
         <BaseButton variant="secondary" :loading="upload.pending.value" loading-label="Mengunggah…" :disabled="busy || !file" @click="submitUpload">
-          Unggah bukti privat
+          Unggah bukti dengan akses terbatas
         </BaseButton>
       </template>
     </FileUploadField>
     <MutationFeedback :error="upload.error.value" :stale="upload.stale.value" :pending="upload.pending.value"
       :unconfirmed="upload.unconfirmed.value" @retry="upload.retry" />
     <ContentState v-if="list.error.value || detailError" state="error" :message="list.error.value || detailError" />
-    <ContentState v-if="damageOversight && list.loading.value && !list.data.value" state="loading" message="Memuat bukti privat yang terkait laporan ini…" />
+    <ContentState v-if="damageOversight && list.loading.value && !list.data.value" state="loading" message="Memuat bukti dengan akses terbatas yang terkait laporan ini…" />
     <p v-if="recent && rows.some((row) => row.evidence_id === recent?.evidence_id && row.status === 'PENDING_FINALIZE')" role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink">
       Unggahan diterima. Periksa status hingga bukti siap dipilih.
     </p>
@@ -148,10 +148,10 @@ function toggle(row: WorkflowEvidenceDto) {
       <p>{{ metadata.media_type }} · {{ formatBytes(metadata.size_bytes) }} · {{ businessLabel(metadata.status) }}</p>
       <p>Verifikasi berkas {{ metadata.verified_at ? formatDateTime(metadata.verified_at) : 'belum tercatat' }}</p>
     </div>
-    <TableSection :title="damageOversight ? 'Bukti Privat Kasus Kerusakan dan Retur' : 'Bukti Privat untuk Kasus atau Penugasan Ini'"
+    <TableSection :title="damageOversight ? 'Bukti dengan Akses Terbatas Kasus Kerusakan dan Pengembalian' : 'Bukti dengan Akses Terbatas untuk Kasus atau Penugasan Ini'"
       :loading="list.loading.value" :has-next="!!list.cursor.value" @next="list.load(true)">
       <template #head><tr>
-        <th scope="col" class="p-3">Nama berkas dan referensi</th><th scope="col" class="p-3">Ukuran dan waktu unggah</th>
+        <th scope="col" class="p-3">Nama berkas dan rujukan</th><th scope="col" class="p-3">Ukuran dan waktu unggah</th>
         <th scope="col" class="p-3">Status berkas</th><th scope="col" class="p-3">Tindakan</th>
       </tr></template>
       <tr v-for="row in rows" :key="row.evidence_id">
@@ -169,7 +169,7 @@ function toggle(row: WorkflowEvidenceDto) {
           <BaseButton v-else-if="row.status === 'PENDING_FINALIZE'" size="sm" variant="secondary" :disabled="!!busyId"
             :loading="busyId === row.evidence_id" @click="retrieve(row, false)">Periksa status</BaseButton>
           <span v-else class="text-siris-muted">Unggah ulang berkas bila diperlukan.</span>
-          <BaseButton v-if="damageOversight && row.status === 'READY'" size="sm" variant="tertiary" :disabled="!!busyId" @click="retrieve(row, false)">Lihat metadata</BaseButton>
+          <BaseButton v-if="damageOversight && row.status === 'READY'" size="sm" variant="tertiary" :disabled="!!busyId" @click="retrieve(row, false)">Lihat informasi berkas</BaseButton>
         </td>
       </tr>
       <tr v-if="!rows.length && !list.loading.value && !list.error.value"><td colspan="4" class="p-3 text-siris-muted">{{ damageOversight ? 'Belum ada bukti siap yang dapat dilihat pada laporan ini.' : 'Belum ada bukti yang dapat dilihat pada konteks ini.' }}</td></tr>

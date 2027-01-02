@@ -24,7 +24,7 @@ const props = withDefaults(
     loading?: boolean;
     title?: string;
   }>(),
-  { rowCount: undefined, loading: false, title: 'Preview saldo stok' },
+  { rowCount: undefined, loading: false, title: 'Pratinjau data stok' },
 );
 
 const headingId = useId();
@@ -36,7 +36,7 @@ const cutoffTime = computed(() => {
   return props.cutoff?.timezone ? `pukul ${time} ${props.cutoff.timezone}` : `pukul ${time}`;
 });
 const modeLabel = computed(() =>
-  props.mode === 'UJI' ? 'UJI (data simulasi)' : 'ACTUAL (data operasional)',
+  props.mode === 'UJI' ? 'Data Simulasi' : 'Data Operasional',
 );
 const partial = computed(
   () => props.rowCount !== undefined && props.rowCount !== props.rows.length,
@@ -61,13 +61,13 @@ const cells = computed(() =>
 
     <dl class="siris-stock-preview__meta">
       <div>
-        <dt>Mode</dt>
+        <dt>Jenis Data</dt>
         <dd data-testid="mode">
           {{ modeLabel }}
         </dd>
       </div>
       <div>
-        <dt>Cutoff</dt>
+        <dt>Waktu acuan stok</dt>
         <dd data-testid="cutoff">
           <template v-if="cutoff === null">
             Belum tersedia dari layanan
@@ -88,7 +88,7 @@ const cells = computed(() =>
       class="siris-stock-preview__notice"
       role="alert"
     >
-      Cutoff belum tersedia, sehingga saldo ini belum dapat dibaca sebagai posisi pada tanggal tertentu.
+      Waktu acuan stok belum tersedia, sehingga saldo ini belum dapat dibaca sebagai posisi pada tanggal tertentu.
     </p>
 
     <p
@@ -96,7 +96,7 @@ const cells = computed(() =>
       class="siris-stock-preview__note"
       role="status"
     >
-      Memuat preview saldo.
+      Memuat pratinjau saldo.
     </p>
     <p
       v-else-if="rows.length === 0"
@@ -120,7 +120,7 @@ const cells = computed(() =>
       >
         <table class="siris-stock-preview__table">
           <caption class="sr-only">
-            Saldo sistem per material pada cutoff yang dipilih
+            Saldo sistem per barang pada waktu acuan stok yang dipilih
           </caption>
           <thead>
             <tr>
@@ -128,7 +128,7 @@ const cells = computed(() =>
                 Baris
               </th>
               <th scope="col">
-                Kode material
+                Kode barang
               </th>
               <th scope="col">
                 Satuan
@@ -137,13 +137,13 @@ const cells = computed(() =>
                 scope="col"
                 class="siris-stock-preview__num"
               >
-                Saldo sistem (QTY AKHIR)
+                Saldo stok sistem
               </th>
               <th
                 scope="col"
                 class="siris-stock-preview__num"
               >
-                Kuantitas tersedia (QTY TERSEDIA)
+                Stok tersedia
               </th>
             </tr>
           </thead>

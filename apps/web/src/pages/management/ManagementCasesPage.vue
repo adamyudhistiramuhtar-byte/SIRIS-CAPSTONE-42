@@ -31,7 +31,7 @@ function reset() { issue.value = ''; state.value = ''; source.value = ''; from.v
 const list = useScopedCursorList<OperationalCase, PaginatedData<OperationalCase>>({
   path: '/supplier-cases', filters: () => ({ state: state.value || undefined, issue: issue.value || undefined, source_ref: source.value.trim() || undefined,
     from: from.value || undefined, to: to.value || undefined }),
-  reset, key: (row) => row.id, error: (cause) => businessReadError(cause, 'kasus pemasok'),
+  reset, key: (row) => row.id, error: (cause) => businessReadError(cause, 'masalah pemasok'),
   canRead: () => allowed('dashboard.operational.read') && !id.value,
 });
 watch(() => route.fullPath, () => {
@@ -44,13 +44,13 @@ watch(() => route.fullPath, () => {
 const detail = useScopedResource(['MANAGEMENT'], () => id.value && !damageRoute.value ? id.value : null, async (target, scope, signal) => {
   const { data } = await apiClient.get<OperationalCase>('/supplier-cases/' + encodeURIComponent(target),
     { params: scope, signal, responseFormat: 'envelope' });
-  if (data.id !== target) throw new Error('Referensi kasus berubah.');
+  if (data.id !== target) throw new Error('Rujukan kasus berubah.');
   return data;
 }, 'detail tindak lanjut pemasok');
 const canOversee = computed(() => allowed('damage.oversight.read'));
 const damage = useScopedResource(['MANAGEMENT'], () => id.value && damageRoute.value && !canOversee.value ? id.value : null, async (target, scope, signal) => {
   const { data } = await apiClient.get<DamageSummary>('/damage-reports/' + encodeURIComponent(target), { params: scope, signal, responseFormat: 'envelope' });
-  if (data.id !== target) throw new Error('Referensi laporan berubah.');
+  if (data.id !== target) throw new Error('Rujukan laporan berubah.');
   return data;
 }, 'ringkasan laporan kerusakan');
 const reportId = computed(() => {
@@ -65,7 +65,7 @@ const overview = useScopedResource(['MANAGEMENT'], () => reportId.value, async (
   if (data.report.id !== target || data.report.warehouse_id !== scope.warehouse_id || data.mode !== scope.mode ||
     (!damageRoute.value && data.case.id !== id.value)) throw new Error('Cakupan laporan atau kasus berubah.');
   return data;
-}, 'pengawasan barang rusak dan retur');
+}, 'pengawasan barang rusak dan pengembalian');
 const damageView = computed(() => damageRoute.value || detail.data.value?.issue === 'DAMAGE');
 const currentOverview = computed(() => canOversee.value && overview.data.value?.report.id === reportId.value ? overview.data.value : null);
 const reviewable = computed(() => !damageView.value && allowed('supplier.case.verify_evaluation') && !!detail.data.value?.available_actions?.review &&
@@ -89,7 +89,7 @@ function review(action: 'RESOLVE' | 'RETURN_TO_INVESTIGATION') {
   if (!item || !reviewable.value || !reasons.value.trim() || mutation.stale.value) return;
   void mutation.submit({ path: '/supplier-cases/' + item.id + '/actions',
     body: { action, expected_version: item.version, reason: reasons.value.trim() },
-    confirmation: action === 'RESOLVE' ? 'Verifikasi hasil evaluasi dan selesaikan kasus?' : 'Kembalikan kasus untuk investigasi lanjutan?' });
+    confirmation: action === 'RESOLVE' ? 'Verifikasi hasil evaluasi dan selesaikan kasus?' : 'Kembalikan kasus untuk pemeriksaan masalah lanjutan?' });
 }
 async function refreshDetail() {
   if (damageRoute.value) await (canOversee.value ? overview.load() : damage.load());
@@ -105,11 +105,11 @@ async function refreshDetail() {
           <option v-for="(label, code) in SUPPLIER_ISSUES" :key="code" :value="code">{{ label }}</option></select></label>
         <label class="grid gap-1">Status kasus<select v-model="state" class="rounded border p-2"><option value="">Semua status</option>
           <option v-for="code in CASE_STATES" :key="code" :value="code">{{ workflowStateLabel(code) }}</option></select></label>
-        <label class="grid gap-1">Referensi inbound<input v-model="source" maxlength="128" class="rounded border p-2"></label>
+        <label class="grid gap-1">Nomor pesanan masuk<input v-model="source" maxlength="128" class="rounded border p-2"></label>
       </BusinessDateFilters>
       <ContentState v-if="list.error.value" state="error" :message="list.error.value" retry-label="Muat ulang" @retry="list.load()" />
       <ContentState v-else-if="list.loading.value && !list.data.value" state="loading" message="Memuat kasus pengiriman dan kerusakan…" />
-      <TableSection v-if="list.data.value" title="Pengawasan Kasus Pemasok dan Kerusakan" :loading="list.loading.value" :has-next="!!list.cursor.value" @next="list.load(true)">
+      <TableSection v-if="list.data.value" title="Pengawasan Masalah Pemasok dan Kerusakan" :loading="list.loading.value" :has-next="!!list.cursor.value" @next="list.load(true)">
         <template #head><tr><th scope="col" class="p-3">Kasus dan jenis</th><th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Target</th><th scope="col" class="p-3">Pembaruan</th></tr></template>
         <tr v-for="row in list.data.value.items" :key="row.id">
           <th scope="row" class="p-3"><RouterLink :to="{ path: '/management/cases/' + row.id, query: { warehouse_id: warehouse } }"
@@ -120,8 +120,8 @@ async function refreshDetail() {
       </TableSection>
     </template>
     <template v-else>
-      <RouterLink :to="{ path: '/management/cases', query: { warehouse_id: warehouse } }" class="text-siris-primary underline">Kembali ke monitoring kasus</RouterLink>
-      <ContentState v-if="detail.loading.value || damage.loading.value || overview.loading.value" state="loading" message="Memuat ringkasan dan histori kasus…" />
+      <RouterLink :to="{ path: '/management/cases', query: { warehouse_id: warehouse } }" class="text-siris-primary underline">Kembali ke pemantauan kasus</RouterLink>
+      <ContentState v-if="detail.loading.value || damage.loading.value || overview.loading.value" state="loading" message="Memuat ringkasan dan riwayat kasus…" />
       <ContentState v-if="detail.error.value || damage.error.value || overview.error.value" state="error"
         :message="detail.error.value || damage.error.value || overview.error.value" />
       <BaseButton variant="secondary" :disabled="mutation.pending.value || mutation.unconfirmed.value"
@@ -137,23 +137,23 @@ async function refreshDetail() {
         <template v-if="detail.data.value">
           <h2 class="font-bold">{{ SUPPLIER_ISSUES[detail.data.value.issue] }} · {{ shortId('KAS', detail.data.value.id) }}</h2>
           <p>{{ workflowStateLabel(detail.data.value.state) }} · versi {{ detail.data.value.version }} · target {{ formatDateTime(detail.data.value.due_at) }}</p>
-          <p v-if="detail.data.value.owner_id">Pemilik {{ shortId('USR', detail.data.value.owner_id) }} · PIC {{ shortId('USR', detail.data.value.assignee_id) }}</p>
-          <p v-if="detail.data.value.inbound_id">Referensi sumber inbound {{ shortId('PSN', detail.data.value.inbound_id) }}</p>
+          <p v-if="detail.data.value.owner_id">Pemilik {{ shortId('USR', detail.data.value.owner_id) }} · penanggung jawab {{ shortId('USR', detail.data.value.assignee_id) }}</p>
+          <p v-if="detail.data.value.inbound_id">Nomor atau rujukan berkas asal pesanan masuk {{ shortId('PSN', detail.data.value.inbound_id) }}</p>
           <div class="flex flex-wrap gap-3">
             <RouterLink v-if="detail.data.value.inbound_id && allowed('supplier.metrics.read')" :to="{ path: '/management/inbound',
               query: { warehouse_id: warehouse, inbound_id: detail.data.value.inbound_id } }" class="text-siris-primary underline">Lihat pesanan sumber pada evaluasi</RouterLink>
             <RouterLink v-if="allowed('recommendation.assign')" :to="{ path: '/management/recommendations', query: { warehouse_id: warehouse, source_case_id: detail.data.value.id } }"
               class="text-siris-primary underline">Siapkan penugasan dari kasus</RouterLink>
             <RouterLink v-if="allowed('audit.operational.read')" :to="{ path: '/audit', query: { warehouse_id: warehouse, entity_type: 'CASE', entity_id: detail.data.value.id } }"
-              class="text-siris-primary underline">Lihat audit kasus</RouterLink>
+              class="text-siris-primary underline">Lihat riwayat penanganan</RouterLink>
           </div>
         </template>
       </section>
       <ContentState v-if="damageView && !canOversee" state="forbidden"
-        message="Rincian barang rusak, disposisi, retur dan bukti memerlukan izin pengawasan kasus pada gudang ini." />
+        message="Rincian barang rusak, keputusan penanganan, pengembalian dan bukti memerlukan izin pengawasan kasus pada gudang ini." />
       <ContentState v-else-if="canOversee && detail.data.value?.issue === 'DAMAGE' && !reportId" state="unavailable"
-        message="Referensi laporan barang rusak belum tersedia pada kasus ini." />
-      <ContentState v-else-if="!damageView && detail.data.value && !detail.data.value.actions" state="unavailable" message="Histori komunikasi dan bukti memerlukan izin evaluasi kasus yang sesuai." />
+        message="Rujukan laporan barang rusak belum tersedia pada kasus ini." />
+      <ContentState v-else-if="!damageView && detail.data.value && !detail.data.value.actions" state="unavailable" message="Riwayat komunikasi dan bukti memerlukan izin evaluasi kasus yang sesuai." />
       <TableSection v-if="detail.data.value?.actions" title="Riwayat Komunikasi dan Evaluasi Kasus" :has-next="detail.data.value.actions.length > visible" @next="visible += 25">
         <template #head><tr><th scope="col" class="p-3">Tindakan dan versi</th><th scope="col" class="p-3">Waktu dan pelaku</th><th scope="col" class="p-3">Hasil dan bukti</th></tr></template>
         <tr v-for="entry in detail.data.value.actions.slice(0, visible)" :key="entry.case_version">
@@ -171,7 +171,7 @@ async function refreshDetail() {
         <div class="flex flex-wrap gap-3">
           <BaseButton :loading="mutation.pending.value" :disabled="!reasons || mutation.stale.value || mutation.unconfirmed.value" @click="review('RESOLVE')">Verifikasi penyelesaian</BaseButton>
           <BaseButton variant="secondary" :loading="mutation.pending.value" :disabled="!reasons || mutation.stale.value || mutation.unconfirmed.value"
-            @click="review('RETURN_TO_INVESTIGATION')">Kembalikan untuk investigasi</BaseButton>
+            @click="review('RETURN_TO_INVESTIGATION')">Kembalikan untuk pemeriksaan masalah</BaseButton>
         </div>
       </section>
       <MutationFeedback :error="mutation.error.value" :stale="mutation.stale.value" :pending="mutation.pending.value" :unconfirmed="mutation.unconfirmed.value" @retry="mutation.retry" />

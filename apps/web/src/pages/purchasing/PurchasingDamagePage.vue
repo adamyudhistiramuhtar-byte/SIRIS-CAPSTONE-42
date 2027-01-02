@@ -78,16 +78,16 @@ const detailLink = (item: DamageRow) => ({
 
 <template>
   <section class="space-y-4">
-    <p v-if="returns" class="text-sm text-siris-muted">Daftar mencakup retur tercatat dan keputusan pengembalian yang menunggu referensi resmi. Hasil ditelusuri per halaman laporan sumber.</p>
+    <p v-if="returns" class="text-sm text-siris-muted">Daftar mencakup pengembalian tercatat dan keputusan pengembalian yang menunggu rujukan resmi. Hasil ditelusuri per halaman laporan sumber.</p>
     <RouterLink v-else :to="{ path: '/purchasing/supplier-cases', query: { warehouse_id: sessionStore.state.activeWarehouseId, issue: 'DAMAGE' } }"
       class="font-semibold text-siris-primary underline">Buka antrean tindak lanjut kerusakan</RouterLink>
     <form class="flex flex-wrap items-end gap-3" @submit.prevent="applyFilters">
-      <label class="grid gap-1 font-semibold">Referensi inbound
+      <label class="grid gap-1 font-semibold">Nomor pesanan masuk
         <input v-model="source" maxlength="128" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
       </label>
-      <label v-if="returns" class="grid gap-1 font-semibold">Status retur
+      <label v-if="returns" class="grid gap-1 font-semibold">Status pengembalian
         <select v-model="returnStatus" class="min-h-9 rounded border border-siris-border bg-siris-card px-2">
-          <option value="">Semua status retur</option><option value="UNREGISTERED">Menunggu referensi resmi</option>
+          <option value="">Semua status pengembalian</option><option value="UNREGISTERED">Menunggu rujukan resmi</option>
           <option v-for="(label, code) in RETURN_STATES" :key="code" :value="code">{{ label }}</option>
         </select>
       </label>
@@ -98,21 +98,21 @@ const detailLink = (item: DamageRow) => ({
         </select>
       </label>
       <label v-if="returns || sessionStore.hasPermission('supplier.disposition.decide')" class="flex min-h-9 items-center gap-2">
-        <input v-model="actionable" type="checkbox"> {{ returns ? 'Retur yang belum ditutup' : 'Hanya laporan yang dapat saya putuskan' }}
+        <input v-model="actionable" type="checkbox"> {{ returns ? 'Pengembalian yang belum ditutup' : 'Hanya laporan yang dapat saya putuskan' }}
       </label>
       <BaseButton type="submit" :loading="loading">Terapkan filter</BaseButton>
-      <BaseButton variant="tertiary" :disabled="loading" @click="reset(); load()">Reset</BaseButton>
+      <BaseButton variant="tertiary" :disabled="loading" @click="reset(); load()">Atur ulang</BaseButton>
     </form>
     <p v-if="!returns && appliedActionable" class="text-sm text-siris-muted">Kelayakan tindakan diperiksa pada laporan yang dimuat. Gunakan halaman berikutnya untuk memeriksa laporan lain.</p>
     <ContentState v-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load()" />
     <ContentState v-else-if="loading && !data" state="loading" message="Memuat laporan barang rusak…" />
-    <TableSection v-if="data" :title="returns ? 'Antrean Pengembalian Barang dan Retur Tercatat' : 'Laporan Kerusakan dari Warehouse'"
+    <TableSection v-if="data" :title="returns ? 'Antrean Pengembalian Barang dan Pengembalian Tercatat' : 'Laporan Kerusakan dari Gudang'"
       :loading="loading" :has-next="!!cursor" @next="load(true)">
       <template #head><tr>
-        <th scope="col" class="p-3">{{ returns ? 'Retur dan keputusan sumber' : 'Laporan dan inbound' }}</th>
+        <th scope="col" class="p-3">{{ returns ? 'Pengembalian dan keputusan sumber' : 'Laporan dan pesanan masuk' }}</th>
         <th scope="col" class="p-3">Barang, PO dan pemasok</th>
-        <th scope="col" class="p-3">{{ returns ? 'Jumlah retur tercatat' : 'Jumlah rusak / diterima' }}</th>
-        <th scope="col" class="p-3">{{ returns ? 'Status retur' : 'Kondisi saat dilaporkan dan status' }}</th>
+        <th scope="col" class="p-3">{{ returns ? 'Jumlah pengembalian tercatat' : 'Jumlah rusak / diterima' }}</th>
+        <th scope="col" class="p-3">{{ returns ? 'Status pengembalian' : 'Kondisi saat dilaporkan dan status' }}</th>
         <th scope="col" class="p-3">Pembaruan laporan</th></tr></template>
       <tr v-for="item in data.items" :key="item.id">
         <th scope="row" class="p-3"><RouterLink :to="detailLink(item)" class="text-siris-primary underline">{{ item.returnTrack?.erp_reference ?? item.source_ref }}</RouterLink>
@@ -124,7 +124,7 @@ const detailLink = (item: DamageRow) => ({
         </td>
         <template v-if="returns">
           <td class="p-3">{{ item.returnTrack ? formatQuantity(item.returnTrack.quantity, item.returnTrack.uom) : 'Belum tercatat' }}</td>
-          <td class="p-3">{{ item.returnTrack ? RETURN_STATES[item.returnTrack.state] : 'Menunggu referensi resmi' }}</td>
+          <td class="p-3">{{ item.returnTrack ? RETURN_STATES[item.returnTrack.state] : 'Menunggu rujukan resmi' }}</td>
         </template>
         <template v-else>
           <td class="p-3">{{ formatQuantity(item.damaged_quantity, item.uom) }} / {{ formatQuantity(item.received_quantity, item.uom) }}</td>

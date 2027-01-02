@@ -40,7 +40,7 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
       await go(maker, recommendations);
       await button(maker, 'Siapkan penugasan').click();
       await maker.getByLabel('ID kasus', { exact: true }).fill(supplierCase);
-      await maker.getByLabel('ID akun Purchasing terpilih').fill(users.PURCHASING.id);
+      await maker.getByLabel('ID akun Pembelian terpilih').fill(users.PURCHASING.id);
       await maker.getByLabel('Target selesai').fill(period.start + 'T15:30');
       await maker.getByLabel('Instruksi dan hasil yang diharapkan').fill('UJI — Periksa selisih kuantitas bersama pemasok.');
       task = await mutate(maker, '/recommendations', 'Buat penugasan', 201);
@@ -64,7 +64,7 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
           await button(buyer, 'Muat ulang').click();
           await buyer.waitForLoadState('networkidle');
         }
-        await item.getByText('Management memberi penugasan tindak lanjut', { exact: true }).waitFor();
+        await item.getByText('Manajemen memberi penugasan tindak lanjut', { exact: true }).waitFor();
         if (!(await item.isVisible())) {
           const { rows } = await db.query(
             `SELECT o.attempts, o.completed_at IS NOT NULL AS complete, o.last_error_code,
@@ -121,7 +121,7 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
         assert.equal((await mutate(buyer, '/recommendations/' + task.id + '/actions', 'Mulai pengerjaan', 200)).state, 'IN_PROGRESS');
         await buyer.locator('input[type=file]').setInputFiles({ name: 'bukti-tugas-uji.png', mimeType: 'image/png', buffer: png });
         const uploaded = buyer.waitForResponse((res) => res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/workflow/evidence'));
-        await button(buyer, 'Unggah bukti privat').click();
+        await button(buyer, 'Unggah bukti dengan akses terbatas').click();
         const upload = await uploaded;
         assert.ok([201, 202].includes(upload.status()));
         const { data: evidence } = await upload.json();
@@ -132,10 +132,10 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
           await button(buyer, 'Muat ulang daftar bukti').click();
           await buyer.waitForLoadState('networkidle');
         }
-        assert.equal(await button(buyer, 'Kirim hasil ke Management').isDisabled(), true);
+        assert.equal(await button(buyer, 'Kirim hasil ke Manajemen').isDisabled(), true);
         await checkbox.check();
         await buyer.getByLabel('Catatan pelaksanaan dan hasil').fill('UJI — Jumlah penerimaan dan catatan pembanding disertakan.');
-        const submitted = await mutate(buyer, '/recommendations/' + task.id + '/actions', 'Kirim hasil ke Management', 200);
+        const submitted = await mutate(buyer, '/recommendations/' + task.id + '/actions', 'Kirim hasil ke Manajemen', 200);
         assert.equal(submitted.state, 'AWAITING_REVIEW');
         const { rows } = await db.query('SELECT evidence_id FROM recommendation_action_evidence WHERE recommendation_id=$1', [task.id]);
         assert.ok(rows.some((row) => row.evidence_id === evidence.evidence_id));
@@ -156,7 +156,7 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
         assert.equal((await mutate(buyer, endpoint, 'Mulai pengerjaan', 200)).state, 'IN_PROGRESS');
         await buyer.getByRole('checkbox', { name: /Pilih bukti-tugas-uji.png/ }).check();
         await buyer.getByLabel('Catatan pelaksanaan dan hasil').fill('UJI — Asal dokumen disertakan pada catatan.');
-        const result = await mutate(buyer, endpoint, 'Kirim hasil ke Management', 200);
+        const result = await mutate(buyer, endpoint, 'Kirim hasil ke Manajemen', 200);
         assert.equal(result.state, 'AWAITING_REVIEW');
         const { rows } = await db.query(
           'SELECT evidence_id FROM recommendation_action_evidence WHERE recommendation_id=$1 AND version=$2',
@@ -251,10 +251,10 @@ export async function runWorkflowEvidence({ capture, db, open, origin, wid, user
         const { data: source } = await resolved.json();
         assert.deepEqual(Object.keys(source).sort(), ['account_id', 'version']);
         const verifier = await hashPassword(crypto.randomUUID());
-        await operator.getByLabel('Kode reset dari pengelola').fill(verifier);
-        const reset = await mutate(operator, account + '/reset', 'Reset kata sandi', 200);
+        await operator.getByLabel('Kode atur ulang kata sandi dari pengelola').fill(verifier);
+        const reset = await mutate(operator, account + '/reset', 'Atur ulang kata sandi', 200);
         assert.equal(reset.version, source.version + 1);
-        await operator.getByText(/Kata sandi berhasil direset/).waitFor();
+        await operator.getByText(/Kata sandi berhasil diatur ulang/).waitFor();
         await target.reload();
         await target.waitForURL(/\/login(?:\?|$)/);
       });
@@ -283,11 +283,11 @@ export async function runReportEvidence({ capture, db, open, origin, wid, users 
       assert.equal(report.mode, 'UJI');
       assert.ok(report.population.source_count > 0);
       assert.ok(report.inbound_facts.every((fact) => fact.supplier_code === 'UJI-SUP-01'));
-      const snapshot = await mutate(manager, path, 'Simpan snapshot laporan', 201);
+      const snapshot = await mutate(manager, path, 'Simpan laporan', 201);
       await manager.waitForURL(new RegExp('/management/reports/' + snapshot.id));
-      await manager.getByRole('heading', { name: 'Kinerja Pemasok · Snapshot tersimpan' }).waitFor();
+      await manager.getByRole('heading', { name: 'Statistik Kinerja Pemasok · Laporan tersimpan' }).waitFor();
       const table = manager.getByRole('table', { name: 'Kinerja Pengiriman pada Laporan Pemasok' });
-      await table.getByRole('columnheader', { name: 'Pembilang dan penyebut' }).waitFor();
+      await table.getByRole('columnheader', { name: 'Jumlah yang memenuhi kriteria dan jumlah yang dinilai' }).waitFor();
       const { rows } = await db.query('SELECT data FROM management_report_snapshots WHERE id=$1 AND warehouse_id=$2', [snapshot.id, wid]);
       assert.deepEqual(rows, [{ data: report }]);
       for (const format of ['JSON', 'CSV']) {
@@ -376,7 +376,7 @@ export async function runDamageEvidence({ capture, db, open, origin, wid, users 
         await ready.check();
         report = await mutate(reporter, reportPath, 'Simpan tindakan', 201);
         await reporter.waitForURL(new RegExp(report.damage_id));
-        await reporter.getByRole('heading', { name: 'Histori laporan kerusakan' }).waitFor();
+        await reporter.getByRole('heading', { name: 'Riwayat laporan kerusakan' }).waitFor();
         assert.ok(report.case_id);
       });
       if (!report) continue;
@@ -388,7 +388,7 @@ export async function runDamageEvidence({ capture, db, open, origin, wid, users 
 
       await captureStep(buyer, purchasing, caseRoute, 'supplier-contact', tag, async () => {
         await go(buyer, caseRoute);
-        const action = buyer.locator('form').filter({ has: buyer.getByRole('heading', { name: 'Tindakan Purchasing' }) }).locator('select').first();
+        const action = buyer.locator('form').filter({ has: buyer.getByRole('heading', { name: 'Tindakan Pembelian' }) }).locator('select').first();
         await action.selectOption('ASSIGN');
         await buyer.getByLabel('Alasan tindakan').fill('UJI — Tetapkan PIC Purchasing.');
         const actionPath = '/supplier-cases/' + report.case_id + '/actions';
@@ -398,7 +398,7 @@ export async function runDamageEvidence({ capture, db, open, origin, wid, users 
         await pause(1200);
         await buyer.getByLabel('Waktu komunikasi').fill(time());
         await buyer.getByLabel('Ringkasan komunikasi').fill('UJI — Konfirmasi supplier dicatat sebagai simulasi.');
-        await buyer.getByLabel('Referensi tanggapan atau konfirmasi').fill('KONF-UJI-' + option);
+        await buyer.getByLabel('Rujukan tanggapan atau konfirmasi').fill('KONF-UJI-' + option);
         await buyer.getByLabel('Alasan tindakan').fill(reason);
         await buyer.getByRole('checkbox', { name: /^Pilih / }).first().check();
         const contacted = await mutate(buyer, actionPath, 'Simpan tindakan', 200);
@@ -419,7 +419,7 @@ export async function runDamageEvidence({ capture, db, open, origin, wid, users 
         const form = buyer.locator('form').filter({ has: button(buyer, 'Simpan keputusan') });
         await form.locator('select').selectOption(option);
         await buyer.getByLabel('Jumlah keputusan').fill('1');
-        await buyer.getByLabel('Referensi konfirmasi pemasok').fill('KONF-UJI-' + option);
+        await buyer.getByLabel('Nomor atau bukti konfirmasi pemasok').fill('KONF-UJI-' + option);
         await buyer.getByLabel('Alasan dan catatan keputusan').fill(reason);
         assert.equal(await button(buyer, 'Simpan keputusan').isDisabled(), true);
         await buyer.getByRole('checkbox', { name: /^Pilih / }).first().check();
@@ -432,24 +432,24 @@ export async function runDamageEvidence({ capture, db, open, origin, wid, users 
       if (option === 'RETURN') {
         await captureStep(buyer, purchasing, returnRoute, 'return', 'confirmed', async () => {
           await go(buyer, returnRoute);
-          await buyer.getByLabel('Referensi resmi retur di ERP').fill('RET-UI-FIXTURE');
+          await buyer.getByLabel('Nomor dokumen pengembalian di Erasoft').fill('RET-UI-FIXTURE');
           await pause(1100);
           await buyer.getByLabel('Waktu pencatatan tindakan').fill(time());
-          await buyer.getByLabel('Alasan dan catatan retur').fill('UJI — Referensi retur diterima.');
+          await buyer.getByLabel('Alasan dan catatan pengembalian').fill('UJI — Referensi retur diterima.');
           await buyer.getByRole('checkbox', { name: /^Pilih / }).first().check();
-          track = await mutate(buyer, api + '/return', 'Catat referensi retur resmi', 201);
+          track = await mutate(buyer, api + '/return', 'Catat rujukan pengembalian resmi', 201);
           for (const step of [
-            { input: 'Waktu pengiriman', action: 'Catat pengiriman retur', state: 'SENT' },
+            { input: 'Waktu pengiriman', action: 'Catat pengiriman ke pemasok', state: 'SENT' },
             { input: 'Waktu konfirmasi pemasok', action: 'Catat konfirmasi penerimaan dari pemasok', state: 'CONFIRMED' },
           ]) {
             await buyer.getByLabel(step.input).fill(time());
-            await buyer.getByLabel('Alasan dan catatan retur').fill(reason);
+            await buyer.getByLabel('Alasan dan catatan pengembalian').fill(reason);
             await buyer.getByRole('checkbox', { name: /^Pilih / }).first().check();
             const result = await mutate(buyer, api + '/return/' + track.return_id + '/actions', step.action, 200);
             assert.equal(result.state, step.state);
             track = result;
           }
-          await buyer.getByText('Menunggu pelaksanaan fisik dicatat oleh Warehouse.', { exact: true }).waitFor();
+          await buyer.getByText('Menunggu pelaksanaan fisik dicatat oleh Gudang.', { exact: true }).waitFor();
         });
         if (track?.state !== 'CONFIRMED') continue;
       }
@@ -459,12 +459,12 @@ export async function runDamageEvidence({ capture, db, open, origin, wid, users 
         await go(reporter, verifyRoute);
         await pause(1100);
         await reporter.getByLabel('Waktu pelaksanaan').fill(time());
-        await reporter.getByLabel('Referensi pelaksanaan').fill('PELAKSANAAN-UJI-' + option);
+        await reporter.getByLabel('Rujukan pelaksanaan').fill('PELAKSANAAN-UJI-' + option);
         await reporter.getByLabel('Kondisi fisik').fill('UJI — Pelaksanaan tercatat.');
         await reporter.getByLabel('Alasan dan catatan').fill(reason);
         await reporter.getByRole('checkbox', { name: /^Pilih / }).first().check();
         execution = await mutate(reporter, api + '/executions', 'Simpan tindakan', 201);
-        await reporter.getByText('Tindakan telah tersimpan pada histori laporan.', { exact: true }).waitFor();
+        await reporter.getByText('Tindakan telah tersimpan pada riwayat laporan.', { exact: true }).waitFor();
         assert.equal(await reporter.getByLabel('Hasil verifikasi').count(), 0);
       });
       if (!execution) continue;
@@ -472,13 +472,13 @@ export async function runDamageEvidence({ capture, db, open, origin, wid, users 
       let verification;
       await captureStep(verifier, inventory, verifyRoute, 'damage-verification', tag, async () => {
         await go(verifier, verifyRoute);
-        await verifier.getByLabel('Jumlah teramati').fill('1');
+        await verifier.getByLabel('Jumlah hasil pemeriksaan').fill('1');
         await verifier.getByLabel('Kondisi fisik').fill('UJI — Pelaksanaan sesuai catatan.');
         await verifier.getByLabel('Alasan dan catatan').fill(reason);
         await verifier.getByRole('checkbox', { name: /^Pilih / }).first().check();
         verification = await mutate(verifier, api + '/verifications', 'Simpan tindakan', 201);
         assert.equal(verification.state, 'VERIFIED');
-        await verifier.getByText('Tindakan telah tersimpan pada histori laporan.', { exact: true }).waitFor();
+        await verifier.getByText('Tindakan telah tersimpan pada riwayat laporan.', { exact: true }).waitFor();
         const { rows } = await db.query('SELECT outcome,verifier_id FROM damage_verifications WHERE id=$1', [verification.verification_id]);
         assert.deepEqual(rows, [{ outcome: 'VERIFIED', verifier_id: users.verifier.id }]);
       });
@@ -490,11 +490,11 @@ export async function runDamageEvidence({ capture, db, open, origin, wid, users 
           // A whole-second WIB input must be later than the physical verification timestamp.
           await pause(1100);
           await buyer.getByLabel('Waktu pencatatan tindakan').fill(time());
-          await buyer.getByLabel('Alasan dan catatan retur').fill(reason);
+          await buyer.getByLabel('Alasan dan catatan pengembalian').fill(reason);
           await buyer.getByRole('checkbox', { name: /^Pilih / }).first().check();
-          const result = await mutate(buyer, api + '/return/' + track.return_id + '/actions', 'Tutup retur terverifikasi', 200);
+          const result = await mutate(buyer, api + '/return/' + track.return_id + '/actions', 'Tutup pengembalian terverifikasi', 200);
           assert.equal(result.state, 'CLOSED');
-          await buyer.getByText(/Retur sudah ditutup/).waitFor();
+          await buyer.getByText(/Pengembalian sudah ditutup/).waitFor();
         });
       }
 
@@ -565,7 +565,7 @@ export async function runCorrectionEvidence({ capture, db, open, origin, wid, us
       await buyer.getByRole('heading', { name: 'Data Sebelum Koreksi', exact: true }).waitFor();
       await buyer.getByRole('checkbox', { name: /Saya sudah memeriksa nilai/ }).check();
       await buyer.getByLabel('Alasan Koreksi').fill('UJI — Tanggal rilis dilengkapi dari ekspor sumber pengganti.');
-      submitted = await mutate(buyer, '/corrections', 'Ajukan untuk verifikasi Management', 201);
+      submitted = await mutate(buyer, '/corrections', 'Ajukan untuk verifikasi Manajemen', 201);
       assert.equal(submitted.state, 'REQUESTED');
       await buyer.waitForURL(new RegExp(submitted.id));
     });

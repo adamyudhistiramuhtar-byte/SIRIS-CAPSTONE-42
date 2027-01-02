@@ -25,7 +25,7 @@ const reversed = computed(() => !!from.value && !!to.value && from.value > to.va
     </fieldset>
     <slot />
     <BaseButton type="submit" :loading="loading" :disabled="reversed">Terapkan</BaseButton>
-    <BaseButton variant="tertiary" :disabled="loading" @click="emit('reset')">Reset filter</BaseButton>
+    <BaseButton variant="tertiary" :disabled="loading" @click="emit('reset')">Atur ulang filter</BaseButton>
     <p v-if="reversed" :id="id" role="alert" class="w-full rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink">Tanggal akhir harus sama dengan atau sesudah tanggal mulai.</p>
   </form>
 </template>

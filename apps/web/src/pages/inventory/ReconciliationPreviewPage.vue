@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AssessmentNote from '../../components/patterns/AssessmentNote.vue';
+import { businessLabel } from '../../shared/display/business';
+import { apiMessage } from '../../shared/display/messages';
 import { computed, onScopeDispose, ref, toRaw, watch } from 'vue';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
 import { generateIdempotencyKey } from '../../shared/api/idempotency';
@@ -9,6 +12,7 @@ import { sessionStore } from '../../shared/session/session-context';
 import { canPerformAction } from '../../shared/access/access-matrix';
 import { confirmDialog, confirmState, settleConfirm, type ConfirmRequest } from '../../shared/ui/confirm';
 import {
+  formatDate,
   formatDateTime,
   formatQuantity,
   formatSignedQuantity,
@@ -210,7 +214,7 @@ async function loadOptions(append = false) {
     if (selectedCountId.value && !availableCounts.value.some(({ id }) => id === selectedCountId.value)) selectedCountId.value = '';
   } catch (cause) {
     if (request.current()) optionsError.value = cause instanceof ApiClientError && cause.code === 'INVALID_CURSOR'
-      ? 'Posisi halaman sumber berubah. Muat snapshot dan sesi hitung dari awal.' : messageFor(cause);
+      ? 'Posisi halaman sumber berubah. Muat data stok sistem dan sesi hitung dari awal.' : messageFor(cause);
   } finally {
     if (request.current()) optionsLoading.value = false;
   }
@@ -222,7 +226,7 @@ async function createRun() {
   if (!submission || submission.fingerprint !== pair.pair_fingerprint) {
     const key = generateIdempotencyKey();
     if (!key) {
-      createMessage.value = 'Kunci permintaan aman tidak tersedia.';
+      createMessage.value = 'Gunakan koneksi aman, lalu muat ulang halaman untuk melanjutkan.';
       return;
     }
     submission = { fingerprint: pair.pair_fingerprint, key };
@@ -231,8 +235,8 @@ async function createRun() {
   creating.value = true;
   createMessage.value = '';
   try {
-    activeConfirmation = { title: 'Simpan hasil rekonsiliasi?',
-      message: 'Hasil untuk pasangan saldo sistem dan hitung fisik ini akan dicatat dalam riwayat UJI.', confirmLabel: 'Simpan hasil' };
+    activeConfirmation = { title: 'Simpan hasil perbandingan stok?',
+      message: 'Hasil untuk pasangan saldo sistem dan hitung fisik ini akan dicatat dalam riwayat simulasi.', confirmLabel: 'Simpan hasil' };
     const confirmed = await confirmDialog(activeConfirmation);
     activeConfirmation = null;
     if (!confirmed) return;
@@ -248,15 +252,15 @@ async function createRun() {
     if (!request.current()) return;
     savedRunId.value = response.data.run_id;
     createMessage.value = response.data.replayed
-      ? `Run rekonsiliasi ${shortId('RUN', response.data.run_id)} sudah tersimpan sebelumnya (replay).`
-      : `Run rekonsiliasi ${shortId('RUN', response.data.run_id)} tersimpan.`;
+      ? `Hasil perbandingan stok ${shortId('RUN', response.data.run_id)} sudah tersimpan sebelumnya.`
+      : `Hasil perbandingan stok ${shortId('RUN', response.data.run_id)} tersimpan.`;
     await loadHistory();
   } catch (cause) {
     if (!request.current()) return;
     if (cause instanceof ApiClientError && ['PAIR_STALE', 'PAIR_PREVIEW_REQUIRED'].includes(cause.code)) {
       data.value = null;
       submission = null;
-      createMessage.value = 'Pasangan atau basis berubah. Muat pratinjau pasangan ini kembali sebelum menyimpan.';
+      createMessage.value = 'Pasangan atau dasar berubah. Muat pratinjau pasangan ini kembali sebelum menyimpan.';
     } else if (cause instanceof ApiClientError && cause.outcome === 'unknown') {
       createMessage.value = 'Hasil penyimpanan belum terkonfirmasi. Simpan ulang pasangan yang sama untuk memeriksa hasil dengan kunci permintaan yang sama.';
     } else {
@@ -313,12 +317,12 @@ const summary = computed(() => {
 });
 
 const SOURCE_LABELS: Record<string, string> = {
-  UJI_DOMAIN: 'Data UJI tersimpan',
-  UJI_FIXTURE: 'Fixture UJI',
+  UJI_DOMAIN: 'Data simulasi tersimpan',
+  UJI_FIXTURE: 'Contoh data simulasi',
 };
 
 function sourceLabel(status: string): string {
-  return SOURCE_LABELS[status] ?? status;
+  return SOURCE_LABELS[status] ?? 'Asal data belum diketahui';
 }
 
 function materialLabel(line: { material_id: string; material_code?: string | null; material_name?: string | null }): string {
@@ -339,25 +343,24 @@ function uomLabel(line: ReconciliationLine): string {
 
 function messageFor(errorValue: unknown): string {
   if (errorValue instanceof ApiClientError) {
-    if (errorValue.statusCode === 403) return 'Akses rekonsiliasi ditolak untuk role atau gudang sesi ini.';
-    if (errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk memuat pratinjau rekonsiliasi.';
-    if (errorValue.code === 'SOURCE_REQUIRED') return `${errorValue.message} Lengkapi master material UJI terlebih dahulu.`;
-    return `${errorValue.message} (kode ${errorValue.code})`;
+    if (errorValue.statusCode === 403) return 'Akses perbandingan stok ditolak untuk peran atau gudang sesi ini.';
+    if (errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk memuat pratinjau perbandingan stok.';
+    return apiMessage(errorValue);
   }
-  return 'Pratinjau rekonsiliasi UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
+  return 'Pratinjau perbandingan stok simulasi tidak dapat dimuat. Periksa koneksi dan coba kembali.';
 }
 
 const pairMessages: Record<string, string> = {
-  AMBIGUOUS_PAIR: 'Ada beberapa pasangan yang memenuhi syarat. Tentukan cutoff dan pilih snapshot STOCK serta sesi COUNT yang sah.',
-  NO_COMPLETE_PAIR: 'Belum ada pasangan lengkap. Periksa apakah STOCK dan COUNT untuk cutoff ini sudah dikomit.',
-  INELIGIBLE_BASIS: 'Basis perbandingan belum dapat dibuktikan. Periksa skenario, populasi, waktu observasi, dan revisi sumber.',
-  CUTOFF_MISMATCH: 'Cutoff kedua sumber berbeda. Pilih ulang pasangan.',
-  AMBIGUOUS_GRAIN: 'Material pada sumber mempunyai lebih dari satu observasi yang ambigu. Tinjau sumber sebelum membandingkan.',
+  AMBIGUOUS_PAIR: 'Ada beberapa pilihan data stok. Pilih waktu acuan, stok sistem, dan hasil hitung fisik yang sesuai.',
+  NO_COMPLETE_PAIR: 'Belum ada pasangan lengkap. Periksa apakah data stok sistem dan hasil hitung fisik untuk waktu acuan stok ini sudah disimpan.',
+  INELIGIBLE_BASIS: 'Kedua data belum dapat dibandingkan. Periksa kelompok, daftar barang, waktu acuan, dan versi data.',
+  CUTOFF_MISMATCH: 'Waktu acuan stok kedua sumber berbeda. Pilih ulang pasangan.',
+  AMBIGUOUS_GRAIN: 'Ada beberapa catatan stok untuk barang yang sama. Periksa catatan sebelum membandingkan.',
 };
 
 async function loadPreview(append = false) {
   if (!canPerformAction(sessionStore.state.role, 'UC-12', 'view', sessionStore.state.mode)) {
-    error.value = 'Role ini tidak berhak melihat pratinjau rekonsiliasi.';
+    error.value = 'Peran ini tidak berhak melihat pratinjau perbandingan stok.';
     return;
   }
   if (!warehouseId.value || loading.value || creating.value) {
@@ -370,7 +373,7 @@ async function loadPreview(append = false) {
   const countId = append ? current?.count_session_id : selectedCountId.value;
   const explicit = stockId && countId;
   if (Boolean(selectedSnapshotId.value) !== Boolean(selectedCountId.value)) {
-    error.value = 'Pilih snapshot stok dan sesi hitung sebelum memuat pratinjau.';
+    error.value = 'Pilih data stok sistem stok dan sesi hitung sebelum memuat pratinjau.';
     return;
   }
   const request = scoped.start('preview');
@@ -404,7 +407,7 @@ async function loadPreview(append = false) {
     if (append && current) {
       if (!response.data.ok || current.pair_fingerprint !== response.data.pair_fingerprint) {
         data.value = null;
-        error.value = 'Pasangan sumber telah berubah. Muat pratinjau kembali.';
+        error.value = 'Stok sistem dan hasil hitung fisik telah berubah. Muat pratinjau kembali.';
         return;
       }
       data.value = { ...current, lines: [...current.lines, ...response.data.lines], next_cursor: response.data.next_cursor };
@@ -442,7 +445,7 @@ useAutoRefresh(loadHistory);
           Sumber perbandingan
         </h2>
         <p class="text-sm text-siris-muted">
-          Muat pilihan untuk menentukan cutoff atau pasangan tertentu. Untuk pilihan otomatis, langsung muat pratinjau.
+          Muat pilihan untuk menentukan waktu acuan stok atau pasangan tertentu. Untuk pilihan otomatis, langsung muat pratinjau.
         </p>
         <button
           type="button"
@@ -450,7 +453,7 @@ useAutoRefresh(loadHistory);
           :disabled="optionsLoading || creating"
           @click="loadOptions()"
         >
-          {{ optionsLoading ? 'Memuat opsi…' : 'Muat snapshot dan sesi hitung' }}
+          {{ optionsLoading ? 'Memuat opsi…' : 'Muat data stok sistem dan sesi hitung' }}
         </button>
         <button
           v-if="stockOptionCursor || countOptionCursor"
@@ -506,14 +509,14 @@ useAutoRefresh(loadHistory);
             </select>
           </label>
           <label class="text-sm">
-            <span class="text-siris-ink">Hasil opname</span>
+            <span class="text-siris-ink">Hasil hitung fisik</span>
             <select
               v-model="selectedCountId"
               :disabled="creating"
               class="mt-1 min-h-9 w-full rounded-md border border-siris-border bg-siris-card px-3 py-1.5 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             >
               <option value="">
-                Pilih hasil opname
+                Pilih hasil hitung fisik
               </option>
               <option
                 v-for="item in availableCounts"
@@ -544,7 +547,7 @@ useAutoRefresh(loadHistory);
             class="h-4 w-4"
             aria-hidden="true"
           />
-          {{ loading ? 'Memuat…' : 'Muat pratinjau rekonsiliasi' }}
+          {{ loading ? 'Memuat…' : 'Muat pratinjau perbandingan stok' }}
         </button>
       </div>
 
@@ -564,7 +567,7 @@ useAutoRefresh(loadHistory);
         role="status"
         class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
-        Belum ada hasil. Muat pratinjau untuk melihat perbandingan pada data UJI.
+        Belum ada hasil. Muat pratinjau untuk melihat perbandingan pada data simulasi.
       </p>
 
       <template v-if="data">
@@ -572,29 +575,22 @@ useAutoRefresh(loadHistory);
           v-if="data.ok"
           class="text-sm text-siris-muted"
         >
-          <span :title="data.stock_batch_id">Batch STOCK {{ shortId('BAT', data.stock_batch_id) }}</span>
-          · <span :title="data.count_batch_id">Batch COUNT {{ shortId('BAT', data.count_batch_id) }}</span>
+          <span :title="data.stock_batch_id">Unggahan data stok sistem {{ shortId('BAT', data.stock_batch_id) }}</span>
+          · <span :title="data.count_batch_id">Unggahan hasil hitung fisik {{ shortId('BAT', data.count_batch_id) }}</span>
         </p>
         <div
           v-if="!data.ok"
           role="alert"
           class="rounded-md border border-siris-border border-l-4 border-l-siris-danger bg-siris-danger-bg px-4 py-3 text-sm text-siris-ink"
         >
-          <strong>{{ data.code }}</strong> · {{ pairMessages[data.code] ?? 'Periksa sumber dan muat pratinjau kembali.' }}
-          <span v-if="data.material_id"> Material {{ shortId('MAT', data.material_id) }}.</span>
-          <span v-if="data.latest_cutoff_date"> Cutoff terbaru {{ data.latest_cutoff_date }} ({{ data.latest_cutoff_status }}).</span>
+          {{ pairMessages[data.code] ?? 'Periksa sumber dan muat pratinjau kembali.' }}
+          <span v-if="data.material_id"> Barang {{ shortId('MAT', data.material_id) }}.</span>
+          <span v-if="data.latest_cutoff_date"> Waktu acuan stok terbaru {{ formatDate(data.latest_cutoff_date) }} ({{ businessLabel(data.latest_cutoff_status) }}).</span>
         </div>
 
         <template v-else>
           <dl class="grid gap-3 text-sm sm:grid-cols-3">
-            <div class="rounded-md bg-siris-canvas p-4">
-              <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
-                Versi aturan
-              </dt>
-              <dd class="mt-1 font-medium">
-                {{ data.rule_version }}
-              </dd>
-            </div>
+
             <div class="rounded-md bg-siris-canvas p-4">
               <dt class="text-xs text-siris-muted">
                 Periode stok
@@ -617,8 +613,9 @@ useAutoRefresh(loadHistory);
           </dl>
 
           <details class="rounded-xl border border-siris-border p-3 text-sm">
-            <summary class="cursor-pointer font-semibold">Identitas pasangan sumber</summary>
-            <p class="mt-2 break-all">{{ data.pair_fingerprint }}</p>
+            <summary class="cursor-pointer font-semibold">Detail Teknis</summary>
+            <p>Versi metode perhitungan {{ data.rule_version }}</p>
+            <p class="mt-2 break-all">Kode pemeriksaan data {{ data.pair_fingerprint }}</p>
           </details>
 
           <p
@@ -626,16 +623,16 @@ useAutoRefresh(loadHistory);
             role="status"
             class="rounded-md border border-siris-border border-l-4 border-l-siris-warning bg-siris-warning-bg px-4 py-3 text-sm text-siris-ink"
           >
-            Cutoff terbaru {{ data.latest_cutoff_date }} ({{ data.latest_cutoff_status }}).
-            Pratinjau menggunakan cutoff sebelumnya {{ data.cutoff_date }}.
+            Waktu acuan stok terbaru {{ formatDate(data.latest_cutoff_date) }} ({{ businessLabel(data.latest_cutoff_status) }}).
+            Pratinjau menggunakan waktu acuan stok sebelumnya {{ formatDate(data.cutoff_date) }}.
           </p>
           <dl
             v-if="data.stock_basis && data.count_basis"
             class="grid gap-3 rounded-lg bg-siris-canvas p-4 text-sm sm:grid-cols-3"
           >
-            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Revisi sumber</dt><dd class="font-medium">STOCK {{ data.stock_basis.revision }} · COUNT {{ data.count_basis.revision }}</dd></div>
-            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Basis perbandingan UJI</dt><dd class="font-medium">{{ data.stock_basis.scenario_ref }} · {{ formatDateTime(data.stock_basis.effective_at) }}</dd></div>
-            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Populasi</dt><dd class="font-medium">{{ data.stock_basis.population_ref }} · {{ data.population_status }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Versi data</dt><dd class="font-medium">Data stok sistem {{ data.stock_basis.revision }} · hasil hitung fisik {{ data.count_basis.revision }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Dasar pencocokan data simulasi</dt><dd class="font-medium">{{ data.stock_basis.scenario_ref }} · {{ formatDateTime(data.stock_basis.effective_at) }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Cakupan data</dt><dd class="font-medium">{{ data.stock_basis.population_ref }} · {{ businessLabel(data.population_status) }}</dd></div>
           </dl>
           <div
             v-if="data.summary?.by_uom?.length"
@@ -656,17 +653,17 @@ useAutoRefresh(loadHistory);
                     scope="col"
                     class="px-3 py-3 font-semibold"
                   >
-                    Selisih bersih
+                    Selisih akhir
                   </th><th
                     scope="col"
                     class="px-3 py-3 font-semibold"
                   >
-                    Selisih absolut
+                    Total selisih tanpa saling menghapus
                   </th><th
                     scope="col"
                     class="px-3 py-3 font-semibold"
                   >
-                    Material berselisih
+                    Barang dengan selisih stok
                   </th>
                 </tr>
               </thead>
@@ -700,7 +697,7 @@ useAutoRefresh(loadHistory);
             role="status"
             class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
-            Tidak ada pasangan material untuk dibandingkan pada data ini.
+            Tidak ada pasangan barang untuk dibandingkan pada data ini.
           </div>
           <div
             v-else
@@ -708,7 +705,7 @@ useAutoRefresh(loadHistory);
           >
             <table class="min-w-full text-left text-sm">
               <caption class="sr-only">
-                Baris hasil rekonsiliasi UJI
+                Baris hasil perbandingan stok simulasi
               </caption>
               <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
                 <tr>
@@ -716,7 +713,7 @@ useAutoRefresh(loadHistory);
                     scope="col"
                     class="px-3 py-3 font-semibold"
                   >
-                    Material
+                    Barang
                   </th>
                   <th
                     scope="col"
@@ -776,7 +773,7 @@ useAutoRefresh(loadHistory);
                       v-if="line.reason"
                       class="text-xs font-normal text-siris-muted"
                     >
-                      {{ line.reason }}
+                      {{ businessLabel(line.reason) }}
                     </div>
                   </td>
                   <td class="px-3 py-3">
@@ -808,7 +805,7 @@ useAutoRefresh(loadHistory);
             :disabled="pageLoading || creating"
             @click="loadPreview(true)"
           >
-            {{ pageLoading ? 'Memuat…' : 'Muat material berikutnya' }}
+            {{ pageLoading ? 'Memuat…' : 'Muat barang berikutnya' }}
           </button>
         </template>
 
@@ -824,7 +821,7 @@ useAutoRefresh(loadHistory);
               v-for="decision in data.open_decisions"
               :key="decision"
             >
-              {{ decision }}
+              <AssessmentNote :note="decision" />
             </li>
           </ul>
         </section>
@@ -834,10 +831,10 @@ useAutoRefresh(loadHistory);
     <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <div>
         <h2 class="text-lg font-semibold text-siris-ink">
-          Simpan rekonsiliasi
+          Simpan perbandingan stok
         </h2>
         <p class="mt-1 text-sm text-siris-muted">
-          Pasangan STOCK dan COUNT pada pratinjau akan direkam bersama hasilnya.
+          Pasangan data stok sistem dan hasil hitung fisik pada pratinjau akan direkam bersama hasilnya.
         </p>
       </div>
       <div
@@ -845,7 +842,7 @@ useAutoRefresh(loadHistory);
         role="status"
         class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
-        Role ini tidak berhak menjalankan rekonsiliasi.
+        Peran ini tidak berhak menjalankan perbandingan stok.
       </div>
       <template v-else>
         <button
@@ -854,7 +851,7 @@ useAutoRefresh(loadHistory);
           :disabled="!canSave"
           @click="createRun"
         >
-          {{ creating ? 'Menyimpan…' : 'Jalankan dan simpan rekonsiliasi' }}
+          {{ creating ? 'Menyimpan…' : 'Jalankan dan simpan perbandingan stok' }}
         </button>
         <p
           v-if="createMessage"
@@ -868,7 +865,7 @@ useAutoRefresh(loadHistory);
           :to="{ name: 'inventory-history', query: { run_id: savedRunId, warehouse_id: warehouseId } }"
           class="inline-block text-sm font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
         >
-          Buka run tersimpan
+          Buka hasil perbandingan tersimpan
         </RouterLink>
       </template>
     </section>
@@ -876,10 +873,10 @@ useAutoRefresh(loadHistory);
     <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <div>
         <h2 class="text-lg font-semibold text-siris-ink">
-          Riwayat Rekonsiliasi
+          Riwayat Perbandingan Stok
         </h2>
         <p class="mt-1 text-sm text-siris-muted">
-          Menampilkan run rekonsiliasi tersimpan untuk gudang sesi, tanpa menghapus histori.
+          Menampilkan hasil perbandingan stok tersimpan untuk gudang sesi, tanpa menghapus riwayat.
         </p>
       </div>
       <button
@@ -888,7 +885,7 @@ useAutoRefresh(loadHistory);
         :disabled="!canHistory || historyLoading"
         @click="loadHistory"
       >
-        {{ historyLoading ? 'Memuat riwayat…' : 'Muat riwayat rekonsiliasi' }}
+        {{ historyLoading ? 'Memuat riwayat…' : 'Muat riwayat perbandingan stok' }}
       </button>
       <p
         v-if="historyMessage"
@@ -901,7 +898,7 @@ useAutoRefresh(loadHistory);
         v-if="history.length === 0"
         class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
-        Belum ada run rekonsiliasi tersimpan pada gudang ini.
+        Belum ada hasil perbandingan stok tersimpan pada gudang ini.
       </div>
       <ul
         v-else
@@ -917,7 +914,7 @@ useAutoRefresh(loadHistory);
             :title="run.id"
           >{{ shortId('RUN', run.id) }}</span>
           <span class="text-xs text-siris-muted">{{ formatDateTime(run.created_at) }}</span>
-          <span class="text-xs text-siris-muted">{{ run.rule_version }}</span>
+          <details class="text-xs text-siris-muted"><summary class="cursor-pointer">Detail Teknis</summary>{{ run.rule_version }}</details>
           <button
             type="button"
             class="inline-flex min-h-7 items-center gap-1 rounded-md border border-siris-border bg-siris-card px-3 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
@@ -933,7 +930,7 @@ useAutoRefresh(loadHistory);
       >
         <table class="min-w-full text-left text-sm">
           <caption class="sr-only">
-            Lines run rekonsiliasi tersimpan
+            Lines hasil perbandingan stok tersimpan
           </caption>
           <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
@@ -941,7 +938,7 @@ useAutoRefresh(loadHistory);
                 scope="col"
                 class="px-3 py-3 font-semibold"
               >
-                Material
+                Barang
               </th>
               <th
                 scope="col"

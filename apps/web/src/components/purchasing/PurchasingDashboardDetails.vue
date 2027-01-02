@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { metricLabel } from '../../shared/display/management';
 import { computed } from 'vue';
 import type { InboundOrderDto, PaginatedData } from '@siris/contracts';
 import BaseButton from '../primitives/BaseButton.vue';
@@ -13,10 +14,10 @@ import { sessionStore } from '../../shared/session/session-context';
 type Operations = Exclude<DashboardDto, { role: 'PRODUCTION' }>;
 const props = defineProps<{ dashboard: Operations; supplierCode: string }>();
 const groups = [
-  { status: 'OVERDUE', title: 'Pesanan Terbuka yang Melewati Tanggal Kebutuhan', basis: 'requested' },
-  { status: 'LATE', title: 'Pemasok dan Penerimaan Final yang Terlambat', basis: 'receipt' },
-  { status: 'SHORT', title: 'Penerimaan Final dengan Jumlah Kurang', basis: 'receipt' },
-  { status: 'OVER', title: 'Penerimaan Final dengan Jumlah Lebih', basis: 'receipt' },
+  { status: 'OVERDUE', title: 'Pesanan Terbuka yang Melewati Batas Waktu Barang Dibutuhkan', basis: 'requested' },
+  { status: 'LATE', title: 'Pemasok dengan Pesanan yang Terlambat Ditutup', basis: 'receipt' },
+  { status: 'SHORT', title: 'Penerimaan yang Ditutup dengan Jumlah Kurang', basis: 'receipt' },
+  { status: 'OVER', title: 'Penerimaan yang Ditutup dengan Jumlah Lebih', basis: 'receipt' },
 ] as const;
 const key = computed(() => sessionStore.state.activeWarehouseId === props.dashboard.warehouse_id ?
   JSON.stringify([props.dashboard.refreshed_at, props.supplierCode]) : null);
@@ -52,10 +53,10 @@ const comparison = useScopedResource(['PURCHASING'], () => sessionStore.hasPermi
   }, 'kinerja pemasok periode sebelumnya');
 
 const metrics = [
-  { id: 'otd_r', label: 'Ketepatan terhadap tanggal kebutuhan', unit: '%' },
-  { id: 'otd_c', label: 'Ketepatan terhadap janji efektif', unit: '%' },
-  { id: 'quantity_mismatch_rate', label: 'Ketidaksesuaian jumlah', unit: '%' },
-  { id: 's_lead', label: 'Waktu tunggu dari rilis ke penyelesaian fisik', unit: ' hari' },
+  { id: 'otd_r', label: metricLabel('OTD_R'), unit: '%' },
+  { id: 'otd_c', label: metricLabel('OTD_C'), unit: '%' },
+  { id: 'quantity_mismatch_rate', label: metricLabel('QUANTITY_MISMATCH_RATE'), unit: '%' },
+  { id: 's_lead', label: metricLabel('S_LEAD'), unit: ' hari' },
 ] as const;
 type Metric = NonNullable<Operations['supplier']>['metrics'][typeof metrics[number]['id']];
 function reading(metric: Metric | undefined, unit: string) {
@@ -71,7 +72,7 @@ function reading(metric: Metric | undefined, unit: string) {
     <div v-if="priorities.data.value" class="grid gap-4 xl:grid-cols-2">
       <TableSection v-for="group in priorities.data.value" :key="group.status" :title="group.title">
         <template #head><tr>
-          <th scope="col" class="p-3">Pesanan dan pemasok</th><th scope="col" class="p-3">Tanggal kebutuhan atau penerimaan</th>
+          <th scope="col" class="p-3">Pesanan dan pemasok</th><th scope="col" class="p-3">Batas waktu barang dibutuhkan atau penerimaan</th>
           <th scope="col" class="p-3">Selisih jumlah</th>
         </tr></template>
         <tr v-for="order in group.items" :key="order.inbound_id">
@@ -94,7 +95,7 @@ function reading(metric: Metric | undefined, unit: string) {
       <ContentState v-if="comparison.loading.value" state="loading" message="Memuat periode pembanding kinerja pemasok…" />
       <ContentState v-else-if="comparison.error.value" state="error" :message="comparison.error.value" retry-label="Muat ulang pembanding" @retry="comparison.load" />
       <template v-else-if="comparison.data.value">
-        <p class="text-sm text-siris-muted">Pembanding memakai periode sebelumnya dengan jumlah hari yang sama dan filter pemasok yang sama. Setiap kolom menampilkan populasi penerimaan yang memenuhi syarat pada periodenya.</p>
+        <p class="text-sm text-siris-muted">Pembanding memakai periode sebelumnya dengan jumlah hari yang sama dan filter pemasok yang sama. Setiap kolom menampilkan cakupan data penerimaan yang memenuhi syarat pada periodenya.</p>
         <TableSection title="Perbandingan Kinerja Pemasok Antarperiode">
           <template #head><tr><th scope="col" class="p-3">Indikator</th>
             <th scope="col" class="p-3">{{ formatDate(comparison.data.value.period.from) }} – {{ formatDate(comparison.data.value.period.to) }}</th>

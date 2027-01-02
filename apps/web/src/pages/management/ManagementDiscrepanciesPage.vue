@@ -35,35 +35,35 @@ const historyLink = (row: DiscrepancyRow) => ({ path: '/inventory/history', quer
 </script>
 <template>
   <section class="space-y-4">
-    <ContentState v-if="!inScope" state="forbidden" message="Referensi selisih berasal dari gudang lain." />
+    <ContentState v-if="!inScope" state="forbidden" message="Rujukan selisih berasal dari gudang lain." />
     <template v-else-if="id">
       <RouterLink :to="{ path: '/management/discrepancies', query: { warehouse_id: warehouse } }" class="text-siris-primary underline">Kembali ke riwayat selisih</RouterLink>
       <ContentState v-if="detail.loading.value" state="loading" message="Memuat status kasus selisih…" />
       <ContentState v-if="detail.error.value" state="error" :message="detail.error.value" retry-label="Muat ulang" @retry="detail.load" />
       <template v-if="detail.data.value">
-        <TableSection title="Kasus Selisih dan Rekonsiliasi Sumber">
-          <template #head><tr><th scope="col" class="p-3">Kasus dan material</th><th scope="col" class="p-3">Status dan target</th><th scope="col" class="p-3">Rekonsiliasi dan baris sumber</th></tr></template>
+        <TableSection title="Kasus Selisih dan Perbandingan stok Sumber">
+          <template #head><tr><th scope="col" class="p-3">Kasus dan barang</th><th scope="col" class="p-3">Status dan target</th><th scope="col" class="p-3">Perbandingan stok dan baris sumber</th></tr></template>
           <tr><th scope="row" class="p-3">{{ shortId('KAS', detail.data.value.id) }} · {{ shortId('MAT', detail.data.value.material_id) }}</th>
             <td class="p-3">{{ workflowStateLabel(detail.data.value.state) }} · versi {{ detail.data.value.version }}<span class="block">{{ formatDateTime(detail.data.value.due_at) }}</span></td>
-            <td class="p-3"><RouterLink :to="historyLink(detail.data.value)" class="text-siris-primary underline">Buka run untuk nilai dan satuan</RouterLink>
+            <td class="p-3"><RouterLink :to="historyLink(detail.data.value)" class="text-siris-primary underline">Buka hasil perbandingan untuk nilai dan satuan</RouterLink>
               <span class="block">{{ shortId('BAR', detail.data.value.line_id) }}</span></td></tr>
         </TableSection>
         <RouterLink v-if="allowed('audit.operational.read')" :to="{ path: '/audit', query: { warehouse_id: warehouse, entity_type: 'CASE', entity_id: detail.data.value.id } }"
-          class="text-siris-primary underline">Telusuri audit yang tersedia</RouterLink>
-        <ContentState state="unavailable" message="Rincian bukti privat dan catatan investigasi Warehouse belum diproyeksikan pada ringkasan kasus Management." />
+          class="text-siris-primary underline">Telusuri riwayat aktivitas yang tersedia</RouterLink>
+        <ContentState state="unavailable" message="Rincian bukti dengan akses terbatas dan catatan pemeriksaan masalah Gudang belum tersedia pada ringkasan kasus Manajemen." />
       </template>
     </template>
     <template v-else>
       <BusinessDateFilters v-model:from="from" v-model:to="to" label="Tanggal kejadian (WIB)" :loading="list.loading.value" @apply="list.load()" @reset="reset(); list.load()">
         <label class="grid gap-1">Status kasus<select v-model="state" class="rounded border p-2"><option value="">Semua status</option>
           <option v-for="code in CASE_STATES" :key="code" :value="code">{{ workflowStateLabel(code) }}</option></select></label>
-        <label class="grid gap-1">ID rekonsiliasi<input v-model.trim="run" maxlength="36" class="rounded border p-2"></label>
+        <label class="grid gap-1">ID perbandingan stok<input v-model.trim="run" maxlength="36" class="rounded border p-2"></label>
       </BusinessDateFilters>
       <ContentState v-if="list.error.value" state="error" :message="list.error.value" retry-label="Muat ulang" @retry="list.load()" />
       <ContentState v-else-if="list.loading.value && !list.data.value" state="loading" message="Memuat kasus selisih stok…" />
       <TableSection v-if="list.data.value" title="Kasus Selisih Stok dan Tindak Lanjut" :loading="list.loading.value" :has-next="!!list.cursor.value" @next="list.load(true)">
-        <template #head><tr><th scope="col" class="p-3">Kasus dan referensi material</th><th scope="col" class="p-3">Status</th>
-          <th scope="col" class="p-3">Target tindak lanjut</th><th scope="col" class="p-3">Sumber rekonsiliasi</th></tr></template>
+        <template #head><tr><th scope="col" class="p-3">Kasus dan rujukan barang</th><th scope="col" class="p-3">Status</th>
+          <th scope="col" class="p-3">Target tindak lanjut</th><th scope="col" class="p-3">Sumber perbandingan stok</th></tr></template>
         <tr v-for="row in list.data.value.items" :key="row.id">
           <th scope="row" class="p-3"><RouterLink :to="{ path: '/management/discrepancies/' + row.id, query: { warehouse_id: warehouse } }"
             class="text-siris-primary underline">{{ shortId('KAS', row.id) }}</RouterLink><span class="block">{{ shortId('MAT', row.material_id) }}</span></th>

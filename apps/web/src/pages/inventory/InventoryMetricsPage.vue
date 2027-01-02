@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AssessmentNote from '../../components/patterns/AssessmentNote.vue';
+import { modeLabel } from '../../shared/display/navigation';
+import { metricLabel } from '../../shared/display/management';
+import { apiMessage } from '../../shared/display/messages';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
 import { computed, inject, onMounted, ref } from 'vue';
 import { routeLocationKey } from 'vue-router';
@@ -162,10 +166,10 @@ function percentLabel(metric: RatioMetric): string {
 }
 
 function messageFor(errorValue: unknown): string {
-  if (errorValue instanceof ApiClientError && ['SOURCE_NOT_AVAILABLE', 'MODE_NOT_ENABLED'].includes(errorValue.code)) return errorValue.message;
-  if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses akurasi persediaan ditolak untuk role atau gudang sesi ini.';
+  if (errorValue instanceof ApiClientError && ['SOURCE_NOT_AVAILABLE', 'MODE_NOT_ENABLED'].includes(errorValue.code)) return apiMessage(errorValue);
+  if (errorValue instanceof ApiClientError && errorValue.statusCode === 403) return 'Akses akurasi persediaan ditolak untuk peran atau gudang sesi ini.';
   if (errorValue instanceof ApiClientError && errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melihat akurasi persediaan.';
-  return 'Akurasi persediaan UJI tidak dapat dimuat. Periksa koneksi API dan coba kembali.';
+  return 'Akurasi persediaan simulasi tidak dapat dimuat. Periksa koneksi dan coba kembali.';
 }
 
 const scoped = useScopeRequests(() => {
@@ -261,7 +265,7 @@ onMounted(applyFilters);
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-siris-muted">
-        Mode {{ sessionStore.state.mode }}
+        {{ modeLabel(sessionStore.state.mode) }}
       </p>
       <button
         type="button"
@@ -332,7 +336,7 @@ onMounted(applyFilters);
           </select>
         </label>
         <label class="block text-sm">
-          <span class="text-siris-ink">Cari material</span>
+          <span class="text-siris-ink">Cari barang</span>
           <div class="relative mt-1">
             <Search
               class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-siris-muted"
@@ -341,17 +345,17 @@ onMounted(applyFilters);
             <input
               v-model="search"
               type="search"
-              placeholder="Kode atau nama material"
+              placeholder="Kode atau nama barang"
               class="min-h-9 w-56 rounded-md border border-siris-border bg-siris-card pl-9 pr-3 text-sm text-siris-ink placeholder:italic placeholder:text-siris-muted hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
             >
           </div>
         </label>
-        <label class="grid gap-1 text-sm">Dari cutoff<input
+        <label class="grid gap-1 text-sm">Dari tanggal acuan<input
           v-model="from"
           type="date"
           class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
         ></label>
-        <label class="grid gap-1 text-sm">Sampai cutoff<input
+        <label class="grid gap-1 text-sm">Sampai tanggal acuan<input
           v-model="to"
           type="date"
           class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
@@ -373,7 +377,7 @@ onMounted(applyFilters);
             class="inline-flex min-h-9 items-center gap-2 rounded-md border border-siris-border bg-siris-card px-4 text-sm font-semibold text-siris-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-siris-primary focus-visible:ring-offset-2 enabled:hover:border-siris-primary enabled:hover:text-siris-primary disabled:cursor-not-allowed disabled:opacity-50"
             @click="resetFilters"
           >
-            Reset
+            Atur ulang
           </button>
         </div>
       </form>
@@ -397,7 +401,7 @@ onMounted(applyFilters);
       <LoaderCircle
         class="h-4 w-4 animate-spin"
         aria-hidden="true"
-      /> Menghitung akurasi persediaan UJI di server…
+      /> Menghitung akurasi persediaan simulasi di sistem…
     </div>
 
     <template v-else-if="data">
@@ -405,14 +409,17 @@ onMounted(applyFilters);
         v-if="data.period"
         class="text-sm text-siris-muted"
       >
-        Cutoff {{ data.period.from ? formatDate(data.period.from) : 'sejak awal data' }} s.d. {{ formatDate(data.period.to) }} WIB · Versi {{ data.metric_version }}
+        Waktu acuan stok {{ data.period.from ? formatDate(data.period.from) : 'sejak awal data' }} s.d. {{ formatDate(data.period.to) }} WIB
       </p>
+      <details v-if="data.metric_version" class="text-sm text-siris-muted">
+        <summary class="cursor-pointer">Detail Teknis</summary>Versi perhitungan {{ data.metric_version }}
+      </details>
       <details
         v-if="data.cutoff_population"
         class="rounded-md border border-siris-border p-3 text-sm"
       >
         <summary class="cursor-pointer">
-          {{ data.cutoff_population.selected_count }} dari {{ data.cutoff_population.considered_count }} cutoff memakai run kanonik
+          {{ data.cutoff_population.selected_count }} dari {{ data.cutoff_population.considered_count }} waktu acuan stok digunakan dalam penilaian
         </summary>
         <ul class="mt-2 list-inside list-disc">
           <li
@@ -426,65 +433,65 @@ onMounted(applyFilters);
       <div class="grid gap-4 lg:grid-cols-3">
         <article class="flex h-full flex-col rounded-lg border border-siris-border bg-siris-card p-5">
           <h2 class="text-sm font-semibold text-siris-ink">
-            Kecocokan Stok
+            {{ metricLabel('I_EXACT') }}
           </h2>
           <p class="mt-1 text-xs text-siris-muted">
-            Pasangan yang jumlah fisik dan sistemnya sama dari seluruh pasangan valid.
+            Persentase barang dengan jumlah fisik yang sama dengan stok sistem.
           </p>
           <p class="mt-4 text-3xl font-semibold text-siris-ink">
             {{ percentLabel(data.summary.i_exact) }}
           </p>
           <p class="mt-2 text-xs text-siris-muted">
-            <span v-if="data.summary.i_exact.denominator > 0">{{ data.summary.i_exact.numerator }} dari {{ data.summary.i_exact.denominator }} pasangan</span>
+            <span v-if="data.summary.i_exact.denominator > 0">{{ data.summary.i_exact.numerator }} dari {{ data.summary.i_exact.denominator }} barang memiliki jumlah stok yang sesuai.</span>
             <span v-if="data.summary.i_exact.eligible_cutoffs"> · {{ data.summary.i_exact.eligible_cutoffs }} tanggal acuan</span>
           </p>
           <p
             v-if="data.summary.i_exact.insufficient_data"
             class="mt-auto pt-3 text-xs text-siris-warning"
           >
-            Belum ada pasangan valid untuk dihitung.
+            Belum ada barang dengan data yang dapat dibandingkan untuk dihitung.
           </p>
         </article>
         <article class="flex h-full flex-col rounded-lg border border-siris-border bg-siris-card p-5">
           <h2 class="text-sm font-semibold text-siris-ink">
-            Cakupan Data
+            {{ metricLabel('I_COVER') }}
           </h2>
           <p class="mt-1 text-xs text-siris-muted">
-            Persentase material stok dalam rencana hitung yang dapat dibandingkan dengan hasil fisik.
+            Persentase barang stok dalam rencana hitung yang dapat dibandingkan dengan hasil fisik.
           </p>
           <p class="mt-4 text-3xl font-semibold text-siris-ink">
             {{ percentLabel(data.summary.i_cover) }}
           </p>
           <p class="mt-2 text-xs text-siris-muted">
             <template v-if="data.summary.i_cover.denominator > 0">
-              {{ data.summary.i_cover.numerator }} dari {{ data.summary.i_cover.denominator }} item
+              {{ data.summary.i_cover.numerator }} dari {{ data.summary.i_cover.denominator }} barang memiliki data yang dapat dibandingkan.
             </template>
-            <span v-if="data.summary.i_cover.unknown_population_cutoff_count"> · {{ data.summary.i_cover.unknown_population_cutoff_count }} cutoff tanpa populasi hitung yang dideklarasikan.</span>
+            <span v-if="data.summary.i_cover.unknown_population_cutoff_count"> · {{ data.summary.i_cover.unknown_population_cutoff_count }} waktu acuan stok tanpa daftar barang yang dijadwalkan untuk dihitung.</span>
             <span v-if="data.summary.i_cover.eligible_cutoffs"> · {{ data.summary.i_cover.eligible_cutoffs }} tanggal acuan</span>
           </p>
           <p
             v-if="data.summary.i_cover.insufficient_data"
             class="mt-auto pt-3 text-xs text-siris-warning"
           >
-            {{ data.summary.i_cover.unavailable_reason ? businessLabel(data.summary.i_cover.unavailable_reason) : 'Belum ada item dalam cakupan untuk dihitung.' }}
+            {{ data.summary.i_cover.unavailable_reason ? businessLabel(data.summary.i_cover.unavailable_reason) : 'Belum ada barang dalam cakupan untuk dihitung.' }}
             <RouterLink v-if="sessionStore.hasPermission('reconciliation.write')" class="block underline" to="/inventory/reconcile">
-              Periksa pasangan sumber
+              Periksa stok sistem dan hasil hitung fisik
             </RouterLink>
           </p>
         </article>
         <article class="flex h-full flex-col rounded-lg border border-siris-border bg-siris-card p-5">
           <h2 class="text-sm font-semibold text-siris-ink">
-            Selisih Berulang
+            {{ metricLabel('I_REPEAT') }}
           </h2>
           <p class="mt-1 text-xs text-siris-muted">
-            Material dengan selisih pada sedikitnya dua tanggal acuan berbeda.
+            Barang dengan selisih pada sedikitnya dua tanggal acuan berbeda.
           </p>
           <p class="mt-4 text-3xl font-semibold text-siris-ink">
             {{ data.summary.i_repeat.count ?? 'Belum tersedia' }}
             <span
               v-if="data.summary.i_repeat.count !== null"
               class="text-base font-normal text-siris-muted"
-            >material</span>
+            >barang</span>
           </p>
           <p class="mt-2 text-xs text-siris-muted">
             Diperiksa {{ data.summary.i_repeat.eligible_cutoffs }} tanggal acuan
@@ -493,7 +500,7 @@ onMounted(applyFilters);
             v-if="data.summary.i_repeat.insufficient_data"
             class="mt-auto pt-3 text-xs text-siris-warning"
           >
-            Belum ada observasi sebanding lintas cutoff yang cukup untuk menilai pengulangan.
+            Penilaian memerlukan data yang dapat dibandingkan dari sedikitnya dua waktu acuan.
           </p>
         </article>
       </div>
@@ -506,13 +513,13 @@ onMounted(applyFilters);
           Ringkasan Selisih Stok per Satuan
         </h2>
         <p class="text-sm text-siris-muted">
-          {{ data.summary.i_var.eligible_count }} pasangan sebanding · {{ data.summary.i_var.excluded_count }} tanpa selisih numerik
+          {{ data.summary.i_var.eligible_count }} data stok dan fisik yang dapat dibandingkan · {{ data.summary.i_var.excluded_count }} tanpa jumlah selisih
         </p>
         <p
           v-if="data.summary.i_var.insufficient_data"
           class="rounded-md border border-siris-border border-l-4 border-l-siris-warning bg-siris-warning-bg px-4 py-3 text-sm text-siris-ink"
         >
-          Selisih numerik belum tersedia.
+          Jumlah selisih belum tersedia.
         </p>
         <div
           v-if="data.summary.i_var.by_uom.length"
@@ -533,27 +540,27 @@ onMounted(applyFilters);
                   scope="col"
                   class="p-3 font-semibold text-siris-ink"
                 >
-                  Bersih
+                  Selisih akhir
                 </th><th
                   scope="col"
                   class="p-3 font-semibold text-siris-ink"
                 >
-                  Absolut
+                  Total selisih tanpa saling menghapus
                 </th><th
                   scope="col"
                   class="p-3 font-semibold text-siris-ink"
                 >
-                  Positif
+                  Total kelebihan stok fisik
                 </th><th
                   scope="col"
                   class="p-3 font-semibold text-siris-ink"
                 >
-                  Magnitudo negatif
+                  Total kekurangan stok fisik
                 </th><th
                   scope="col"
                   class="p-3 font-semibold text-siris-ink"
                 >
-                  Material berselisih
+                  Barang dengan selisih stok
                 </th>
               </tr>
             </thead>
@@ -588,7 +595,7 @@ onMounted(applyFilters);
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-lg font-semibold text-siris-ink">
-            Selisih Stok per Material
+            Selisih Stok per Barang
           </h2>
           <p class="text-xs text-siris-muted">
             {{ data.pagination.total }} baris
@@ -598,7 +605,7 @@ onMounted(applyFilters);
           v-if="data.variance_items.length === 0"
           class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
         >
-          Belum ada pasangan valid yang sesuai filter.
+          Belum ada barang dengan data yang dapat dibandingkan yang sesuai filter.
         </div>
         <div
           v-else
@@ -606,7 +613,7 @@ onMounted(applyFilters);
         >
           <table class="min-w-full text-left text-sm">
             <caption class="sr-only">
-              Selisih stok per material dan tanggal acuan
+              Selisih stok per barang dan tanggal acuan
             </caption>
             <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
@@ -614,13 +621,13 @@ onMounted(applyFilters);
                   scope="col"
                   class="px-3 py-3 font-semibold"
                 >
-                  Material
+                  Barang
                 </th>
                 <th
                   scope="col"
                   class="px-3 py-3 font-semibold"
                 >
-                  Nama material
+                  Nama barang
                 </th>
                 <th
                   scope="col"
@@ -679,7 +686,7 @@ onMounted(applyFilters);
                     :to="runLink(item.run_id)"
                     class="block font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
                   >
-                    Lihat run
+                    Lihat hasil perbandingan
                   </RouterLink>
                 </td>
                 <td class="px-3 py-3 text-right tabular-nums">
@@ -767,7 +774,7 @@ onMounted(applyFilters);
             v-if="data.excluded_items.length === 0"
             class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
-            Tidak ada data yang dikecualikan.
+            Tidak ada data yang tidak dihitung.
           </div>
           <div
             v-else
@@ -783,13 +790,13 @@ onMounted(applyFilters);
                     scope="col"
                     class="px-3 py-3 font-semibold"
                   >
-                    Material
+                    Barang
                   </th>
                   <th
                     scope="col"
                     class="px-3 py-3 font-semibold"
                   >
-                    Nama material
+                    Nama barang
                   </th>
                   <th
                     scope="col"
@@ -853,13 +860,13 @@ onMounted(applyFilters);
                   scope="col"
                   class="px-3 py-3 font-semibold"
                 >
-                  Run kanonik
+                  Hasil perbandingan yang digunakan
                 </th>
                 <th
                   scope="col"
                   class="px-3 py-3 font-semibold text-right"
                 >
-                  Pasangan valid
+                  Barang dengan data yang dapat dibandingkan
                 </th>
                 <th
                   scope="col"
@@ -903,7 +910,7 @@ onMounted(applyFilters);
                     v-if="group.source_revisions"
                     class="text-xs text-siris-muted"
                   >
-                    STOCK {{ group.source_revisions.stock }} · COUNT {{ group.source_revisions.count }}
+                    Data stok sistem {{ group.source_revisions.stock }} · hasil hitung fisik {{ group.source_revisions.count }}
                   </p>
                 </td>
                 <td class="px-3 py-3 text-right tabular-nums">
@@ -920,7 +927,7 @@ onMounted(applyFilters);
                     class="inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold"
                     :class="group.status === 'OK' ? 'border-siris-success bg-siris-success-bg text-siris-success' : 'border-siris-warning bg-siris-warning-bg text-siris-warning'"
                   >
-                    {{ group.status === 'OK' ? 'Kanonik' : businessLabel(group.status) }}
+                    {{ group.status === 'OK' ? 'Digunakan untuk penilaian' : businessLabel(group.status) }}
                   </span>
                 </td>
               </tr>
@@ -937,7 +944,7 @@ onMounted(applyFilters);
           v-if="data.run_history.length === 0"
           class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
         >
-          Belum ada proses rekonsiliasi pada data UJI ini.
+          Belum ada proses perbandingan stok pada data simulasi ini.
         </div>
         <div
           v-else
@@ -945,7 +952,7 @@ onMounted(applyFilters);
         >
           <table class="min-w-full text-left text-sm">
             <caption class="sr-only">
-              Riwayat proses rekonsiliasi
+              Riwayat proses perbandingan stok
             </caption>
             <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
@@ -977,7 +984,7 @@ onMounted(applyFilters);
                   scope="col"
                   class="px-3 py-3 font-semibold text-right"
                 >
-                  Pasangan valid
+                  Barang dengan data yang dapat dibandingkan
                 </th>
                 <th
                   scope="col"
@@ -1006,7 +1013,7 @@ onMounted(applyFilters);
                     v-if="run.selected_for_metrics !== undefined"
                     class="text-xs text-siris-muted"
                   >
-                    {{ run.selected_for_metrics ? 'Dipakai pada periode ini' : 'Run historis' }}
+                    {{ run.selected_for_metrics ? 'Dipakai pada periode ini' : 'Hasil perbandingan sebelumnya' }}
                   </p>
                 </td>
                 <td class="px-3 py-3 whitespace-nowrap">
@@ -1016,7 +1023,7 @@ onMounted(applyFilters);
                   {{ cutoffDate(run.cutoff_id) }}
                 </td>
                 <td class="px-3 py-3 text-xs text-siris-muted">
-                  {{ run.rule_version }}
+                  <details><summary>Detail Teknis</summary>{{ run.rule_version }}</details>
                 </td>
                 <td class="px-3 py-3 text-right tabular-nums">
                   {{ run.valid_pairs ?? '—' }}
@@ -1047,7 +1054,7 @@ onMounted(applyFilters);
             v-for="decision in data.open_decisions"
             :key="decision"
           >
-            {{ decision }}
+            <AssessmentNote :note="decision" />
           </li>
         </ul>
       </section>

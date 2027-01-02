@@ -37,7 +37,7 @@ function submit() {
   void mutation.submit({
     path: '/supplier-cases',
     body: { inbound_id: data.value.inbound_id, issue: issue.value, reason: reason.value.trim(), due_at: toWibInstant(due.value) },
-    confirmation: 'Buka kasus berdasarkan penyimpangan penerimaan final ini?',
+    confirmation: 'Tindak lanjuti masalah penerimaan pada pesanan yang sudah ditutup ini?',
   });
 }
 </script>
@@ -45,9 +45,9 @@ function submit() {
 <template>
   <section class="space-y-4">
     <RouterLink to="/inbound/orders" class="font-semibold text-siris-primary underline">Kembali ke pesanan masuk</RouterLink>
-    <ContentState v-if="loading" state="loading" message="Memuat penyimpangan penerimaan…" />
+    <ContentState v-if="loading" state="loading" message="Memuat masalah penerimaan barang…" />
     <ContentState v-else-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load" />
-    <ContentState v-else-if="!finding" state="unavailable" message="Pilih penyimpangan final pada pesanan masuk dari gudang ini." />
+    <ContentState v-else-if="!finding" state="unavailable" message="Pilih masalah penerimaan pada pesanan yang sudah ditutup di gudang ini." />
     <RouterLink v-else-if="finding.case_id" :to="{ path: '/purchasing/supplier-cases/' + finding.case_id, query: { warehouse_id: warehouse } }"
       class="block text-siris-primary underline">Buka kasus yang sudah tercatat</RouterLink>
     <form v-else-if="data && issue" class="space-y-3 rounded-xl border border-siris-border bg-siris-card p-4" @submit.prevent="submit">

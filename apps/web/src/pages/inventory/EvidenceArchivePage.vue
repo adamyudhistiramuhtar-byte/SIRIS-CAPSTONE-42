@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiMessage } from '../../shared/display/messages';
 import { computed, inject, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import { generateIdempotencyKey } from '../../shared/api/idempotency';
@@ -82,9 +83,9 @@ const totals = computed(() => {
 });
 
 const labels: Record<EvidenceStatus, string> = {
-  PENDING_FINALIZE: 'Menunggu finalisasi',
+  PENDING_FINALIZE: 'Bukti sedang diproses',
   READY: 'Siap diunduh',
-  FAILED: 'Finalisasi gagal',
+  FAILED: 'Bukti gagal diproses',
   LEGACY_UNVERIFIED: 'Bukti lama belum diverifikasi',
 };
 
@@ -124,7 +125,7 @@ function showStatus(result: EvidenceMeta) {
     item.evidence_id === result.evidence_id ? { ...item, status: result.status } : item);
   const id = shortId('EV', result.evidence_id);
   message.value = result.status === 'READY' ? `Bukti kartu stok ${id} tersimpan dan siap diunduh.`
-    : result.status === 'FAILED' ? `Finalisasi bukti ${id} gagal. Catat nomor bukti untuk ditindaklanjuti oleh pengelola.`
+    : result.status === 'FAILED' ? `Penyelesaian unggahan bukti ${id} gagal. Catat nomor bukti untuk ditindaklanjuti oleh pengelola.`
       : `Bukti ${id} diterima. ${labels[result.status]}.`;
 }
 
@@ -176,13 +177,13 @@ function pollStatus(evidenceId: string, manual = false) {
 
 function messageFor(errorValue: unknown): string {
   if (errorValue instanceof ApiClientError) {
-    if (errorValue.statusCode === 403) return 'Akses bukti kartu stok ditolak untuk role atau gudang sesi ini.';
+    if (errorValue.statusCode === 403) return 'Akses bukti kartu stok ditolak untuk peran atau gudang sesi ini.';
     if (errorValue.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk mengelola bukti kartu stok.';
     if (errorValue.statusCode === 413) return 'File melebihi batas 5 MB.';
     if (errorValue.code === 'INVALID_FILE') return 'File harus PDF, JPEG, atau PNG yang valid.';
-    return `${errorValue.message} (kode ${errorValue.code})`;
+    return apiMessage(errorValue);
   }
-  return 'Bukti kartu stok UJI tidak dapat diproses. Periksa koneksi API dan coba kembali.';
+  return 'Bukti kartu stok simulasi tidak dapat diproses. Periksa koneksi dan coba kembali.';
 }
 
 async function loadEvidence(append = false) {
@@ -252,7 +253,7 @@ async function upload() {
   if (!submission || submission.file !== file || submission.target !== target) {
     const key = generateIdempotencyKey();
     if (!key) {
-      error.value = 'Kunci permintaan aman tidak tersedia.';
+      error.value = 'Gunakan koneksi aman, lalu muat ulang halaman untuk melanjutkan.';
       return;
     }
     submission = { target, file, key };
@@ -419,7 +420,7 @@ useAutoRefresh(() => reloadAll());
         v-if="lines.length === 0"
         class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-6 text-center text-sm text-siris-muted"
       >
-        Belum ada baris stok tersimpan. Impor dan commit saldo stok terlebih dahulu.
+        Belum ada baris stok tersimpan. Unggah data dan penyimpanan saldo stok terlebih dahulu.
       </div>
       <template v-else>
         <div class="grid gap-4 md:grid-cols-2">
@@ -446,7 +447,7 @@ useAutoRefresh(() => reloadAll());
               <span
                 v-if="targetLine.batchId"
                 :title="targetLine.batchId"
-              > · Batch {{ shortId('BAT', targetLine.batchId) }}</span>
+              > · Unggahan {{ shortId('BAT', targetLine.batchId) }}</span>
             </span>
           </label>
           <FileUploadField
@@ -463,7 +464,7 @@ useAutoRefresh(() => reloadAll());
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-siris-border pt-4">
           <p class="text-xs text-siris-muted">
-            Dokumen pendukung untuk baris stok UJI terpilih.
+            Dokumen pendukung untuk baris stok simulasi terpilih.
           </p>
           <button
             type="button"
@@ -492,7 +493,7 @@ useAutoRefresh(() => reloadAll());
       role="status"
       class="rounded-md border border-dashed border-siris-border bg-siris-canvas p-5 text-sm text-siris-muted"
     >
-      Role ini tidak berhak mengunggah bukti kartu stok. Daftar bukti tetap dapat ditelusuri.
+      Peran ini tidak berhak mengunggah bukti kartu stok. Daftar bukti tetap dapat ditelusuri.
     </div>
 
     <p
@@ -520,10 +521,10 @@ useAutoRefresh(() => reloadAll());
           <dd class="mt-1 font-mono text-sm text-siris-ink">
             {{ shortId('STK', evidence.stock_line_id) }}
             <span v-if="evidence.stock_batch_id" class="block text-xs" :title="evidence.stock_batch_id">
-              Batch {{ shortId('BAT', evidence.stock_batch_id) }}
+              Unggahan {{ shortId('BAT', evidence.stock_batch_id) }}
             </span>
             <span v-if="evidence.snapshot_id" class="block text-xs" :title="evidence.snapshot_id">
-              Snapshot {{ shortId('SNP', evidence.snapshot_id) }}
+              Data stok sistem {{ shortId('SNP', evidence.snapshot_id) }}
             </span>
           </dd>
         </div>
@@ -571,7 +572,7 @@ useAutoRefresh(() => reloadAll());
       >
         <table class="min-w-full text-left text-sm">
           <caption class="sr-only">
-            Daftar bukti kartu stok UJI
+            Daftar bukti kartu stok simulasi
           </caption>
           <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
             <tr>
@@ -597,7 +598,7 @@ useAutoRefresh(() => reloadAll());
                 scope="col"
                 class="px-4 py-3 font-semibold"
               >
-                Material
+                Barang
               </th>
               <th
                 scope="col"
@@ -615,7 +616,7 @@ useAutoRefresh(() => reloadAll());
                 scope="col"
                 class="px-4 py-3 text-right font-semibold"
               >
-                Aksi
+                Tindakan
               </th>
             </tr>
           </thead>
@@ -647,7 +648,7 @@ useAutoRefresh(() => reloadAll());
                     v-if="item.stock_batch_id"
                     :title="item.stock_batch_id"
                   >
-                    Batch {{ shortId('BAT', item.stock_batch_id) }}
+                    Unggahan {{ shortId('BAT', item.stock_batch_id) }}
                   </div>
                 </div>
               </td>

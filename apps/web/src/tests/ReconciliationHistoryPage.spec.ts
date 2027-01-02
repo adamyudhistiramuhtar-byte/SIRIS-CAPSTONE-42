@@ -49,13 +49,13 @@ describe('ReconciliationHistoryPage', () => {
       } } as never;
     });
     const wrapper = await setupPage();
-    expect(wrapper.text()).toContain('SUPERSEDED_SOURCE');
+    expect(wrapper.text()).toContain('Hasil sebelumnya. Data asal telah digantikan oleh koreksi.');
     expect(wrapper.text()).toContain('Revisi stock-v1');
     expect(wrapper.text()).toContain('Revisi count-v1');
     expect(wrapper.text()).toContain('2026-12-13');
-    expect(wrapper.get('tbody tr').text()).toContain('Hasil hitung tidak tersedia');
+    expect(wrapper.get('tbody tr').text()).toContain('Hasil hitung belum tersedia');
     expect(wrapper.get('tbody tr').text()).toContain('—');
-    await wrapper.findAll('button').find((button) => button.text() === 'Muat baris run berikutnya')!.trigger('click');
+    await wrapper.findAll('button').find((button) => button.text() === 'Tampilkan barang lainnya')!.trigger('click');
     await flushPromises();
     expect(get).toHaveBeenCalledWith(runPath, expect.objectContaining({
       params: { mode: 'UJI', limit: 100, cursor: 'saved.opaque.cursor' },
@@ -69,7 +69,7 @@ describe('ReconciliationHistoryPage', () => {
       data: path === runPath ? { ...run, warehouse_id: otherWarehouse, lines: [savedLine] } : { items: [] },
     }) as never);
     const wrapper = await setupPage();
-    expect(wrapper.get('[role=alert]').text()).toContain('Run tidak ditemukan pada gudang aktif');
+    expect(wrapper.get('[role=alert]').text()).toContain('Hasil perbandingan tidak ditemukan pada gudang aktif');
     expect(wrapper.text()).not.toContain('HISTORY-01');
     expect(wrapper.text()).not.toContain('stock-v1');
   });

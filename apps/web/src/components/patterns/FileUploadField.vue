@@ -190,7 +190,7 @@ watch(
           {{ modelValue.name }}
         </p>
         <p class="mt-0.5 text-xs text-siris-muted">
-          {{ formatBytes(modelValue.size) }}<span v-if="modelValue.type"> · {{ modelValue.type }}</span>
+          {{ formatBytes(modelValue.size) }}
         </p>
       </div>
       <label
@@ -238,6 +238,10 @@ watch(
       <span>{{ displayError }}</span>
     </p>
   </div>
+  <details v-if="modelValue?.type" class="text-xs text-siris-muted">
+    <summary class="cursor-pointer">Detail Teknis</summary>
+    Jenis berkas {{ modelValue.type }}
+  </details>
 </template>
 
 <style scoped>

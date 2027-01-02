@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { businessLabel } from '../../shared/display/business';
+import { apiMessage } from '../../shared/display/messages';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ApiClientError, apiClient } from '../../shared/api/client';
@@ -88,7 +90,7 @@ const groups = computed(() => {
 });
 const options = computed(() => [...groups.value].flatMap(([id, items]) => {
   const event = items[0];
-  const text = `${event.source_ref} · ${event.material_code ?? 'Material tidak tercatat'}`;
+  const text = `${event.source_ref} · ${event.material_code ?? 'Barang tidak tercatat'}`;
   return [text, event.supplier_code].some((value) => value?.toLowerCase().includes(search.value.trim().toLowerCase()))
     ? [{ id, text }] : [];
 }));
@@ -109,7 +111,7 @@ function message(cause: unknown) {
     if (cause.code === 'INVALID_CURSOR') return 'Posisi halaman kedaluwarsa. Muat ulang riwayat dari awal.';
     if (cause.statusCode === 403) return 'Akses ditolak untuk gudang atau peran ini.';
     if (cause.statusCode === 401) return 'Sesi berakhir. Masuk kembali untuk melanjutkan.';
-    return cause.message;
+    return apiMessage(cause);
   }
   return 'Riwayat belum dapat dimuat. Coba kembali.';
 }
@@ -205,27 +207,27 @@ onMounted(() => {
 });
 
 function eventLabel(event: HistoryEvent) {
-  if (event.event_type === 'EXPECTED') return 'Referensi pesanan';
-  if (event.event_type === 'INITIAL') return 'Janji awal';
-  if (event.event_type === 'CHANGE') return 'Perubahan janji';
+  if (event.event_type === 'EXPECTED') return 'Rencana pesanan';
+  if (event.event_type === 'INITIAL') return 'Janji pengiriman awal';
+  if (event.event_type === 'CHANGE') return 'Perubahan janji pengiriman';
   if (event.is_closing) return 'Penutupan';
   return event.receipt_event_kind === 'CORRECTION' ? 'Koreksi penerimaan' : 'Penerimaan';
 }
 
 const quantityLabels: Record<string, string> = {
-  MATCH: 'MATCH · Sesuai',
-  SHORT: 'SHORT · Kurang',
-  OVER: 'OVER · Lebih',
-  NOT_COMPARABLE: 'NOT_COMPARABLE · Tidak dapat dibandingkan',
+  MATCH: 'Jumlah Sesuai',
+  SHORT: 'Jumlah Kurang',
+  OVER: 'Jumlah Berlebih',
+  NOT_COMPARABLE: 'Jumlah Tidak Dapat Dibandingkan',
   UNKNOWN: 'Belum dapat dinilai',
-  NONE: 'Belum ada penerimaan teramati',
-  FULL: 'Kebutuhan terpenuhi dari penerimaan teramati',
+  NONE: 'Belum Ada Penerimaan',
+  FULL: 'Kebutuhan Terpenuhi',
 };
 
 const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string> = {
   ACTIVE: 'Aktif pada tanggal evaluasi',
   SUPERSEDED: 'Digantikan oleh koreksi',
-  OUTSIDE_LIFECYCLE: 'Di luar siklus yang berlaku',
+  OUTSIDE_LIFECYCLE: 'Tidak Termasuk Penerimaan yang Berlaku',
 };
 </script>
 
@@ -254,7 +256,7 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
         </button>
       </form>
       <p class="text-sm text-siris-muted">
-        Data UJI per {{ formatDate(effectiveDate) }} WIB · Riwayat mengikuti waktu kejadian.
+        Data simulasi per {{ formatDate(effectiveDate) }} WIB · Riwayat mengikuti waktu kejadian.
       </p>
       <p
         v-if="loading"
@@ -279,20 +281,20 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
         v-if="!linkScopeMatches"
         class="rounded-md border border-siris-border border-l-4 border-l-siris-warning bg-siris-warning-bg px-4 py-3 text-sm text-siris-ink"
       >
-        Tautan inbound berasal dari gudang lain. Pilih gudang yang sesuai untuk membukanya.
+        Tautan pesanan masuk berasal dari gudang lain. Pilih gudang yang sesuai untuk membukanya.
       </p>
       <p
         v-else-if="linkRequested && !events.some(isLinked) && !loading"
         class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
       >
-        Inbound {{ linkSource ? compactTechnicalRefs(linkSource) : shortId('INB', linkId) }} belum ditemukan pada halaman yang dimuat.
+        Pesanan masuk {{ linkSource ? compactTechnicalRefs(linkSource) : shortId('INB', linkId) }} belum ditemukan pada halaman yang dimuat.
       </p>
       <div
         v-if="events.length"
         class="flex flex-wrap gap-3"
       >
         <label class="grid gap-1 text-sm">
-          Cari pesanan atau material pada halaman yang dimuat
+          Cari pesanan atau barang pada halaman yang dimuat
           <input
             v-model="search"
             class="min-h-9 rounded-md border border-siris-border bg-siris-card px-3 text-sm text-siris-ink hover:border-siris-primary focus:outline-none focus:ring-2 focus:ring-siris-primary"
@@ -330,18 +332,18 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
           Detail pesanan {{ compactTechnicalRefs(inbound.source_ref) }}
         </h2>
         <dl class="grid gap-3 text-sm sm:grid-cols-3">
-          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Material</dt><dd class="font-medium">{{ inbound.material_code ?? 'Tidak tersedia' }}</dd></div>
-          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Supplier</dt><dd class="font-medium">{{ inbound.supplier_code ?? 'Tidak tersedia' }}</dd></div>
-          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Tanggal kebutuhan</dt><dd class="font-medium">{{ formatDate(assessment?.requested_date ?? inbound.requested_date) }}</dd></div>
+          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Barang</dt><dd class="font-medium">{{ inbound.material_code ?? 'Tidak tersedia' }}</dd></div>
+          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Pemasok</dt><dd class="font-medium">{{ inbound.supplier_code ?? 'Tidak tersedia' }}</dd></div>
+          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Batas waktu barang dibutuhkan</dt><dd class="font-medium">{{ formatDate(assessment?.requested_date ?? inbound.requested_date) }}</dd></div>
           <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Janji awal</dt><dd class="font-medium">{{ assessment?.original_commitment ? formatDate(assessment.original_commitment.promised_date) : 'Tidak tersedia' }}</dd></div>
-          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Janji efektif</dt><dd class="font-medium">{{ assessment?.effective_commitment ? formatDate(assessment.effective_commitment.promised_date) : 'Tidak tersedia' }}</dd></div>
+          <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Janji pengiriman yang berlaku</dt><dd class="font-medium">{{ assessment?.effective_commitment ? formatDate(assessment.effective_commitment.promised_date) : 'Tidak tersedia' }}</dd></div>
           <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Jumlah kebutuhan</dt><dd class="font-medium">{{ formatQuantity(inbound.expected_quantity, inbound.reference_uom) }}</dd></div>
         </dl>
         <p
           v-if="assessmentLoading"
           role="status" class="rounded-md border border-siris-border border-l-4 border-l-siris-info bg-siris-info-bg px-4 py-3 text-sm text-siris-ink"
         >
-          Memuat assessment inbound…
+          Memuat assessment pesanan masuk…
         </p>
         <p
           v-if="assessmentError"
@@ -351,11 +353,11 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
         </p>
         <template v-if="assessment">
           <dl class="grid gap-3 rounded-lg bg-siris-canvas p-4 text-sm sm:grid-cols-3">
-            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Siklus inbound</dt><dd class="font-medium">{{ assessment.lifecycle === 'OPEN' ? 'OPEN · Masih terbuka' : 'FINAL · Sudah ditutup' }}</dd></div>
-            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Penerimaan aktif</dt><dd class="font-medium">{{ formatQuantity(assessment.quantity.observed_received_quantity, assessment.quantity.expected_uom) }}</dd></div>
-            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Sisa sebanding</dt><dd class="font-medium">{{ formatQuantity(assessment.quantity.remaining_quantity, assessment.quantity.expected_uom) }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Status pesanan</dt><dd class="font-medium">{{ assessment.lifecycle === 'OPEN' ? 'Masih Berjalan' : 'Sudah Ditutup' }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Penerimaan yang berlaku</dt><dd class="font-medium">{{ formatQuantity(assessment.quantity.observed_received_quantity, assessment.quantity.expected_uom) }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Sisa jumlah pesanan</dt><dd class="font-medium">{{ formatQuantity(assessment.quantity.remaining_quantity, assessment.quantity.expected_uom) }}</dd></div>
             <div>
-              <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">{{ assessment.lifecycle === 'FINAL' ? 'Hasil jumlah akhir' : 'Progres penerimaan' }}</dt>
+              <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">{{ assessment.lifecycle === 'FINAL' ? 'Hasil jumlah akhir' : 'Perkembangan penerimaan' }}</dt>
               <dd class="font-medium" v-if="assessment.lifecycle === 'OPEN' && assessment.quantity.progress === 'PARTIAL'">
                 Diterima sebagian
               </dd>
@@ -363,7 +365,7 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
                 {{ quantityLabels[assessment.lifecycle === 'FINAL' ? assessment.quantity.status : assessment.quantity.progress] ?? 'Belum dapat dinilai' }}
               </dd>
             </div>
-            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Penutupan administratif</dt><dd class="font-medium">{{ assessment.closing_at ? formatDateTime(assessment.closing_at) : 'Belum ditutup' }}</dd></div>
+            <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Penutupan pesanan</dt><dd class="font-medium">{{ assessment.closing_at ? formatDateTime(assessment.closing_at) : 'Belum ditutup' }}</dd></div>
             <div><dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">Kedatangan fisik</dt><dd class="font-medium">{{ assessment.time.physical_delivery_status === 'UNKNOWN' ? 'Belum terverifikasi' : formatDateTime(assessment.time.physical_delivery_at) }}</dd></div>
           </dl>
           <ul
@@ -374,14 +376,14 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
               v-for="unit in assessment.quantity.observed_by_uom"
               :key="unit.uom ?? ''"
             >
-              Penerimaan teramati {{ formatQuantity(unit.quantity, unit.uom) }}<span v-if="!unit.uom"> · Satuan tidak tercatat</span>
+              Penerimaan tercatat {{ formatQuantity(unit.quantity, unit.uom) }}<span v-if="!unit.uom"> · Satuan tidak tercatat</span>
             </li>
           </ul>
           <p
             v-if="assessment.time.basis === 'CLOSING_PROXY'"
             class="text-sm text-siris-muted"
           >
-            Status waktu {{ statusLabel(assessment.time.status) }} berdasarkan penutupan administratif.
+            Status waktu {{ statusLabel(assessment.time.status) }} berdasarkan penutupan pesanan.
           </p>
           <p
             v-if="assessment.source_coverage === 'UNKNOWN'"
@@ -393,20 +395,20 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
             v-if="assessment.data_quality.length"
             class="text-sm text-siris-muted"
           >
-            Keterbatasan data {{ assessment.data_quality.map(statusLabel).join(', ') }}.
+            Keterbatasan data {{ assessment.data_quality.map(businessLabel).join(', ') }}.
           </p>
           <p
             v-if="assessment.lifecycle === 'FINAL'"
             class="text-sm text-siris-muted"
           >
-            Inbound sudah ditutup. Penerimaan biasa untuk referensi ini ditolak.
+            Pesanan masuk sudah ditutup. Penerimaan biasa untuk rujukan ini ditolak.
           </p>
           <RouterLink
             v-if="assessment.lifecycle === 'OPEN' && canUploadReceipt"
             :to="{ name: 'inbound-import-receiving' }"
             class="text-sm font-medium text-siris-primary hover:underline focus:outline-none rounded focus-visible:ring-2 focus-visible:ring-siris-primary"
           >
-            Buka impor penerimaan
+            Buka unggah data penerimaan
           </RouterLink>
         </template>
         <button
@@ -421,7 +423,7 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
           v-else-if="!assessmentLoading && !assessment"
           class="text-sm text-siris-muted"
         >
-          Assessment belum tersedia untuk referensi dan tanggal ini.
+          Assessment belum tersedia untuk rujukan dan tanggal ini.
         </p>
       </section>
 
@@ -434,7 +436,7 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
         </h2>
         <div class="overflow-x-auto">
           <table class="w-full min-w-max text-left text-sm">
-            <caption class="sr-only">Riwayat referensi pesanan, perubahan janji, dan penerimaan</caption>
+            <caption class="sr-only">Riwayat rujukan pesanan, perubahan janji, dan penerimaan</caption>
             <thead class="bg-siris-canvas text-[0.6875rem] uppercase tracking-wider text-siris-muted">
               <tr>
                 <th
@@ -490,11 +492,11 @@ const receiptLabels: Record<NonNullable<HistoryEvent['receipt_status']>, string>
                     Menggantikan {{ compactTechnicalRefs(event.supersedes_event_ref) }}
                   </div>
                   <div v-if="event.closing_reference">
-                    Penutup {{ compactTechnicalRefs(event.closing_reference) }}
+                    Nomor penutupan pesanan {{ compactTechnicalRefs(event.closing_reference) }}
                   </div>
                 </td>
                 <td class="p-3">
-                  <span :title="event.source_batch_id ?? undefined">{{ event.source_batch_id ? shortId('BAT', event.source_batch_id) : 'Batch tidak tercatat' }}</span>
+                  <span :title="event.source_batch_id ?? undefined">{{ event.source_batch_id ? shortId('BAT', event.source_batch_id) : 'Unggahan tidak tercatat' }}</span>
                   <div
                     v-if="event.source_row_id"
                     :title="event.source_row_id"

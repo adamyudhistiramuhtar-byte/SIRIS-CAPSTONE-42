@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { metricLabel, categoryName } from '../../shared/display/management';
 import { computed, ref, watch } from 'vue';
 import BaseButton from '../../components/primitives/BaseButton.vue';
 import ContentState from '../../components/patterns/ContentState.vue';
@@ -12,7 +13,7 @@ import { useScopedMutation } from '../../shared/composables/useWarehouseMutation
 import { useScopedResource } from '../../shared/composables/useWarehouseResource';
 import { useScopeRequests } from '../../shared/composables/useScopeRequests';
 import { businessReadError } from '../../shared/display/business';
-import { formatDate, formatDateTime, shortId } from '../../shared/display/format';
+import { formatDate, formatDateTime, formatScore, shortId } from '../../shared/display/format';
 import { KPI_POLICY_METRIC_BASIS, MANAGEMENT_METRIC_LABELS } from '../../shared/display/management';
 import { sessionStore } from '../../shared/session/session-context';
 
@@ -21,7 +22,7 @@ const path = '/management/kpi-policies';
 type Page = { items: KpiPolicy[]; next_version: number | null; next_cursor?: { before_version: number } | null };
 const list = useScopedCursorList<KpiPolicy, Page, { before_version: number }>({
   path, filters: () => ({ limit: 25 }), key: (item) => item.id, reset() {},
-  canRead: () => allowed('supplier.metrics.read'), error: (cause) => businessReadError(cause, 'versi kebijakan KPI'),
+  canRead: () => allowed('supplier.metrics.read'), error: (cause) => businessReadError(cause, 'versi aturan penilaian indikator kinerja'),
   project: async (page) => ({ ...page, next_cursor: page.next_version === null ? null : { before_version: page.next_version } }),
 });
 async function readPolicy(target: string, scope: { warehouse_id: string; mode: 'UJI' }, signal: AbortSignal) {
@@ -29,9 +30,9 @@ async function readPolicy(target: string, scope: { warehouse_id: string; mode: '
   if (data.id !== target || data.warehouse_id !== scope.warehouse_id) throw new Error('Kebijakan berada di luar cakupan ini.');
   return data;
 }
-const detail = useScopedResource(['MANAGEMENT'], () => id.value, readPolicy, 'detail kebijakan KPI');
+const detail = useScopedResource(['MANAGEMENT'], () => id.value, readPolicy, 'detail aturan penilaian');
 const comparisonId = ref('');
-const comparison = useScopedResource(['MANAGEMENT'], () => id.value ? comparisonId.value || null : null, readPolicy, 'versi kebijakan pembanding');
+const comparison = useScopedResource(['MANAGEMENT'], () => id.value ? comparisonId.value || null : null, readPolicy, 'versi aturan penilaian pembanding');
 const candidates = computed(() => list.data.value?.items.filter((item) => item.id !== id.value) ?? []);
 const otherComponents = computed(() => new Map(comparison.data.value?.components.map((row) => [row.metric_code, row])));
 
@@ -101,7 +102,7 @@ function propose() {
     components: components.value.map(({ metric_code, weight: value, target }) => ({ metric_code, weight: value,
       ...(metric_code === 'S_LEAD' || metric_code === 'S_CHANGE' ? { target } : {}) })),
     categories: categories.value.map(({ code, minimum, maximum }) => ({ code: code.trim(), minimum, maximum })) },
-    confirmation: 'Kirim konfigurasi versi baru untuk diperiksa oleh akun Management lain?' });
+    confirmation: 'Kirim konfigurasi versi baru untuk diperiksa oleh akun Manajemen lain?' });
 }
 function decide(decision: 'APPROVED' | 'REJECTED') {
   const item = detail.data.value;
@@ -126,21 +127,21 @@ async function refresh() {
       <div class="flex flex-wrap gap-3">
         <BaseButton variant="secondary" :disabled="mutation.pending.value || mutation.unconfirmed.value" @click="refresh">Muat ulang kebijakan</BaseButton>
         <BaseButton v-if="allowed('kpi.config.propose') && !id" variant="secondary" @click="draft = !draft">{{ draft ? 'Tutup formulir' : 'Usulkan kebijakan baru' }}</BaseButton>
-        <RouterLink v-if="allowed('supplier.metrics.read')" :to="{ path: '/management/scorecards', query: { warehouse_id: warehouse } }" class="self-center text-siris-primary underline">Lihat kebijakan efektif untuk periode penilaian</RouterLink>
+        <RouterLink v-if="allowed('supplier.metrics.read')" :to="{ path: '/management/scorecards', query: { warehouse_id: warehouse } }" class="self-center text-siris-primary underline">Lihat aturan penilaian yang berlaku untuk periode penilaian</RouterLink>
       </div>
       <ContentState v-if="list.error.value || detail.error.value" state="error" :message="list.error.value || detail.error.value" />
       <ContentState v-if="detail.loading.value || list.loading.value && !list.data.value" state="loading" message="Memuat versi dan keputusan kebijakan…" />
-      <TableSection v-if="list.data.value" title="Versi Kebijakan KPI Supplier dan Keputusan" :has-next="!!list.cursor.value" :loading="list.loading.value" @next="list.load(true)">
-        <template #head><tr><th scope="col" class="p-3">Versi kebijakan</th><th scope="col" class="p-3">Periode berlaku (WIB)</th>
+      <TableSection v-if="list.data.value" title="Versi Aturan Penilaian indikator kinerja Pemasok dan Keputusan" :has-next="!!list.cursor.value" :loading="list.loading.value" @next="list.load(true)">
+        <template #head><tr><th scope="col" class="p-3">Versi aturan penilaian</th><th scope="col" class="p-3">Periode berlaku (WIB)</th>
           <th scope="col" class="p-3">Target keseluruhan</th><th scope="col" class="p-3">Keputusan dan petugas</th></tr></template>
         <tr v-for="item in list.data.value.items" :key="item.id">
           <th scope="row" class="p-3"><RouterLink :to="{ path: path + '/' + item.id, query: { warehouse_id: warehouse } }" class="text-siris-primary underline">Versi {{ item.version }}</RouterLink></th>
-          <td class="p-3">{{ formatDate(item.valid_from) }} – {{ item.valid_to ? formatDate(item.valid_to) : 'Batas akhir belum tercatat' }}</td><td class="p-3">{{ item.target ?? 'Target belum tercatat' }}</td>
+          <td class="p-3">{{ formatDate(item.valid_from) }} – {{ item.valid_to ? formatDate(item.valid_to) : 'Batas akhir belum tercatat' }}</td><td class="p-3">{{ formatScore(item.target, 'Target belum tercatat') }}</td>
           <td class="p-3">{{ label(item.decision) }} · Pengusul {{ shortId('USR', item.maker_id) }}
             <span class="block">Diusulkan {{ formatDateTime(item.proposed_at) }}</span>
             <span v-if="item.checker_id" class="block">Pemeriksa {{ shortId('USR', item.checker_id) }} · {{ formatDateTime(item.decided_at) }}</span></td>
         </tr>
-        <tr v-if="!list.data.value.items.length"><td colspan="4" class="p-3 text-siris-muted">Belum ada versi kebijakan pada gudang aktif.</td></tr>
+        <tr v-if="!list.data.value.items.length"><td colspan="4" class="p-3 text-siris-muted">Belum ada versi aturan penilaian pada gudang aktif.</td></tr>
       </TableSection>
 
       <template v-if="detail.data.value">
@@ -166,26 +167,26 @@ async function refresh() {
         <ContentState v-if="comparison.loading.value" state="loading" message="Memuat kebijakan pembanding…" />
         <ContentState v-if="comparison.error.value" state="error" :message="comparison.error.value" retry-label="Muat ulang" @retry="comparison.load" />
         <TableSection title="Indikator dan Bobot Kebijakan">
-          <template #head><tr><th scope="col" class="p-3">Indikator penilaian</th><th scope="col" class="p-3">Bobot (skala 0–1)</th><th scope="col" class="p-3">Target komponen</th>
+          <template #head><tr><th scope="col" class="p-3">Indikator penilaian</th><th scope="col" class="p-3">Bobot (skala 0–1)</th><th scope="col" class="p-3">Target indikator</th>
             <th v-if="comparison.data.value" scope="col" class="p-3">Bobot dan target versi {{ comparison.data.value.version }}</th></tr></template>
           <tr v-for="row in detail.data.value.components" :key="row.metric_code">
-            <th scope="row" class="p-3">{{ MANAGEMENT_METRIC_LABELS[row.metric_code] ?? row.metric_code }}
-              <span class="block font-normal text-siris-muted">{{ KPI_POLICY_METRIC_BASIS[row.metric_code] }}</span></th><td class="p-3">{{ row.weight }}</td>
-            <td class="p-3">{{ row.target === null ? 'Tidak berlaku' : row.target + (row.metric_code === 'S_LEAD' ? ' hari' : ' kejadian') }}</td>
-            <td v-if="comparison.data.value" class="p-3">{{ otherComponents.get(row.metric_code)?.weight ?? 'Belum ada' }}
-              / {{ otherComponents.get(row.metric_code)?.target ?? 'Tidak berlaku' }}</td>
+            <th scope="row" class="p-3">{{ metricLabel(row.metric_code) }}
+              <span class="block font-normal text-siris-muted">{{ KPI_POLICY_METRIC_BASIS[row.metric_code] }}</span></th><td class="p-3">{{ formatScore(row.weight) }}</td>
+            <td class="p-3">{{ row.target === null ? 'Tidak berlaku' : formatScore(row.target) + (row.metric_code === 'S_LEAD' ? ' hari' : ' kejadian') }}</td>
+            <td v-if="comparison.data.value" class="p-3">{{ formatScore(otherComponents.get(row.metric_code)?.weight, 'Belum ada') }}
+              / {{ formatScore(otherComponents.get(row.metric_code)?.target, 'Tidak berlaku') }}</td>
           </tr>
           <tr v-for="row in comparison.data.value?.components.filter((entry) => !detail.data.value?.components.some((current) => current.metric_code === entry.metric_code)) ?? []"
             :key="'comparison-' + row.metric_code">
-            <th scope="row" class="p-3">{{ MANAGEMENT_METRIC_LABELS[row.metric_code] ?? row.metric_code }}</th><td colspan="2" class="p-3">Tidak tercantum pada versi ini</td>
-            <td class="p-3">{{ row.weight }} / {{ row.target ?? 'Tidak berlaku' }}</td>
+            <th scope="row" class="p-3">{{ metricLabel(row.metric_code) }}</th><td colspan="2" class="p-3">Tidak tercantum pada versi ini</td>
+            <td class="p-3">{{ formatScore(row.weight) }} / {{ formatScore(row.target, 'Tidak berlaku') }}</td>
           </tr>
           <tr v-if="!detail.data.value.components.length && !comparison.data.value?.components.length"><td :colspan="comparison.data.value ? 4 : 3" class="p-3 text-siris-muted">Indikator versi ini belum tercatat.</td></tr>
         </TableSection>
         <TableSection title="Rentang Kategori Skor">
           <template #head><tr><th scope="col" class="p-3">Kategori</th><th scope="col" class="p-3">Minimum</th><th scope="col" class="p-3">Maksimum</th></tr></template>
-          <tr v-for="row in detail.data.value.categories" :key="row.category_code"><th scope="row" class="p-3">{{ row.category_code }}</th>
-            <td class="p-3">{{ row.minimum }}</td><td class="p-3">{{ row.maximum }}</td></tr>
+          <tr v-for="row in detail.data.value.categories" :key="row.category_code"><th scope="row" class="p-3">{{ categoryName(row.category_code) }}</th>
+            <td class="p-3">{{ formatScore(row.minimum) }}</td><td class="p-3">{{ formatScore(row.maximum) }}</td></tr>
           <tr v-if="!detail.data.value.categories.length"><td colspan="3" class="p-3 text-siris-muted">Kategori skor belum tercatat.</td></tr>
         </TableSection>
         <RouterLink v-if="allowed('audit.operational.read')" :to="{ path: '/audit', query: { warehouse_id: warehouse, action: detail.data.value.decision === null ? 'kpi.propose' : 'kpi.decide' } }"
@@ -201,7 +202,7 @@ async function refresh() {
       </template>
 
       <form v-if="draft && allowed('kpi.config.propose')" class="space-y-3 rounded-xl border border-siris-border p-4" @submit.prevent="propose">
-        <h2 class="font-bold">Usulan Kebijakan Penilaian Supplier</h2>
+        <h2 class="font-bold">Usulan Kebijakan Penilaian Pemasok</h2>
         <fieldset :disabled="mutation.pending.value || mutation.unconfirmed.value" class="space-y-3">
           <div class="flex flex-wrap gap-3">
             <label class="grid gap-1">Berlaku mulai (WIB)<input v-model="from" required type="date" class="rounded border p-2"></label>

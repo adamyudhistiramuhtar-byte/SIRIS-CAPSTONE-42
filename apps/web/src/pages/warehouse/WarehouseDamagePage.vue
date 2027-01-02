@@ -26,10 +26,10 @@ const { data, loading, error, cursor, load } = useScopedCursorList<DamageRow, Pa
 
 <template>
   <section class="space-y-4">
-    <p v-if="lane === 'verification'" class="text-siris-muted">Buka laporan untuk melihat apakah disposisi menunggu pelaksanaan atau verifikasi. Pilih status dikembalikan untuk meninjau pelaksanaan yang perlu ditindaklanjuti.</p>
+    <p v-if="lane === 'verification'" class="text-siris-muted">Buka laporan untuk melihat apakah keputusan penanganan menunggu pelaksanaan atau verifikasi. Pilih status dikembalikan untuk meninjau pelaksanaan yang perlu ditindaklanjuti.</p>
     <RouterLink v-else to="/inbound/orders" class="font-semibold text-siris-primary underline">Pilih penerimaan untuk melaporkan barang rusak</RouterLink>
     <form class="flex flex-wrap items-end gap-3" @submit.prevent="load()">
-      <label class="grid gap-1 font-semibold">Referensi inbound <input v-model="source" maxlength="128" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2"></label>
+      <label class="grid gap-1 font-semibold">Nomor pesanan masuk <input v-model="source" maxlength="128" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2"></label>
       <label class="grid gap-1 font-semibold">Status laporan
         <select v-model="state" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2">
           <option value="">Semua status</option>
@@ -37,13 +37,13 @@ const { data, loading, error, cursor, load } = useScopedCursorList<DamageRow, Pa
         </select>
       </label>
       <BaseButton type="submit" :loading="loading">Terapkan</BaseButton>
-      <BaseButton variant="tertiary" :disabled="loading" @click="source = ''; state = defaultState; load()">Reset filter</BaseButton>
+      <BaseButton variant="tertiary" :disabled="loading" @click="source = ''; state = defaultState; load()">Atur ulang filter</BaseButton>
     </form>
     <ContentState v-if="error" state="error" :message="error" retry-label="Muat ulang" @retry="load()" />
     <ContentState v-if="loading && !data" state="loading" message="Memuat laporan kerusakan…" />
     <TableSection v-if="data" :title="lane === 'verification' ? 'Antrean Pelaksanaan dan Verifikasi Fisik' : 'Laporan Barang Rusak'"
       :has-next="!!cursor" :loading="loading" @next="load(true)">
-      <template #head><tr><th scope="col" class="p-3">Referensi inbound</th><th scope="col" class="p-3">Kerusakan / diterima</th><th scope="col" class="p-3">Kondisi</th><th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Diperbarui</th></tr></template>
+      <template #head><tr><th scope="col" class="p-3">Nomor pesanan masuk</th><th scope="col" class="p-3">Kerusakan / diterima</th><th scope="col" class="p-3">Kondisi</th><th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Diperbarui</th></tr></template>
       <tr v-for="row in data.items" :key="row.id">
         <th scope="row" class="p-3"><RouterLink :to="{ path: lane === 'verification' ? `/damage-reports/verification/${row.id}` : `/damage-reports/${row.id}`, query: { warehouse_id: sessionStore.state.activeWarehouseId } }"
           class="text-siris-primary underline">{{ row.source_ref }}</RouterLink></th>

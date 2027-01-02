@@ -67,7 +67,7 @@ describe('EvidenceArchivePage', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { wrapper, get } = mountWithUpload('PENDING_FINALIZE', terminal);
     await attachAndUpload(wrapper);
-    expect(wrapper.text()).toContain('Menunggu finalisasi');
+    expect(wrapper.text()).toContain('Bukti sedang diproses');
     expect(wrapper.text()).not.toContain('tersimpan dan siap diunduh');
     expect(wrapper.findAll('button').some((button) => button.text() === 'Unduh' && !(button.element as HTMLButtonElement).disabled)).toBe(false);
     await vi.advanceTimersByTimeAsync(2_000);
@@ -76,7 +76,7 @@ describe('EvidenceArchivePage', () => {
     if (terminal === 'READY') {
       expect(findButton(wrapper, 'Unduh').attributes('disabled')).toBeUndefined();
     } else {
-      expect(wrapper.text()).toContain('Finalisasi bukti');
+      expect(wrapper.text()).toContain('Penyelesaian unggahan bukti');
       expect(wrapper.findAll('button').some((button) => button.text() === 'Unduh' && !(button.element as HTMLButtonElement).disabled)).toBe(false);
     }
     await vi.advanceTimersByTimeAsync(8_000);

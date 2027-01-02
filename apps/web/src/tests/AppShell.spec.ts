@@ -70,16 +70,16 @@ describe('AppShell Component Smoke Test', () => {
 
     // Verifikasi Context Strip (design.md signature)
     expect(text).toContain('Sesi');
-    expect(text).toContain('MODE UJI');
+    expect(text).toContain('Data Simulasi');
     expect(text).toContain('Gudang Bahan Baku');
 
     // Verifikasi Grup Navigasi
     expect(text).toContain('Utama');
-    expect(text).toContain('Monitoring Pengiriman');
-    expect(text).toContain('Referensi');
+    expect(text).toContain('Pengiriman');
+    expect(text).toContain('Data Pendukung');
 
     // Konteks bawaan UJI adalah PURCHASING: grup yang bukan miliknya tidak tampil (SRS-36 §6.2)
-    expect(text).not.toContain('Rekonsiliasi Stok');
+    expect(text).not.toContain('Bandingkan Stok');
     expect(text).toContain('Riwayat Aktivitas');
   });
 
@@ -99,11 +99,12 @@ describe('AppShell Component Smoke Test', () => {
     const wrapper = mountShell();
     await flushPromises();
     const text = wrapper.text();
-    expect(text).toContain('Rekonsiliasi Stok');
+    expect(text).toContain('Persediaan');
+    expect(text).not.toContain('Bandingkan Stok');
     expect(text).toContain('Riwayat Aktivitas');
-    expect(text).toContain('Impor Penerimaan');
-    expect(text).not.toContain('Impor Janji Supplier');
-    expect(text).not.toContain('Metrik Supplier');
+    expect(text).toContain('Unggah Penerimaan Barang');
+    expect(text).not.toContain('Unggah Jadwal Pemasok');
+    expect(text).not.toContain('Statistik Kinerja Pemasok');
   });
 
   it('PRODUCTION melihat Beranda dan Referensi Material WO sebagai tautan aktif', async () => {
@@ -112,7 +113,7 @@ describe('AppShell Component Smoke Test', () => {
     const wrapper = mountShell();
     await flushPromises();
     const links = wrapper.findAll('nav a').map((a) => a.text());
-    expect(links).toEqual(['Beranda', 'Kebutuhan Material WO', 'Riwayat Aktivitas']);
+    expect(links).toEqual(['Beranda', 'Kebutuhan Bahan Produksi', 'Koordinasi Kebutuhan Bahan', 'Riwayat Aktivitas']);
     expect(wrapper.findAll('nav [aria-disabled="true"]')).toHaveLength(0);
   });
 
@@ -127,9 +128,9 @@ describe('AppShell Component Smoke Test', () => {
     sessionStore.setRole('MANAGEMENT');
     const text = mountShell().text();
     expect(text).toContain('Peran');
-    expect(text).toContain('Management');
+    expect(text).toContain('Manajemen');
     expect(text).toContain('Gudang Bahan Baku (WH-01)');
-    expect(text).toContain('MODE UJI');
+    expect(text).toContain('Data Simulasi');
   });
 
   it('menampilkan pemilih gudang dan mengganti konteks saat sesi punya beberapa gudang', async () => {
@@ -220,7 +221,7 @@ describe('AppShell Component Smoke Test', () => {
     expect(post).toHaveBeenCalledWith('/auth/logout');
     expect(replace).toHaveBeenCalledWith('/login');
     expectLocalSessionCleared();
-    expect(wrapper.text()).not.toContain('Logout server gagal');
+    expect(wrapper.text()).not.toContain('Belum berhasil keluar');
     wrapper.unmount();
   });
 
@@ -237,7 +238,7 @@ describe('AppShell Component Smoke Test', () => {
     expect(post).toHaveBeenCalledWith('/auth/logout');
     expect(replace).toHaveBeenCalledWith('/login');
     expectLocalSessionCleared();
-    expect(wrapper.text()).not.toContain('Logout server gagal');
+    expect(wrapper.text()).not.toContain('Belum berhasil keluar');
     wrapper.unmount();
   });
 
@@ -293,7 +294,7 @@ describe('AppShell Component Smoke Test', () => {
     expect(replace).not.toHaveBeenCalled();
     expect(sessionStore.state.accountId).toBe('uji-logout');
     expect(sessionStore.state.activeWarehouseId).toBe('WH-02');
-    expect(wrapper.text()).toContain('Logout server gagal');
+    expect(wrapper.text()).toContain('Belum berhasil keluar');
     wrapper.unmount();
   });
 });

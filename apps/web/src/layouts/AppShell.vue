@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { modeLabel as displayMode } from '../shared/display/navigation';
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Menu, X, LogOut, Warehouse, Search, ChevronDown, Bell } from 'lucide-vue-next';
@@ -53,12 +54,12 @@ const visibleNavigationGroups = computed(() => {
     .filter((group) => group.items.length > 0);
 });
 
-const roleLabel = computed(() => (session.role ? ROLE_LABELS[session.role] : 'Belum login'));
+const roleLabel = computed(() => (session.role ? ROLE_LABELS[session.role] : 'Belum masuk'));
 const warehouseName = computed(
   () => sessionStore.activeWarehouse.value?.name ?? 'Belum ada gudang aktif',
 );
 const warehouseCode = computed(() => sessionStore.activeWarehouse.value?.code ?? '-');
-const modeLabel = computed(() => (session.mode === 'UJI' ? 'UJI (Simulasi)' : session.mode || 'UJI (Simulasi)'));
+const modeLabel = computed(() => displayMode(session.mode));
 const warehouseOptions = computed(() => session.warehouses);
 const hasMultipleWarehouses = computed(() => session.warehouses.length > 1);
 const contextError = ref('');
@@ -250,8 +251,8 @@ function changeWarehouse(event: Event) {
 }
 
 const currentTitle = computed(() => {
-  if (route.name === 'home' && session.role) return session.role === 'PRODUCTION' ? 'Beranda Production' : `Dashboard ${roleLabel.value}`;
-  return (route.meta.title as string) || 'Sistem Informasi Rekonsiliasi & Inbound';
+  if (route.name === 'home' && session.role) return `Beranda ${roleLabel.value}`;
+  return (route.meta.title as string) || 'SIRIS';
 });
 
 const currentDescription = computed(() => {
@@ -272,7 +273,7 @@ async function handleLogout() {
         logoutError.value = '';
       } else {
         logoutError.value =
-          'Logout server gagal. Sesi lokal dipertahankan; periksa koneksi lalu coba lagi.';
+          'Belum berhasil keluar. Periksa koneksi, lalu coba lagi.';
         serverLogoutFailed = true;
       }
     }
@@ -403,7 +404,7 @@ async function handleLogout() {
         <span
           class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold bg-siris-warning-bg text-siris-warning before:h-1.5 before:w-1.5 before:rounded-full before:bg-current before:content-['']"
         >
-          MODE {{ session.mode || 'UJI' }}
+          {{ modeLabel }}
         </span>
 
         <RouterLink
@@ -676,7 +677,7 @@ async function handleLogout() {
               </div>
               <div>
                 <dt class="text-[0.6875rem] font-medium uppercase tracking-wider text-siris-muted">
-                  Mode
+                  Jenis Data
                 </dt>
                 <dd class="mt-0.5">
                   <span

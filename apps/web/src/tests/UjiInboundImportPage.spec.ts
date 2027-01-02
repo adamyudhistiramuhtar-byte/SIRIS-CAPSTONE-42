@@ -113,14 +113,14 @@ describe('ImportWorkflowPanel', () => {
       params: { kind: 'EXPECTED', warehouse_id: warehouseId, limit: 20 }, responseFormat: 'envelope',
     }));
     expect(get).toHaveBeenCalledWith('/imports/batch-uji-001/preview', expect.objectContaining({ responseFormat: 'envelope' }));
-    expect(wrapper.text()).toContain('Riwayat batch impor UJI');
+    expect(wrapper.text()).toContain('Riwayat Unggahan');
     expect(wrapper.text()).toContain('UJI-SRC-EXP-001');
-    expect(wrapper.text()).toContain('Preview tersimpan');
+    expect(wrapper.text()).toContain('Hasil Pemeriksaan Data');
     expect(wrapper.text()).toContain('Tercatat');
     expect(wrapper.text()).toContain('Penyimpanan tersedia setelah pratinjau memenuhi syarat.');
     expect(wrapper.text()).toContain('UJI-IN-001');
     expect(wrapper.text()).toContain('Referensi sumber sudah ada.');
-    expect(wrapper.findAll('button').some((item) => item.text().includes('Simpan data UJI'))).toBe(false);
+    expect(wrapper.findAll('button').some((item) => item.text().includes('Simpan data simulasi'))).toBe(false);
   });
 
   function stageContext() {
@@ -238,7 +238,7 @@ describe('ImportWorkflowPanel', () => {
     await wrapper.findAll('button').find((item) => item.text().includes('Periksa data'))!.trigger('click');
     await flushPromises();
 
-    const commitButton = wrapper.findAll('button').find((item) => item.text().includes('Simpan data UJI'));
+    const commitButton = wrapper.findAll('button').find((item) => item.text().includes('Simpan data simulasi'));
     expect(commitButton).toBeTruthy();
     await commitButton!.trigger('click');
     settleConfirm(true);
@@ -250,11 +250,11 @@ describe('ImportWorkflowPanel', () => {
     }, expect.objectContaining({ responseFormat: 'envelope' }));
     expect(idempotencyKeyOf(post, 2)).toMatch(uuidV4);
     if (stale) {
-      expect(wrapper.text()).toContain('Jalankan validasi ulang');
-      expect(wrapper.findAll('button').some((item) => item.text().includes('Simpan data UJI'))).toBe(false);
-      expect(wrapper.text()).not.toContain('Data UJI tersimpan');
+      expect(wrapper.text()).toContain('Data telah berubah. Periksa ulang sebelum menyimpan.');
+      expect(wrapper.findAll('button').some((item) => item.text().includes('Simpan data simulasi'))).toBe(false);
+      expect(wrapper.text()).not.toContain('Data simulasi tersimpan');
     } else {
-      expect(wrapper.text()).toContain('Data UJI tersimpan');
+      expect(wrapper.text()).toContain('Data simulasi tersimpan');
     }
     wrapper.unmount();
   });
@@ -298,11 +298,11 @@ describe('ImportWorkflowPanel', () => {
     await action(wrapper, 'Periksa data').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('120 peringatan');
-    await action(wrapper, 'Simpan data UJI').trigger('click');
+    await action(wrapper, 'Simpan data simulasi').trigger('click');
     settleConfirm(false);
     await flushPromises();
     expect(post).toHaveBeenCalledTimes(2);
-    const commit = action(wrapper, 'Simpan data UJI');
+    const commit = action(wrapper, 'Simpan data simulasi');
     (commit.element as HTMLButtonElement).click();
     (commit.element as HTMLButtonElement).click();
     settleConfirm(true);
@@ -338,15 +338,15 @@ describe('ImportWorkflowPanel', () => {
     await flushPromises();
     await action(wrapper, 'Periksa data').trigger('click');
     await flushPromises();
-    await action(wrapper, 'Simpan data UJI').trigger('click');
+    await action(wrapper, 'Simpan data simulasi').trigger('click');
     await flushPromises();
-    await action(wrapper, 'Periksa status batch').trigger('click');
+    await action(wrapper, 'Periksa status unggahan').trigger('click');
     await flushPromises();
-    await action(wrapper, 'Validasi ulang melalui pemulihan').trigger('click');
+    await action(wrapper, 'Periksa ulang unggahan').trigger('click');
     await flushPromises();
     expect(post.mock.calls[3][1]).toEqual({ action: 'REVALIDATE', source_hash: staged.source_hash });
-    expect(wrapper.text()).toContain('Preview baru tersedia');
-    await action(wrapper, 'Simpan data UJI').trigger('click');
+    expect(wrapper.text()).toContain('Pratinjau baru tersedia');
+    await action(wrapper, 'Simpan data simulasi').trigger('click');
     expect(post).toHaveBeenCalledTimes(4);
     settleConfirm(true);
     await flushPromises();
@@ -371,15 +371,15 @@ describe('ImportWorkflowPanel', () => {
     await flushPromises();
     await action(wrapper, 'Periksa data').trigger('click');
     await flushPromises();
-    await action(wrapper, 'Simpan data UJI').trigger('click');
+    await action(wrapper, 'Simpan data simulasi').trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('Hasil commit belum diketahui');
-    expect(wrapper.text()).not.toContain('Data UJI tersimpan');
+    expect(wrapper.text()).toContain('Hasil penyimpanan belum diketahui');
+    expect(wrapper.text()).not.toContain('Data simulasi tersimpan');
     await action(wrapper, 'Ulangi penyimpanan yang sama').trigger('click');
     await flushPromises();
     expect(post.mock.calls[3][1]).toEqual(post.mock.calls[2][1]);
     expect(idempotencyKeyOf(post, 3)).toBe(idempotencyKeyOf(post, 2));
-    expect(wrapper.text()).toContain('Data UJI tersimpan');
+    expect(wrapper.text()).toContain('Data simulasi tersimpan');
   });
 
   it('retry memakai ulang kunci yang sama untuk submission logis yang sama', async () => {
@@ -419,7 +419,7 @@ describe('ImportWorkflowPanel', () => {
 
     await stageButton(wrapper).trigger('click');
     await flushPromises();
-    await wrapper.findAll('button').find((item) => item.text().includes('Impor batch baru'))!.trigger('click');
+    await wrapper.findAll('button').find((item) => item.text().includes('Unggah Data Baru'))!.trigger('click');
     await flushPromises();
     await attachFixture(wrapper);
     await stageButton(wrapper).trigger('click');
@@ -459,13 +459,13 @@ describe('ImportWorkflowPanel', () => {
     await flushPromises();
     await wrapper.findAll('button')[0].trigger('click');
     await flushPromises();
-    await wrapper.findAll('button').find((button) => button.text().includes('Batalkan batch UJI'))!.trigger('click');
+    await wrapper.findAll('button').find((button) => button.text().includes('Batalkan unggahan simulasi'))!.trigger('click');
     settleConfirm(true);
     await flushPromises();
     expect(post.mock.calls[1]?.[0]).toBe('/imports/batch-uji-cancel/cancellation');
     expect(wrapper.text()).toContain('Dibatalkan');
-    expect(wrapper.text()).toContain('Batch UJI dibatalkan');
-    expect(wrapper.findAll('button').find((button) => button.text().includes('Batalkan batch UJI'))).toBeUndefined();
+    expect(wrapper.text()).toContain('Unggahan simulasi dibatalkan');
+    expect(wrapper.findAll('button').find((button) => button.text().includes('Batalkan unggahan simulasi'))).toBeUndefined();
   });
 
   it('melanjutkan batch tersimpan dari riwayat dan membaca ulang preview', async () => {
@@ -491,11 +491,11 @@ describe('ImportWorkflowPanel', () => {
     const wrapper = mountPage();
     await attachFixture(wrapper);
     expect(wrapper.text()).toContain('UJI-SRC-EXP-001');
-    const loadHistoryButton = wrapper.findAll('button').find((button) => button.text().includes('Muat riwayat batch'));
+    const loadHistoryButton = wrapper.findAll('button').find((button) => button.text().includes('Muat riwayat unggahan'));
     expect(loadHistoryButton).toBeDefined();
     await loadHistoryButton?.trigger('click');
     await flushPromises();
-    const resumeButton = wrapper.findAll('button').find((button) => button.text().includes('Buka preview'));
+    const resumeButton = wrapper.findAll('button').find((button) => button.text().includes('Lihat hasil pemeriksaan'));
     expect(resumeButton).toBeDefined();
     await resumeButton?.trigger('click');
     await flushPromises();
@@ -503,10 +503,10 @@ describe('ImportWorkflowPanel', () => {
       params: { kind: 'EXPECTED', warehouse_id: warehouseId, limit: 20 }, responseFormat: 'envelope',
     }));
     expect(get).toHaveBeenCalledWith('/imports/batch-resume/preview', expect.objectContaining({ responseFormat: 'envelope' }));
-    expect(wrapper.text()).toContain('Preview berasal dari kontrak lama. Jalankan validasi ulang');
-    expect(wrapper.findAll('button').some((item) => item.text().includes('Simpan data UJI'))).toBe(false);
+    expect(wrapper.text()).toContain('Format data telah berubah. Periksa ulang sebelum menyimpan.');
+    expect(wrapper.findAll('button').some((item) => item.text().includes('Simpan data simulasi'))).toBe(false);
     expect(wrapper.text()).toContain('UJI-RESUME-001');
-    expect(wrapper.text()).toContain('Referensi UJI-SRC-RESUME');
+    expect(wrapper.text()).toContain('Rujukan UJI-SRC-RESUME');
     expect(wrapper.text()).not.toContain('UJI-SRC-EXP-001');
   });
 
@@ -553,7 +553,7 @@ describe('ImportWorkflowPanel', () => {
     await wrapper.findAll('button').find((item) => item.text().includes('Periksa data'))!.trigger('click');
     await flushPromises();
     expect(get).toHaveBeenCalledWith('/imports/batch-stock-001/preview', expect.objectContaining({ responseFormat: 'envelope' }));
-    expect(wrapper.text()).toContain('Preview saldo stok tersimpan');
+    expect(wrapper.text()).toContain('Pratinjau data stok tersimpan');
     expect(wrapper.text()).toContain('MAT-01');
     expect(wrapper.text()).toContain('10');
     expect(wrapper.text()).toContain('Saldo sistem');

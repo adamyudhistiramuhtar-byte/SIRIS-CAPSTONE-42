@@ -14,7 +14,7 @@ const route = useRoute();
 const router = useRouter();
 const hasRouteScope = route.query.warehouse_id === sessionStore.state.activeWarehouseId;
 const labels = {
-  receipt: 'Tanggal penerimaan', order: 'Tanggal pemesanan', requested: 'Tanggal kebutuhan', promise: 'Tanggal janji efektif',
+  receipt: 'Tanggal penerimaan', order: 'Tanggal pemesanan', requested: 'Batas waktu barang dibutuhkan', promise: 'Tanggal janji pengiriman yang berlaku',
 } as const;
 const dateFields = Object.keys(labels) as (keyof typeof labels)[];
 const initialField = hasRouteScope
@@ -34,7 +34,7 @@ const appliedRange = ref(false);
 const appliedFilters = ref<Record<string, string | undefined>>({});
 const dateLabel = computed(() => `${labels[field.value]} (WIB)`);
 const statuses = {
-  OPEN: 'Terbuka', FINAL: 'Final', OVERDUE: 'Terbuka lewat kebutuhan', LATE: 'Terlambat', SHORT: 'Jumlah kurang',
+  OPEN: 'Masih berjalan', FINAL: 'Sudah ditutup', OVERDUE: 'Terbuka lewat kebutuhan', LATE: 'Terlambat', SHORT: 'Jumlah kurang',
   OVER: 'Jumlah lebih', MATCH: 'Jumlah sesuai', PENDING: 'Menunggu penerimaan', NOT_COMPARABLE: 'Tidak sebanding', UNKNOWN: 'Belum diketahui',
 };
 const status = ref(hasRouteScope && typeof route.query.status === 'string' && Object.prototype.hasOwnProperty.call(statuses, route.query.status) ? route.query.status : '');
@@ -79,12 +79,12 @@ function applyFilters() {
       <label class="grid gap-1 font-semibold">Jenis tanggal
         <select v-model="field" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2">
           <option value="receipt">Tanggal penerimaan</option><option value="order">Tanggal pemesanan</option>
-          <option value="requested">Tanggal kebutuhan</option><option value="promise">Tanggal janji efektif</option>
+          <option value="requested">Batas waktu barang dibutuhkan</option><option value="promise">Tanggal janji pengiriman yang berlaku</option>
         </select>
       </label>
       <label class="grid gap-1 font-semibold">Kode barang <input v-model="item" maxlength="128" class="min-h-9 w-36 rounded-lg border border-siris-border bg-siris-card px-2"></label>
-      <label class="grid gap-1 font-semibold">Referensi PO <input v-model="po" maxlength="128" class="min-h-9 w-36 rounded-lg border border-siris-border bg-siris-card px-2"></label>
-      <label class="grid gap-1 font-semibold">Referensi inbound <input v-model="reference" maxlength="128" class="min-h-9 w-36 rounded-lg border border-siris-border bg-siris-card px-2"></label>
+      <label class="grid gap-1 font-semibold">Nomor PO <input v-model="po" maxlength="128" class="min-h-9 w-36 rounded-lg border border-siris-border bg-siris-card px-2"></label>
+      <label class="grid gap-1 font-semibold">Nomor pesanan masuk <input v-model="reference" maxlength="128" class="min-h-9 w-36 rounded-lg border border-siris-border bg-siris-card px-2"></label>
       <label class="grid gap-1 font-semibold">Kode pemasok <input v-model="supplier" maxlength="128" class="min-h-9 w-36 rounded-lg border border-siris-border bg-siris-card px-2"></label>
       <label class="grid gap-1 font-semibold">Status
         <select v-model="status" class="min-h-9 rounded-lg border border-siris-border bg-siris-card px-2">
@@ -93,13 +93,13 @@ function applyFilters() {
       </label>
     </BusinessDateFilters>
     <div class="flex flex-wrap gap-3">
-      <RouterLink v-if="sessionStore.hasPermission('inbound.receipt.write')" to="/inbound/import-receiving" class="font-semibold text-siris-primary underline">Impor penerimaan</RouterLink>
+      <RouterLink v-if="sessionStore.hasPermission('inbound.receipt.write')" to="/inbound/import-receiving" class="font-semibold text-siris-primary underline">Unggah data penerimaan</RouterLink>
       <template v-if="sessionStore.state.role === 'PURCHASING' && sessionStore.hasPermission('inbound.plan.write')">
-        <RouterLink to="/inbound/import-reference" class="font-semibold text-siris-primary underline">Impor referensi pesanan</RouterLink>
-        <RouterLink to="/inbound/import-commitment" class="font-semibold text-siris-primary underline">Impor janji pemasok</RouterLink>
+        <RouterLink to="/inbound/import-reference" class="font-semibold text-siris-primary underline">Unggah data rujukan pesanan</RouterLink>
+        <RouterLink to="/inbound/import-commitment" class="font-semibold text-siris-primary underline">Unggah data janji pemasok</RouterLink>
       </template>
       <RouterLink to="/inbound/exceptions" class="text-siris-primary underline">Pemantauan penyimpangan</RouterLink>
-      <RouterLink to="/inbound/history" class="text-siris-primary underline">Riwayat kejadian inbound</RouterLink>
+      <RouterLink to="/inbound/history" class="text-siris-primary underline">Riwayat kejadian pesanan masuk</RouterLink>
     </div>
     <p v-if="appliedField === 'order' && appliedRange" class="text-sm text-siris-muted">Filter pemesanan hanya mencakup catatan yang memiliki tanggal pemesanan dari sumber.</p>
     <p v-if="data" class="text-sm text-siris-muted">Evaluasi sampai {{ formatDate(data.as_of) }} WIB · {{ sessionStore.activeWarehouse.value?.name }}</p>
@@ -107,9 +107,9 @@ function applyFilters() {
     <ContentState v-else-if="loading && !data" state="loading" message="Memuat pesanan masuk…" />
     <TableSection v-if="data" title="Daftar Pesanan Masuk dan Penerimaan" :loading="loading" :has-next="!!cursor" @next="load(true)">
       <template #head>
-        <tr><th scope="col" class="p-3">Kode dan material</th><th scope="col" class="p-3">Inbound dan PO</th>
-          <th scope="col" class="p-3">Pemasok</th><th scope="col" class="p-3">Tanggal Pemesanan</th><th scope="col" class="p-3">Tanggal kebutuhan</th>
-          <th scope="col" class="p-3">Janji awal / efektif</th><th scope="col" class="p-3">Penerimaan terakhir</th>
+        <tr><th scope="col" class="p-3">Kode dan barang</th><th scope="col" class="p-3">Nomor pesanan dan PO</th>
+          <th scope="col" class="p-3">Pemasok</th><th scope="col" class="p-3">Tanggal Pemesanan</th><th scope="col" class="p-3">Batas waktu barang dibutuhkan</th>
+          <th scope="col" class="p-3">Jadwal awal / jadwal berlaku</th><th scope="col" class="p-3">Penerimaan terakhir</th>
           <th scope="col" class="p-3">Rencana / diterima / selisih</th><th scope="col" class="p-3">Status</th></tr>
       </template>
       <tr v-for="row in data.items" :key="row.inbound_id">

@@ -1,3 +1,4 @@
+import { fieldLabel, fieldValue, importKinds } from './imports';
 import type { CorrectionState, ImportKind } from '@siris/contracts';
 import type { DamageState } from '../api/warehouse-contracts';
 
@@ -7,28 +8,17 @@ export const IMPORT_PAGES: Record<WarehouseImportKind, string> = {
   RECEIVING: '/inbound/import-receiving', STOCK: '/inventory/import-stock', COUNT: '/inventory/import-count',
 };
 export const CORRECTION_STATES: Record<CorrectionState, string> = {
-  REQUESTED: 'Menunggu keputusan Management', APPROVED: 'Disetujui', REJECTED: 'Ditolak', APPLIED: 'Revisi diterapkan', CANCELLED: 'Dibatalkan',
+  REQUESTED: 'Menunggu keputusan Manajemen', APPROVED: 'Disetujui', REJECTED: 'Ditolak', APPLIED: 'Revisi diterapkan', CANCELLED: 'Dibatalkan',
 };
 
 export function correctionKind(kind: ImportKind) {
-  return kind === 'EXPECTED' ? 'Referensi pesanan masuk' : kind === 'COMMITMENT' ? 'Janji pemasok' : CORRECTION_KINDS[kind];
+  return importKinds[kind] ?? 'Unggahan data';
 }
 
 export function recomputeLabel(status: 'PENDING' | 'READY' | 'FAILED' | null) {
   return status === 'PENDING' ? 'Menunggu perhitungan ulang' : status === 'READY' ? 'Perhitungan ulang selesai'
     : status === 'FAILED' ? 'Perhitungan ulang gagal' : 'Belum ada perhitungan ulang';
 }
-
-const fieldLabels: Record<string, string> = {
-  material_code: 'Kode barang', uom: 'Satuan', system_quantity: 'Saldo sistem', available_quantity: 'Jumlah tersedia',
-  physical_quantity: 'Jumlah hasil hitung', is_counted: 'Sudah dihitung', received_quantity: 'Jumlah diterima',
-  received_at: 'Waktu terima fisik', inbound_source_ref: 'Referensi inbound', event_ref: 'Referensi penerimaan',
-  supersedes_event_ref: 'Penerimaan yang digantikan', correction_event_at: 'Waktu pencatatan koreksi',
-  is_closing: 'Penerimaan final', closing_reference: 'Referensi penutupan',
-  source_ref: 'Referensi pesanan masuk', requested_date: 'Tanggal kebutuhan', expected_quantity: 'Jumlah rencana',
-  supplier_code: 'Kode pemasok', order_date: 'Tanggal pemesanan', release_date: 'Tanggal rilis', po_ref: 'Referensi PO',
-  promised_date: 'Tanggal janji pemasok', event_type: 'Jenis kejadian', event_at: 'Waktu kejadian',
-};
 
 type ComparisonRow = { position: number; component: string | null; values?: Record<string, unknown> | null };
 
@@ -40,15 +30,10 @@ export function correctionChanges(kind: ImportKind, before: ComparisonRow[], aft
       if (!singleSource && kind === 'STOCK' && row.component !== 'file' && row.component !== 'balance') continue;
       const key = singleSource ? correctionKind(kind) : (kind === 'STOCK' || kind === 'COUNT') && typeof values?.material_code === 'string'
         ? `${values.material_code} (${String(values.uom ?? 'satuan belum tersedia')})`
-        : `Baris ${row.position}${row.component && row.component !== 'file' ? ` · ${row.component}` : ''}`;
+        : `Baris ${row.position}${row.component && row.component !== 'file' ? ` · ${fieldLabel(row.component)}` : ''}`;
       entries.set(entries.has(key) ? `${key} · baris ${row.position}` : key, values);
     }
     return entries;
-  }
-  function display(value: unknown) {
-    if (value == null) return null;
-    if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
-    return typeof value === 'object' ? JSON.stringify(value) : String(value);
   }
   const previous = indexed(before);
   const proposed = indexed(after);
@@ -56,9 +41,18 @@ export function correctionChanges(kind: ImportKind, before: ComparisonRow[], aft
     const left = previous.get(key) ?? {};
     const right = proposed.get(key) ?? {};
     return [...new Set([...Object.keys(left), ...Object.keys(right)])].flatMap((field) => {
-      const beforeValue = display(left[field]);
-      const afterValue = display(right[field]);
-      return beforeValue === afterValue ? [] : [{ field: `${key} · ${fieldLabels[field] ?? field.replace(/_/g, ' ')}`, before: beforeValue, after: afterValue }];
+      const beforeValue = left[field] == null ? null : fieldValue(field, left[field]);
+      const afterValue = right[field] == null ? null : fieldValue(field, right[field]);
+      const raw = (value: unknown) => {
+        if (value == null) return null;
+        if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
+        return typeof value === 'object' ? JSON.stringify(value) : String(value);
+      };
+      if (raw(left[field]) === raw(right[field])) return [];
+      return [{
+        field: `${key} · ${fieldLabel(field)}`, before: beforeValue, after: afterValue,
+        technical: { key: field, before: raw(left[field]), after: raw(right[field]) },
+      }];
     });
   });
 }
@@ -70,16 +64,16 @@ export function correctionSnapshotRows(snapshot: Record<string, unknown>): Compa
 }
 
 export const DAMAGE_STATES: Record<DamageState, string> = {
-  REPORTED: 'Dilaporkan', QUARANTINED: 'Dikarantina', AWAITING_DISPOSITION: 'Menunggu keputusan Purchasing',
-  AWAITING_EXECUTION: 'Menunggu pelaksanaan', VERIFIED: 'Fisik terverifikasi', RETURNED: 'Dikembalikan untuk tindak lanjut',
+  REPORTED: 'Kerusakan dilaporkan', QUARANTINED: 'Barang disimpan terpisah', AWAITING_DISPOSITION: 'Menunggu keputusan Pembelian',
+  AWAITING_EXECUTION: 'Menunggu pelaksanaan', VERIFIED: 'Hasil pemeriksaan diterima', RETURNED: 'Perlu ditindaklanjuti kembali',
 };
 export const DISPOSITIONS = {
-  RETURN: 'Retur', SEPARATE_STORAGE: 'Simpan terpisah', REPLACEMENT: 'Penggantian', ADDITION: 'Penambahan',
+  RETURN: 'Kembalikan ke Pemasok', SEPARATE_STORAGE: 'Simpan Terpisah', REPLACEMENT: 'Minta Barang Pengganti', ADDITION: 'Minta Tambahan Barang',
 } as const;
 
 export const RETURN_STATES: Record<string, string> = {
-  APPROVED: 'Retur disetujui', SENT: 'Terkirim', CONFIRMED: 'Dikonfirmasi Purchasing',
-  AWAITING_VERIFICATION: 'Menunggu verifikasi fisik', VERIFIED: 'Fisik terverifikasi', CLOSED: 'Retur ditutup',
+  APPROVED: 'Pengembalian disetujui', SENT: 'Terkirim', CONFIRMED: 'Dikonfirmasi Pembelian',
+  AWAITING_VERIFICATION: 'Menunggu verifikasi fisik', VERIFIED: 'Barang telah diperiksa', CLOSED: 'Proses pengembalian selesai',
 };
 
 export function toWibInstant(input: string): string | undefined {
